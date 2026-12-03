@@ -107,5 +107,6 @@ end $$;
 
 revoke all on function public.scan_job_start(uuid, int), public.scan_job_finish(uuid, boolean, text, int), public.scan_job_status(uuid),
   public.admin_scan_jobs(uuid, int), private.scan_limits() from public, anon;
+revoke all on function public.admin_scan_jobs(uuid, int) from authenticated;
 grant execute on function public.scan_job_start(uuid, int), public.scan_job_finish(uuid, boolean, text, int), public.scan_job_status(uuid) to authenticated;
 grant execute on function public.admin_scan_jobs(uuid, int) to service_role;

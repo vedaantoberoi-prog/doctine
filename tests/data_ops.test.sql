@@ -99,4 +99,26 @@ select pg_temp.expect((public.retention_purge()->>'ai_chat_events')::int = 0, 't
 
 delete from public.documents where client_id = 900001;
 delete from private.data_quality_events; delete from private.scan_jobs;
+
+-- ── document provenance in the search index (20261204050000) ──
+insert into public.documents (user_id, client_id, title, category, source, fields) values
+  ('d0000000-0000-0000-0000-0000000000a1', 900101, 'Thyroid profile – fictional lab', 'Lab report', 'scan', '{"TSH": "6.8 uIU/mL (ref 0.4-4.0)"}');
+select pg_temp.expect((select verification from public.document_chunks c join public.documents d on d.id = c.document_id where d.client_id = 900101 and c.content like 'TSH:%')
+  = 'ai_extracted_unconfirmed', 'an unchecked scan''s details are indexed as an AI reading, not as confirmed');
+select pg_temp.expect((select section from public.document_chunks c join public.documents d on d.id = c.document_id where d.client_id = 900101 and c.content like 'TSH:%') ~ 'not yet checked',
+  'and labelled so in the section');
+update public.documents set source = 'manual' where client_id = 900101;
+select pg_temp.expect((select verification from public.document_chunks c join public.documents d on d.id = c.document_id where d.client_id = 900101 and c.content like 'TSH:%')
+  = 'confirmed_by_person', 'once the person checks it (source manual), the same details are indexed as confirmed');
+delete from public.documents where client_id = 900101;
+
+-- ── assistant reply metadata: intent, instruction version, guard (20261204040000) ──
+delete from private.ai_chat_events;
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"context_source":"not_needed","intent":"general","prompt_version":"2026-12-04.1","guard":"output_retry"}'::jsonb), 'a reply with routing metadata is recorded');
+select pg_temp.expect((select (context_source, intent, prompt_version, guard)::text from private.ai_chat_events) = '(not_needed,general,2026-12-04.1,output_retry)', 'all four are stored');
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"intent":"diagnose me","prompt_version":"latest; drop","guard":"anything"}'::jsonb), 'junk values are accepted as a row...');
+select pg_temp.expect((select intent is null and prompt_version is null and guard is null from private.ai_chat_events order by id desc limit 1), '...but never stored as values');
+select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'guards'->>'output_retry' = '1', 'the admin summary counts guard events');
+select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'intents'->>'general' = '1', 'and intents');
+delete from private.ai_chat_events;
 \echo 'data_ops tests: all passed'

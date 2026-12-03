@@ -30,7 +30,7 @@ const cut = (v, n) => (typeof v === "string" ? v.slice(0, n) : v == null ? null 
 
 async function loadLabs(db) {
   const [docs, rows] = await Promise.all([
-    db.select("documents", { columns: "id,title,category,document_date,provider,fields,page_count", order: "document_date.asc.nullslast" }),
+    db.select("documents", { columns: "id,title,category,document_date,provider,fields,page_count,source", order: "document_date.asc.nullslast" }),
     db.select("lab_results", { columns: "id,document_id,test,value,unit,reference_range,flag,confidence,origin" }),
   ]);
   return { docs, rows, labDocs: docs.filter((d) => d.category === "Lab report"), obs: observations(docs, rows) };
@@ -169,7 +169,7 @@ export const CAPABILITIES = [
     async run({ db }, { query, category, from, to, limit = 20 }) {
       const filters = [];
       if (category) filters.push(["category", "eq", category]);
-      const docs = await db.select("documents", { columns: "id,title,category,document_date,provider,page_count,fields", filters, order: "document_date.desc.nullslast" });
+      const docs = await db.select("documents", { columns: "id,title,category,document_date,provider,page_count,fields,source", filters, order: "document_date.desc.nullslast" });
       const words = String(query || "").toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
       const hit = docs.filter((d) => (!from || (d.document_date && d.document_date >= from)) && (!to || (d.document_date && d.document_date <= to)))
         .filter((d) => !words.length || words.every((w) => [d.title, d.provider, ...Object.keys(d.fields || {})].join(" ").toLowerCase().includes(w)));

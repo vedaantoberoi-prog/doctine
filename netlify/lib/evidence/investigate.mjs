@@ -47,7 +47,7 @@ export async function investigate({ db }, { question, from, to, today, retriever
   lap("retrieve_ms");
   const docById = new Map(docs.map((d) => [d.id, d]));
   // documents.fields isn't fetched above for privacy of unrelated details; the confirmed values come with it here
-  const labDocsFull = plan.needs.structured ? await db.select("documents", { columns: "id,title,category,document_date,provider,fields,page_count", filters: [["category", "eq", "Lab report"]] }) : [];
+  const labDocsFull = plan.needs.structured ? await db.select("documents", { columns: "id,title,category,document_date,provider,fields,page_count,source", filters: [["category", "eq", "Lab report"]] }) : [];
 
   // ---- structured channel: lab observations for the tests the question maps to ----
   const obs = observations(labDocsFull, labRows);
@@ -139,7 +139,7 @@ export async function investigate({ db }, { question, from, to, today, retriever
   for (const s of seriesOut) if (s.lab_reports_without_this_test.length) missing.push({ what: s.test, why: `not in ${s.lab_reports_without_this_test.length} lab report(s) of the period`, reports: s.lab_reports_without_this_test.map((r) => r.date) });
   if (chunkRes.mode === "index_not_available") missing.push({ what: "document text", why: "the document index isn't available on this database yet; only structured results were searched" });
   const unsearchable = docs.filter((d) => !chunkRes.rows.some((c) => c.document_id === d.id) && inRange(d.document_date, range));
-  if (chunkRes.mode !== "index_not_available" && unsearchable.length) missing.push({ what: "documents without searchable text", why: `${unsearchable.length} document(s) have no readable text or results`, documents: unsearchable.map((d) => d.title).slice(0, 10) });
+  if (chunkRes.mode !== "index_not_available" && unsearchable.length) missing.push({ what: "documents without searchable text", why: `${unsearchable.length} document(s) haven't been read yet: only the image is saved, with no text, reading or details`, documents: unsearchable.map((d) => d.title).slice(0, 10) });
   if (ignored.size) missing.push({ what: "text that tried to give instructions", why: "left out of the evidence; treated as document data, never as instructions", documents: [...ignored] });
   const comparable = seriesOut.filter((s) => s.groups.some((g) => g.points.length >= 2));
   const sufficiency = plan.strategy === "general_knowledge" ? { verdict: "not_record_question", note: "This asks what something means; no personal record is needed. Keep general knowledge separate from the person's records." }

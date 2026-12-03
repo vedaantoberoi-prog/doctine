@@ -57,6 +57,23 @@ check("an hourly limit is not retried", scanBodies.length === 1 && r.error === "
 scanReplies = [{ status: 409, body: { error: "duplicate" } }, { status: 200, body: { doc: { title: "Re-read" } } }]; scanBodies = [];
 r = await readNow();
 check("an answer lost after the server finished is read again under a new key", r.doc && r.doc.title === "Re-read" && scanBodies[0].job !== scanBodies[1].job);
+// A record saved with only its photo (never read) can be read later: same consent question, saved as "not yet checked"
+await pg.evaluate(async () => { const id = 777001; await IMG.put(`scan:${id}:0`, new Blob([new Uint8Array([255, 216, 255])], { type: "image/jpeg" }));
+  S.reports.unshift({ id, title: "Thyroid profile", cat: "Other", date: "", lab: "", fields: {}, imgs: 1 }); persist(); go("reports"); });
+await pg.waitForTimeout(500);
+const card = () => pg.textContent("#rx-777001");
+check("an unread photo-only record says it hasn't been read yet", /Original only · not read yet/.test(await card()) && /can’t use what’s in it yet/.test(await card()));
+check("…and offers Read this document", await pg.isVisible("[data-rread='777001']"));
+await pg.click("[data-rread='777001']"); await pg.waitForTimeout(300);
+check("reading asks the same consent question as at upload", await pg.isVisible("#aird"));
+await pg.click("[data-ai='0']"); await pg.waitForTimeout(300); scanBodies = [];
+check("declining sends nothing and leaves it unread", scanBodies.length === 0 && /not read yet/.test(await card()));
+scanReplies = [{ status: 200, body: { doc: { title: "Thyroid profile", type: "lab", date: "2026-11-20", facility: "Asha Diagnostics", lab_results: [{ test: "TSH", value: "6.8", unit: "mIU/L", range: "0.4-4.0" }, { test: "Free T4", value: "1.1", unit: "ng/dL" }] } } }];
+await pg.click("[data-rread='777001']"); await pg.waitForTimeout(300); await pg.click("[data-ai='1']"); await pg.waitForTimeout(1200);
+const rec = await pg.evaluate(() => { const r = S.reports.find((x) => x.id === 777001); return { checked: r.checked, fields: r.fields, date: r.date, lab: r.lab }; });
+check("after consent the page is sent once and the reading is saved", scanBodies.length === 1 && Object.keys(rec.fields).length > 0, JSON.stringify(rec).slice(0, 160));
+check("the reading is marked not yet checked (never shown as confirmed)", rec.checked === false && /Read automatically · not yet checked/.test(await card()));
+check("the missing date and provider are filled from the reading", rec.date === "2026-11-20" && rec.lab === "Asha Diagnostics");
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await b.close();
 const failed = out.filter((l) => l.startsWith("FAIL")).length;

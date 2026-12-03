@@ -1,6 +1,11 @@
 -- Minimal stand-ins for the parts of Supabase the migrations rely on (auth.uid, auth.users, auth.sessions, auth.mfa_factors,
 -- storage), for local testing only. Column names and types follow Supabase's own auth and storage schemas.
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if; if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if; if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if; end $$;
+-- Supabase grants every new function, table and sequence in public to anon, authenticated and service_role by default, so a
+-- migration that forgets a revoke leaves it callable by any signed-in user. Do the same here, so the tests catch that.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 create schema auth; create schema storage;
 create table auth.users (id uuid primary key, email text, created_at timestamptz default now(), email_confirmed_at timestamptz,
   last_sign_in_at timestamptz, banned_until timestamptz, is_anonymous boolean not null default false, deleted_at timestamptz, encrypted_password text default 'x', raw_user_meta_data jsonb default '{}');

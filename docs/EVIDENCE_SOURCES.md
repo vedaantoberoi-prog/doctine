@@ -61,3 +61,24 @@ Sources for the notes above: [MedlinePlus copyright](https://medlineplus.gov/cop
 [NHS content not licensed for re-use](https://www.nhs.uk/our-policies/terms-and-conditions/content-not-licensed-for-re-use/),
 [NHS syndication](https://www.nhs.uk/contact-us/contacts-for-professionals/syndicate-nhs-content/),
 [WHO copyright, licensing and permissions](https://www.who.int/copyright).
+
+## Meaning search (embeddings) — off until switched on
+
+Added 4 Dec 2026 (migration `20261204030000_knowledge_embeddings.sql`, `netlify/lib/embeddings.mjs`). Full-text search
+finds passages that share the question's words; meaning search also finds passages that say the same thing in other
+words ("sugar" → "glucose"). Both run only over **approved** sources, and their results are merged by rank.
+
+It stays off until all of these are true:
+1. At least one source is approved (a doctor's review, recorded in the admin console).
+2. An embeddings provider is chosen and set on the server (`EMBEDDINGS_PROVIDER`):
+   - `selfhosted` (recommended): an open model such as BAAI/bge-m3 (MIT licence, 1024 dimensions) on Doctine's own
+     server, for example the Oracle A1 VM, behind https (`EMBEDDINGS_URL`, `EMBEDDINGS_TOKEN`). No outside company
+     receives any text.
+   - `voyage`: Voyage AI (`VOYAGE_API_KEY`). A new data processor in the United States: needs the owner's decision,
+     an agreement and the privacy notice updated first.
+3. `node tools/knowledge-ingest.mjs --embed` has made vectors for the approved passages (run where the service-role
+   key is already set; it is never printed).
+
+What is sent to the provider: approved public guidance, and from a person's question only the words that already occur
+in that guidance (`knowledge_vocab`), so names, places, dates and numbers never leave Doctine. If the provider is slow
+or fails, search falls back to full-text alone.

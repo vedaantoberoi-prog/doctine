@@ -586,6 +586,46 @@ function knowledgeSection(k, dl) {
     : `<div class="card"><div class="card-b"><p class="muted">No sources loaded. Answers say "Doctine has not attached medical sources", which is true. Choosing sources is a licensing decision and each needs a doctor's review: see docs/EVIDENCE_SOURCES.md.</p></div></div>`}`;
 }
 
+/* Data operations (migrations 20261204000000–20261204020000): data-quality finding counts, the document-reading job
+   ledger, and retention. Counts, codes and timings only: no account, record, document or message. */
+const DQ_LABEL = { profile_birth_date_missing: "Date of birth missing", profile_sex_missing: "Sex at birth missing", allergies_unanswered: "Allergy question unanswered",
+  medicine_dose_missing: "Medicine without a dose", document_date_missing: "Document without a date", lab_unit_missing: "Lab value without a unit",
+  medicine_duplicate: "Medicine listed twice", record_duplicate: "History entry repeated", document_duplicate: "Same file uploaded twice",
+  allergy_answer_conflict: "\"No allergies\" but allergies listed", condition_answer_conflict: "\"No conditions\" but conditions listed", medicine_past_end_date: "Current medicine past its end date",
+  lab_value_conflict: "Two readings of one test disagree", weight_conflict: "Profile weight differs from readings", lab_unconfirmed: "AI lab reading not yet checked",
+  medicine_low_confidence: "Medicine read with low confidence", medicines_not_reviewed: "Medicine not reviewed in 6 months", weight_old: "Weight over a year old",
+  labs_old: "Newest lab report over a year old", record_source_missing: "Entry's source document deleted" };
+function dataOpsSection(q, j, rt, dl) {
+  const when = (t) => (t ? esc(new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })) : "never");
+  const findings = q && q.available ? Object.entries(q.findings || {}).sort((a, b) => b[1].runs - a[1].runs) : [];
+  const dq = !q || !q.available ? `<p class="muted">Not installed on this site yet (migration 20261204000000_data_quality).</p>`
+    : !q.runs ? `<p class="muted">No one has run "Check my record" in the last ${n(q.days)} days.</p>`
+    : `${dl([["Checks run", n(q.runs)], ["Average score", n(q.avg_score) + " / 100"], ["Lowest quarter scored under", n(q.p25_score)], ["Last check", when(q.last_at)]])}
+       ${findings.length ? `<table style="margin-top:10px"><thead><tr><th>Finding</th><th>Checks with it</th><th>Items</th></tr></thead><tbody>${findings.map(([k, x]) =>
+         `<tr><td>${esc(DQ_LABEL[k] || k)}</td><td>${n(x.runs)}</td><td>${n(x.items)}</td></tr>`).join("")}</tbody></table>` : ""}`;
+  const errs = j && j.available ? Object.entries(j.errors || {}) : [];
+  const sj = !j || !j.available ? `<p class="muted">Not installed on this site yet (migration 20261204010000_scan_jobs).</p>`
+    : dl([["Reading now", `${n(j.running_now)} <span class="muted">of ${n((j.limits || {}).everyone)} at once (${n((j.limits || {}).per_person)} per person)</span>`],
+        ["Read in 24 hours", n(j.done)], ["Failed", n(j.failed)], ["Needed a retry", n(j.retried)],
+        ["Median time", j.p50_ms == null ? "—" : n(j.p50_ms) + " ms"], ["95th percentile", j.p95_ms == null ? "—" : n(j.p95_ms) + " ms"],
+        ...errs.map(([k, x]) => [esc(k.replace(/_/g, " ")), n(x)])]);
+  const rules = rt && rt.available ? rt.rules || [] : [];
+  const last = rt && rt.available && (rt.runs || [])[0];
+  const ret = !rt || !rt.available ? `<p class="muted">Not installed on this site yet (migration 20261204020000_retention), or you don't have security access.</p>`
+    : `<p class="hint">Operational logs only. A person's records, documents, medicines and conversations are kept until they delete them or their account (docs/RETENTION.md).</p>
+       ${dl([["Daily schedule", rt.scheduled ? `<span class="st good">On</span> <span class="muted">03:17 UTC</span>` : `<span class="st warn">Off</span> <span class="muted">switch on pg_cron in Supabase → Database → Extensions; until then use Run now</span>`],
+         ["Last run", last ? `${when(last.at)} ${last.ok ? `<span class="st good">ok</span>` : `<span class="st bad">error</span> <span class="muted">${esc(last.error || "")}</span>`}` : "never"]])}
+       <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Log</th><th>Kept</th><th>Rows</th><th>Oldest</th><th>Why</th></tr></thead><tbody>${rules.map((r) =>
+         `<tr><td class="mono">${esc(r.table)}</td><td>${n(r.keep_days)} days</td><td>${r.rows == null ? "—" : n(r.rows)}</td><td>${r.oldest ? esc(new Date(r.oldest).toLocaleDateString("en-IN", { dateStyle: "medium" })) : "—"}${r.overdue ? ` <span class="st warn">due</span>` : ""}</td><td class="hint">${esc(r.basis)}</td></tr>`).join("")}</tbody></table></div>
+       ${can("maintenance.manage") ? `<button class="btn sm" id="ret-run" style="margin-top:10px">Run now</button>` : ""}`;
+  return `${section("Data operations", "Record quality, document reading and how long logs are kept. Counts and codes only.")}
+  <div class="grid cols-2">
+    ${card("Record quality", "From people's own \"Check my record\" runs: which findings come up, never whose", dq)}
+    ${card("Document reading", "Job ledger: limits, retries and timings in the last 24 hours", sj)}
+  </div>
+  ${card("Retention", "", ret)}`;
+}
+
 /* Release readiness: the evidence a production release needs. Evaluation, doctor sign-off and approval come from
    lib/release-status.mjs (updated with the evidence in the repository); the provider, sources and activity are live. */
 function releaseSection(r, pc, k, a, dl) {
@@ -609,8 +649,9 @@ function releaseSection(r, pc, k, a, dl) {
 /* AI infrastructure: configuration of the Intelligence Orchestrator only (lib/orchestrator/info.mjs). No health data. */
 VIEWS.ai = async (v, seq) => {
   if (!A.quiet) v.innerHTML = skel(200);
-  const [act, kn, rs] = await Promise.all([api("ai_activity", { hours: 24 }).catch(() => ({ available: false })), api("knowledge").catch(() => ({ available: false, provider: "none" })),
-    api("release_status").catch(() => null)]);
+  const [act, kn, rs, dq, sj, rt] = await Promise.all([api("ai_activity", { hours: 24 }).catch(() => ({ available: false })), api("knowledge").catch(() => ({ available: false, provider: "none" })),
+    api("release_status").catch(() => null), can("analytics.view") ? api("data_quality", { days: 30 }).catch(() => ({ available: false })) : null,
+    can("health.view") ? api("scan_jobs", { hours: 24 }).catch(() => ({ available: false })) : null, can("security.view") ? api("retention").catch(() => ({ available: false })) : null]);
   const [d, tr, pl, gs, pc] = await Promise.all([api("ai_infrastructure"), api("ai_traces", { days: 7 }).catch(() => ({ available: false })), can("ai.manage") ? api("ai_pilot", { op: "list" }).catch(() => null) : null, can("ai.manage") ? api("guardian_summary").catch(() => null) : null, api("ai_provider_check").catch(() => null)]);
   if (stale(seq)) return;
   const dl = (rows) => `<dl class="dl" style="grid-template-columns:1fr auto;gap:5px 8px">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
@@ -620,6 +661,7 @@ VIEWS.ai = async (v, seq) => {
   ${activitySection(act, dl)}
   ${knowledgeSection(kn, dl)}
   ${releaseSection(rs, pc, kn, act, dl)}
+  ${dataOpsSection(dq, sj, rt, dl)}
   ${section("Configuration")}
   <div class="grid cols-3">
     ${card("Policy", "Rules and prompts, versioned with the code", dl([["Version", `<span class="mono">${esc(d.policy.version)}</span>`], ["Content hash", `<span class="mono">${esc(d.policy.hash)}</span>`], ["Status", esc(d.policy.status)]]))}
@@ -666,6 +708,15 @@ VIEWS.ai = async (v, seq) => {
     try { const r = await api("ai_provider_check", { run: true }); const c = r.check;
       toast(c && c.test_request && c.test_request.ok ? `The AI answered in ${n(c.test_request.ms)} ms.` : `Check failed: ${PC_ERR[c && c.error] || "unknown error"}.`, !(c && c.test_request && c.test_request.ok)); }
     catch (er) { toast(ERR[er.code] || "The check couldn't run.", true); }
+    await VIEWS.ai(v, A.seq); };
+  const rr = $("#ret-run", v);
+  if (rr) rr.onclick = async () => {
+    const ok = await confirmBox("Delete expired log rows now?", "Removes operational log rows older than their retention period (the table above). It never touches anyone's health records. Audited.", { danger: true, button: "Run now" });
+    if (ok === null) return;
+    rr.disabled = true;
+    try { const r = await api("retention_run"); const total = Object.entries(r || {}).filter(([k, x]) => typeof x === "number").reduce((a, [, x]) => a + x, 0);
+      toast(r && r.ok === false ? "Some logs couldn't be cleaned; see Last run." : `Done: ${n(total)} expired row(s) removed.`, r && r.ok === false); }
+    catch (er) { toast(er.code === "forbidden" ? "You need maintenance access to run this." : ERR[er.code] || "It didn't run.", true); }
     await VIEWS.ai(v, A.seq); };
   $$("[data-kn]", v).forEach((b) => b.onclick = async () => {
     const id = b.dataset.id, status = b.dataset.kn, row = b.closest("tr");

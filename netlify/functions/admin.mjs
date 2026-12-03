@@ -275,6 +275,25 @@ const ACTIONS = {
     const reviewedOn = /^\d{4}-\d{2}-\d{2}$/.test(b.reviewed_on || "") ? b.reviewed_on : null;
     return rpc("admin_knowledge_set_status", { p_actor: uid, p_source: b.id, p_status: b.status, p_reviewed_by: s(b.reviewed_by, 120) || null, p_reviewed_on: reviewedOn });
   },
+  // Data quality (migration 20261204000000): counts of finding codes across check runs; no account, record or text.
+  data_quality: async (uid, b) => {
+    const days = Number.isInteger(b.days) && b.days >= 1 && b.days <= 365 ? b.days : 30;
+    try { return { available: true, days, ...(await rpc("admin_data_quality", { p_actor: uid, p_days: days })) }; }
+    catch (e) { if (e.status === 503) { await rpc("admin_incidents", { p_actor: uid }); return { available: false, days }; } throw e; }
+  },
+  // Document-reading job ledger (migration 20261204010000): running now, done, failed, retried, error codes, timings.
+  scan_jobs: async (uid, b) => {
+    const hours = Number.isInteger(b.hours) && b.hours >= 1 && b.hours <= 720 ? b.hours : 24;
+    try { return { available: true, hours, ...(await rpc("admin_scan_jobs", { p_actor: uid, p_hours: hours })) }; }
+    catch (e) { if (e.status === 503) { await rpc("admin_incidents", { p_actor: uid }); return { available: false, hours }; } throw e; }
+  },
+  // Retention (migration 20261204020000): the rules, rows and oldest row per table, recent runs (security.view);
+  // run the purge now (maintenance.manage, audited). It never deletes anyone's health records (docs/RETENTION.md).
+  retention: async (uid) => {
+    try { return { available: true, ...(await rpc("admin_retention", { p_actor: uid })) }; }
+    catch (e) { if (e.status === 503) { await rpc("admin_incidents", { p_actor: uid }); return { available: false }; } throw e; }
+  },
+  retention_run: (uid, b, rid) => rpc("admin_retention_run", { p_actor: uid, p_request: rid }),
   release_status: async (uid) => { await rpc("admin_incidents", { p_actor: uid }); return RELEASE_STATUS; },
   ai_infrastructure: async (uid) => { await rpc("admin_incidents", { p_actor: uid }); const st = await getSettings({ fresh: true }); return infrastructure({ flags: st.flags }); },
   errors: (uid, b) => rpc("admin_errors", { p_actor: uid, p_status: s(b.status, 20) || null }),

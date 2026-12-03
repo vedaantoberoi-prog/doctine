@@ -1,0 +1,102 @@
+-- Doctine · data-quality counts, the scan job ledger and retention (migrations 20261204000000–20261204020000),
+-- run by run-db-tests.sh. Fictional accounts only.
+\set ON_ERROR_STOP on
+create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
+begin if ok is distinct from true then raise exception 'FAILED: % (got %)', what, ok; end if; raise notice 'ok: %', what; end $$;
+create or replace function pg_temp.denied(sql text, what text) returns void language plpgsql as $$
+begin
+  begin execute sql; exception when insufficient_privilege then raise notice 'ok: %', what; return; end;
+  raise exception 'FAILED: % (was allowed)', what;
+end $$;
+
+insert into auth.users (id, email) values
+  ('d0000000-0000-0000-0000-0000000000f1', 'ops-founder@example.test'),
+  ('d0000000-0000-0000-0000-0000000000a1', 'ops-person-a@example.test'),
+  ('d0000000-0000-0000-0000-0000000000b1', 'ops-person-b@example.test')
+  on conflict do nothing;
+insert into private.admin_members (user_id, role, status, permissions) values ('d0000000-0000-0000-0000-0000000000f1', 'co_founder', 'active',
+  array['analytics.view', 'health.view', 'security.view', 'maintenance.manage'])
+  on conflict (user_id) do update set role = 'co_founder', status = 'active', permissions = array['analytics.view', 'health.view', 'security.view', 'maintenance.manage'];
+delete from private.data_quality_events; delete from private.scan_jobs; delete from private.retention_runs;
+
+-- ── data-quality counts ──
+select pg_temp.expect(public.data_quality_event_add('{"version":"2026-12-04.1","score":75,"checked":12,"passed":9,"issues":{"lab_unconfirmed":3,"medicine_duplicate":2}}'::jsonb), 'a summary is recorded');
+select pg_temp.expect(public.data_quality_event_add('{"version":"2026-12-04.1","score":50,"checked":4,"passed":2,"issues":{"lab_unconfirmed":1,"Penicillin allergy!":1,"medicine_duplicate":"two"}}'::jsonb), 'junk finding codes and non-numbers are dropped');
+select pg_temp.expect((select issues from private.data_quality_events order by id desc limit 1) = '{"lab_unconfirmed":1}'::jsonb, 'only "code: count" pairs are kept');
+select pg_temp.expect(public.data_quality_event_add('{"version":"x","score":1,"checked":1,"passed":1}'::jsonb) = false, 'a bad version is refused');
+select pg_temp.expect(public.data_quality_event_add('{"version":"2026-12-04.1","score":90,"checked":3,"passed":9}'::jsonb), 'passed is capped at checked');
+select pg_temp.expect((select passed from private.data_quality_events order by id desc limit 1) = 3, 'passed never exceeds checked');
+select pg_temp.expect(public.admin_data_quality('d0000000-0000-0000-0000-0000000000f1', 30)->'findings'->'lab_unconfirmed'->>'items' = '4', 'the admin view adds up findings');
+select pg_temp.expect((public.admin_data_quality('d0000000-0000-0000-0000-0000000000f1', 30)->>'runs')::int = 3, 'three runs counted');
+select pg_temp.denied($q$select public.admin_data_quality('d0000000-0000-0000-0000-0000000000a1', 30)$q$, 'a non-admin cannot see the counts');
+select pg_temp.expect(not exists (select 1 from information_schema.columns where table_schema = 'private' and table_name = 'data_quality_events' and column_name ~ 'user|account|email'), 'no account column exists');
+
+-- ── scan job ledger, as person A ──
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'd0000000-0000-0000-0000-0000000000a1', false);
+select pg_temp.expect(public.scan_job_start('11111111-1111-4111-8111-111111111111', 2)->>'state' = 'started', 'a first reading starts');
+select pg_temp.expect(public.scan_job_start('11111111-1111-4111-8111-111111111111', 2)->>'state' = 'running', 'the same job again while running: "running" (a double tap)');
+select pg_temp.expect(public.scan_job_start('22222222-2222-4222-8222-222222222222', 1)->>'state' = 'started', 'a second document starts');
+select pg_temp.expect(public.scan_job_start('33333333-3333-4333-8333-333333333333', 1)->>'state' = 'user_busy', 'a third at once: user_busy (2 per person)');
+select pg_temp.expect(public.scan_job_finish('11111111-1111-4111-8111-111111111111', true, null, 4200), 'the first finishes');
+select pg_temp.expect(public.scan_job_start('11111111-1111-4111-8111-111111111111', 2)->>'state' = 'duplicate', 'a finished job is not read again');
+select pg_temp.expect(public.scan_job_finish('22222222-2222-4222-8222-222222222222', false, 'ai_timeout', 26000), 'the second fails');
+select pg_temp.expect(public.scan_job_start('22222222-2222-4222-8222-222222222222', 1)->>'attempt' = '2', 'a retry with the same key is attempt 2');
+select public.scan_job_finish('22222222-2222-4222-8222-222222222222', false, 'Robert''); drop table x;--', null);
+select pg_temp.expect(public.scan_job_status('22222222-2222-4222-8222-222222222222')->>'error' = 'unknown', 'an error that is not a plain code is stored as "unknown"');
+select pg_temp.expect(public.scan_job_start('22222222-2222-4222-8222-222222222222', 1)->>'attempt' = '3', 'attempt 3');
+select public.scan_job_finish('22222222-2222-4222-8222-222222222222', false, 'ai_busy', null);
+select pg_temp.expect(public.scan_job_start('22222222-2222-4222-8222-222222222222', 1)->>'state' = 'gave_up', 'after 3 failed attempts: gave_up');
+select pg_temp.expect(public.scan_job_status('11111111-1111-4111-8111-111111111111')->>'status' = 'done', 'the person sees their own job');
+select pg_temp.denied('select count(*) from private.scan_jobs', 'a person cannot read the ledger table directly');
+select pg_temp.denied($q$select public.admin_scan_jobs('d0000000-0000-0000-0000-0000000000f1', 24)$q$, 'a person cannot call the admin view');
+
+-- person B can't see or finish A's jobs; the 6-reading limit across everyone
+select set_config('request.jwt.claim.sub', 'd0000000-0000-0000-0000-0000000000b1', false);
+select pg_temp.expect(public.scan_job_status('11111111-1111-4111-8111-111111111111')->>'status' = 'unknown', 'B cannot see A''s job');
+select pg_temp.expect(public.scan_job_finish('11111111-1111-4111-8111-111111111111', false, 'x', null) = false, 'B cannot finish A''s job');
+reset role;
+insert into private.scan_jobs (user_id, job_key, status) select gen_random_uuid(), gen_random_uuid(), 'running' from generate_series(1, 6);
+set role authenticated;
+select pg_temp.expect(public.scan_job_start('44444444-4444-4444-8444-444444444444', 1)->>'state' = 'queue_full', 'with 6 readings running anywhere: queue_full');
+reset role;
+update private.scan_jobs set started_at = now() - interval '5 minutes' where status = 'running';
+set role authenticated;
+select pg_temp.expect(public.scan_job_start('44444444-4444-4444-8444-444444444444', 1)->>'state' = 'started', 'readings that never reported back stop holding places after 90 s');
+reset role;
+select pg_temp.expect((select count(*) from private.scan_jobs where error = 'timeout') = 6, 'those are recorded as timed out');
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select pg_temp.denied($q$select public.scan_job_start('55555555-5555-4555-8555-555555555555', 1)$q$, 'an anonymous visitor cannot start a job');
+reset role;
+select pg_temp.expect((public.admin_scan_jobs('d0000000-0000-0000-0000-0000000000f1', 24)->>'done')::int = 1, 'the admin view counts finished readings');
+select pg_temp.expect(public.admin_scan_jobs('d0000000-0000-0000-0000-0000000000f1', 24)->'errors' ? 'timeout', 'and error codes');
+select pg_temp.expect(not exists (select 1 from information_schema.columns where table_schema = 'private' and table_name = 'scan_jobs' and column_name ~ 'image|text|content|doc|title'), 'the ledger has no column for document content');
+
+-- ── retention ──
+insert into private.ai_chat_events (at, status) values (now() - interval '40 days', 200), (now() - interval '1 day', 200);
+insert into private.scan_jobs (user_id, job_key, status, created_at, started_at) values (gen_random_uuid(), gen_random_uuid(), 'done', now() - interval '31 days', now() - interval '31 days');
+insert into private.security_log (at, route, method, status) values (now() - interval '371 days', 'chat', 'POST', 200), (now() - interval '200 days', 'chat', 'POST', 200);
+insert into public.documents (user_id, client_id, title, created_at) values ('d0000000-0000-0000-0000-0000000000a1', 900001, 'Old report – fictional', now() - interval '5 years');
+select pg_temp.denied($q$select public.admin_retention('d0000000-0000-0000-0000-0000000000a1')$q$, 'a non-admin cannot see retention');
+select pg_temp.expect((select (x->>'overdue')::boolean from jsonb_array_elements(public.admin_retention('d0000000-0000-0000-0000-0000000000f1')->'rules') x where x->>'table' = 'ai_chat_events'), 'the admin view shows overdue rows');
+select pg_temp.expect((public.admin_retention_run('d0000000-0000-0000-0000-0000000000f1', 'req-1')->>'ai_chat_events')::int >= 1, 'run now: the 40-day-old assistant event is deleted');
+select pg_temp.expect(coalesce((select ok from private.retention_runs order by id desc limit 1), false), 'every table was purged without error');
+select pg_temp.expect(exists (select 1 from private.ai_chat_events where at > now() - interval '2 days') and not exists (select 1 from private.ai_chat_events where at < now() - interval '30 days'), 'the recent one stays, nothing older than 30 days is left');
+select pg_temp.expect(not exists (select 1 from private.scan_jobs where created_at < now() - interval '30 days'), 'scan jobs older than 30 days are deleted');
+select pg_temp.expect((select count(*) from private.security_log where route = 'chat' and at < now() - interval '199 days') = 1, 'security log: 371 days deleted, 200 days kept (370-day rule)');
+select pg_temp.expect(exists (select 1 from public.documents where client_id = 900001), 'a person''s document is never deleted by retention, however old');
+select pg_temp.expect(exists (select 1 from private.admin_audit_log where action = 'retention.run' and request_id = 'req-1'), 'running it is audited');
+select pg_temp.expect((select trigger = 'admin' and ok from private.retention_runs order by id desc limit 1), 'the run is recorded, with no table failing');
+select pg_temp.denied($q$select public.admin_retention_run('d0000000-0000-0000-0000-0000000000a1', null)$q$, 'a non-admin cannot run it');
+set role authenticated;
+select pg_temp.denied('select public.retention_purge()', 'a signed-in person cannot run the purge');
+select pg_temp.denied('select * from private.retention_rules', 'nor read or change the rules');
+reset role;
+select pg_temp.expect(not exists (select 1 from private.retention_rules where table_name in ('documents', 'lab_results', 'medicines', 'health_records', 'messages', 'conversations', 'consents', 'admin_audit_log', 'record_access_log')),
+  'no health-record, consent or audit table is under an automatic deletion rule');
+select pg_temp.expect((public.retention_purge()->>'ai_chat_events')::int = 0, 'the scheduled purge runs (nothing left to delete)');
+
+delete from public.documents where client_id = 900001;
+delete from private.data_quality_events; delete from private.scan_jobs;
+\echo 'data_ops tests: all passed'

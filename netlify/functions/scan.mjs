@@ -5,6 +5,12 @@
  * action "explain": a document reading + the chat  → a full, plain-language explanation
  *
  * Shares its Anthropic call, rate limit and error mapping with /api/chat (netlify/lib/ai.mjs).
+ *
+ * Job ledger (migration 20261204010000_scan_jobs, netlify/lib/scan-jobs.mjs): a "read" request from a signed-in person
+ * may carry `job` (a UUID the app makes per document). The reading then starts only if the person has fewer than 2 and
+ * Doctine fewer than 6 readings running, the same job isn't already done or running, and it hasn't failed 3 times.
+ * The app retries a failed or refused reading with the same job key. GET /api/scan?job=<uuid> returns that job's status.
+ * The ledger stores no document content: job key, attempts, timings and an error code only.
  * Needs ANTHROPIC_API_KEY in Netlify → Site configuration → Environment variables.
  * Optional: AI_SCAN_MODEL (defaults to AI_MODEL when that is a Claude model, else claude-sonnet-5-5).
  * The key stays on the server; the browser never sees it.
@@ -13,6 +19,8 @@
 import { json, settings as sharedSettings, clientIp, callClaude as sharedCall, str, arr, conf as cf, refused } from "../lib/ai.mjs";
 import { aiSwitchedOff } from "../lib/settings.mjs";
 import { checkRate } from "../lib/ratelimit.mjs";
+import { userDb } from "../lib/gateway/db.mjs";
+import { JOB_RE, startJob, finishJob, jobStatus, refusalFor } from "../lib/scan-jobs.mjs";
 
 const TIME_LIMIT_MS = 26000;
 const MAX_BODY = 6_000_000;
@@ -170,6 +178,14 @@ function cleanAnswer(a) {
 
 export default async (req, context) => {
   const cfg = settings();
+  if (req.method === "GET" && new URL(req.url).searchParams.has("job")) {
+    const job = new URL(req.url).searchParams.get("job") || "";
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!JOB_RE.test(job)) return json({ error: "invalid" }, 400);
+    if (!token || !process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) return json({ error: "sign_in_required" }, 401);
+    let db; try { db = userDb({ base: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY, token, timeoutMs: 3000 }); } catch { return json({ error: "unavailable" }, 503); }
+    return json(await jobStatus(db, job));
+  }
   if (req.method === "GET") {
     const ok = !!cfg.key;
     return json(ok ? { ok: true, provider: "anthropic", model: cfg.model } : { ok: false, error: "not_configured", missing: ["ANTHROPIC_API_KEY"] });
@@ -210,9 +226,24 @@ export default async (req, context) => {
         { type: "text", text: images.length > 1 ? `These ${images.length} images are pages of one document, in order. Read it.` : "Read this document." },
       ],
     }];
+    // The job ledger: only for signed-in people whose request names a job (older app versions send none).
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    let db = null, job = null, started = null;
+    if (rl.who === "user" && token && JOB_RE.test(String(body.job || "")) && process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
+      try { db = userDb({ base: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY, token, timeoutMs: 3000 }); job = String(body.job).toLowerCase(); } catch { db = null; }
+      if (db) {
+        started = await startJob(db, job, images.length);
+        const refusal = refusalFor(started);
+        if (refusal) return refusal;
+        if (started.state !== "started") db = null;   // ledger unavailable: read without it
+      }
+    }
+    const t0 = Date.now();
     const r = await callClaude(cfg, { system: READ_PROMPT, content, tool: READ_TOOL, maxTokens: 3000 });
-    if (r.error) return json(r, r.error === "ai_timeout" ? 504 : 502);
-    return json({ doc: cleanDoc(r.input) });
+    if (db) await finishJob(db, job, { ok: !r.error, error: r.error, ms: Date.now() - t0 });
+    const jobInfo = db && started ? { job: { attempt: started.attempt, max_attempts: started.max_attempts } } : {};
+    if (r.error) return json({ ...r, ...jobInfo }, r.error === "ai_timeout" ? 504 : 502);
+    return json({ doc: cleanDoc(r.input), ...jobInfo });
   }
 
   // explain

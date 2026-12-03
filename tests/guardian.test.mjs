@@ -408,7 +408,7 @@ await test("a contact's link: page with 'I'm on it'; pressing it acknowledges; t
   assert.match((await call("GET", null, { token: "", query: q })).text, /This alert is closed/);
 });
 await test("asking a contact to confirm: invite link, the contact agrees on the page, and only then shows as agreed", async () => {
-  const { call } = await apiSetup({ GUARDIAN_LINK_SECRET: "s".repeat(48) });
+  const { call, now } = await apiSetup({ GUARDIAN_LINK_SECRET: "s".repeat(48) });
   const c = (await call("POST", { action: "contact_save", contact: { name: "Fictional Sister", phone: "+91 90000 00001" } })).json.contact;
   const inv = await call("POST", { action: "invite", contact_id: c.id, name: "Asha" });
   assert.equal(inv.status, 200); assert.match(inv.json.message, /^Asha would like you to be a trusted contact on Doctine/); assert.match(inv.json.link, /\/api\/guardian\?consent=/);
@@ -417,7 +417,7 @@ await test("asking a contact to confirm: invite link, the contact agrees on the 
   assert.equal(pg.status, 200); assert.match(pg.text, /Fictional Sister, someone has added you as a trusted contact/); assert.match(pg.text, /I agree/); assert.doesNotMatch(pg.text, /Asha|90000/);
   const req = new Request("https://app.doctine.test/api/guardian" + q, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "choice=agree" });
   _resetGuardianCache();
-  const res = await guardianFn(req, {}, { env: { ...ENV, GUARDIAN_LINK_SECRET: "s".repeat(48) }, fetchImpl: async () => new Response("{}", { status: 401 }), store: (await apiStore()), log: () => {} });
+  const res = await guardianFn(req, {}, { env: { ...ENV, GUARDIAN_LINK_SECRET: "s".repeat(48) }, fetchImpl: async () => new Response("{}", { status: 401 }), store: (await apiStore()), now, log: () => {} });  // the test's clock: the link is 7 days long
   assert.equal(res.status, 200); assert.match(await res.text(), /You're now a trusted contact/);
   assert.equal((await call("GET")).json.contacts[0].status, "verified");
   await call("POST", { action: "contact_save", contact: { id: c.id, name: "Fictional Sister", phone: "+91 90000 00009" } });

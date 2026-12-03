@@ -230,7 +230,7 @@ await test("every refused request carries Retry-After (all rate-limited routes)"
   assert.equal(r.status, 429); assert.equal(r.headers.get("retry-after"), "42"); assert.equal((await r.json()).error, "rate_limited");
   assert.equal(refused({ status: 503 }, {}).headers.get("retry-after"), "60", "a missing wait defaults to 60 s");
   const src = (f) => readFileSync(new URL(`../netlify/functions/${f}.mjs`, import.meta.url), "utf8");
-  for (const f of ["account", "admin", "assist", "doctor", "errors", "events", "gateway", "guardian", "monitor", "scan", "share"])
+  for (const f of ["account", "admin", "assist", "doctor", "errors", "events", "gateway", "guardian", "monitor", "quality", "scan", "share"])
     assert.doesNotMatch(src(f), /allowed\) return (done\("rate", )?json\(/, f + " answers a refused request without Retry-After");
 });
 await test("provider errors name only the setting they objected to, from a fixed list", async () => {

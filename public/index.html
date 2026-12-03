@@ -1028,14 +1028,30 @@ function aiReadOk(n){
   ov.innerHTML=`<div class="card p-5 max-w-md space-y-3" role="dialog" aria-modal="true" aria-labelledby="aird"><h2 class="text-lg" id="aird">Send ${n===1?'this page':n+' pages'} to the AI to read?</h2><p class="text-sm">Doctine can send the ${n===1?'image':'images'} through its server to its AI provider (Anthropic, United States), which reads the text and suggests details. You check everything before it’s saved. Nothing is sent unless you choose “Send to AI”.</p><p class="text-sm text-[var(--mute)]">If you choose “Don’t send”, the ${n===1?'photo is':'photos are'} kept in your record and you add the details yourself.</p><div class="flex gap-2 flex-wrap"><button class="btn pri" data-ai="1">Send to AI</button><button class="btn" data-ai="0">Don’t send</button></div></div>`;
   const done=v=>{ov.remove();res(v)};ov.addEventListener('click',e=>{const b=e.target.closest('[data-ai]');if(b)done(b.dataset.ai==='1')});ov.addEventListener('keydown',e=>{if(e.key==='Escape')done(false)});
   document.body.appendChild(ov);const f=ov.querySelector('[data-ai="0"]');if(f)f.focus()})}
-/* Asks the server's AI to read the pages. Resolves with the reading, or with {error} — never throws. */
+/* Asks the server's AI to read the pages. Resolves with the reading, or with {error} — never throws.
+   Each document gets a job key (the server's job ledger, migration 20261204010000_scan_jobs): a reading that timed out,
+   hit a busy moment or lost the network is tried again with the same key, at most 3 tries in all, waiting as the server
+   asks. The server refuses a 4th try and a second copy of a reading that is still running. */
+const SCAN_RETRY=new Set(['ai_timeout','network','ai_busy','ai_network','ai_rate_limited','busy','in_progress']);
+const newJobKey=()=>{try{return crypto.randomUUID()}catch{return null}};
 async function readScan(blobs){
  if(CL)return clRead(blobs);
- try{const images=await Promise.all(blobs.slice(0,4).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r({media_type:'image/jpeg',data:String(f.result).split(',')[1]});f.readAsDataURL(b)})));
-  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),32000);
-  const r=await fetch(API+'/api/scan',{method:'POST',headers:{'Content-Type':'application/json',...await authHeaders()},body:JSON.stringify({action:'read',images}),signal:ac.signal}).finally(()=>clearTimeout(t));
+ let images;
+ try{images=await Promise.all(blobs.slice(0,4).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r({media_type:'image/jpeg',data:String(f.result).split(',')[1]});f.readAsDataURL(b)})))}catch{return{error:'network'}}
+ let job=newJobKey(),last={error:'network'};
+ for(let a=1;a<=3;a++){
+  last=await readOnce(images,job);
+  if(last.error==='duplicate'){job=newJobKey();continue}   // an earlier try finished but its answer was lost: read again under a new key
+  if(last.doc||!SCAN_RETRY.has(last.error)||a===3)return last;
+  if(S.scanning){S.scanning=`Reading… (try ${a+1} of 3)`;render()}
+  await new Promise(r=>setTimeout(r,Math.min(15,Math.max(2,last.retryAfter||(a===1?2:5)))*1000))}
+ return last}
+async function readOnce(images,job){
+ try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),32000);
+  const r=await fetch(API+'/api/scan',{method:'POST',headers:{'Content-Type':'application/json',...await authHeaders()},body:JSON.stringify(job?{action:'read',images,job}:{action:'read',images}),signal:ac.signal}).finally(()=>clearTimeout(t));
   let j=null;try{j=await r.json()}catch{}
-  if(!r.ok||!j||!j.doc)return{error:(j&&j.error)||((r.status===404||r.status===405||!j)?'no_server':'ai_error'),info:j||{}};
+  const retryAfter=+(r.headers.get('retry-after')||0)||0;
+  if(!r.ok||!j||!j.doc)return{error:(j&&j.error)||((r.status===404||r.status===405||!j)?'no_server':'ai_error'),info:j||{},retryAfter};
   return{doc:j.doc}}catch(e){return{error:e.name==='AbortError'?'ai_timeout':'network'}}}
 
 const CATS={prescription:'Prescription',lab_report:'Lab report',imaging_report:'Imaging',discharge_summary:'Other',bill_or_receipt:'Other',other:'Other'};
@@ -1214,7 +1230,7 @@ async function clearImageCache(){for(const u of Object.values(IMG.urls))try{URL.
  try{const d=await IMG.open();await new Promise(r=>{const t=d.transaction('img','readwrite');t.objectStore('img').clear();t.oncomplete=t.onerror=r})}catch{}}
 const hpDirty=()=>(S.hpEdit&&S.hpEdit.dirty?1:0)+Object.values(S.hpForm||{}).filter(f=>f.dirty).length;
 const unsavedCount=()=>(S.cloud?(CLOUD.dirty||CLOUD.err||CLOUD.busy?1:0):0)+HIST.pending.length+hpDirty();
-function leaveCloud(to='login'){if(window.DoctineNative)DoctineNative.clearExports();CLOUD.epoch++;CLOUD.uid=null;S.help=null;resetCloudState();resetHistory();clearImageCache();S={...S,...blank(''),email:null,cloud:false,sample:false,guest:false,auth:to,cstate:null,cerr:'',useRecords:false};render()}
+function leaveCloud(to='login'){if(window.DoctineNative)DoctineNative.clearExports();CLOUD.epoch++;CLOUD.uid=null;S.help=null;resetCloudState();resetHistory();clearImageCache();S={...S,...blank(''),email:null,cloud:false,sample:false,guest:false,auth:to,cstate:null,cerr:'',useRecords:false,dq:null};render()}
 
 /* What is saved, as comparable JSON per row, so each save sends only what changed. */
 function snapshot(d){const{upd,...pf}=d.profile||{};const o={profile:JSON.stringify(pf),consent:JSON.stringify(d.consent),docs:{},meds:{},doses:{},vitals:{},hist:{}};
@@ -1317,7 +1333,7 @@ async function cloudDeleteAccount(){const{data}=await CLOUD.sb.auth.getSession()
 
 /* ---- health assistant: every reply comes from the server's AI model. This page never writes medical answers itself. ---- */
 const nz=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
-const CHAT_ERR={sign_in_required:'Your sign-in has expired. Sign out and sign in again, then try once more.',not_sent:'Not sent. The document stays on this device; nothing went to the AI.',capacity:'Doctine has reached its limit of AI requests for today. Please try again later. If this is urgent, call 112 or contact a doctor.',limiter_unavailable:'Doctine can’t check its usage limits right now, so the assistant is paused. Please try again in a minute. If this is urgent, call 112.',ai_not_allowed:'Claude wasn’t allowed for this page, so the assistant can’t answer. Reload the page and choose Allow when asked.',ai_image:'This view can’t send photos to Claude. Open the page on claude.ai or in the Claude app.',not_configured:'The AI assistant isn’t available yet. Your records, medicines and health profile still work and are saved to your account. In an emergency, call 112.',no_server:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',invalid_key:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',key_forbidden:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',insufficient_credits:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',model_not_found:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',ai_rate_limited:'The AI provider is rate-limiting requests. Wait a moment, then retry.',ai_busy:'The AI service is busy right now. Try again shortly.',ai_network:'The server couldn’t reach the AI provider. Try again in a moment.',rate_limited:'You’re sending messages quickly. Please wait a minute and try again.',ai_timeout:'The AI took too long to answer. Please try again.',ai_error:'The AI service returned an error. Please try again.',bad_output:'The AI gave a reply Doctine couldn’t safely show. Please rephrase and try again.',invalid:'That message couldn’t be sent. Try a shorter message.',too_large:'That message was too large.',network:'Network problem. Check your connection and try again.',cancelled:'Cancelled.'};
+const CHAT_ERR={busy:'Doctine is busy reading other documents. Please try again in a minute.',in_progress:'This document is still being read. Please wait a moment.',too_many_attempts:'This document couldn’t be read after 3 tries. You can type the details in yourself with Edit.',duplicate:'This document was already read.',sign_in_required:'Your sign-in has expired. Sign out and sign in again, then try once more.',not_sent:'Not sent. The document stays on this device; nothing went to the AI.',capacity:'Doctine has reached its limit of AI requests for today. Please try again later. If this is urgent, call 112 or contact a doctor.',limiter_unavailable:'Doctine can’t check its usage limits right now, so the assistant is paused. Please try again in a minute. If this is urgent, call 112.',ai_not_allowed:'Claude wasn’t allowed for this page, so the assistant can’t answer. Reload the page and choose Allow when asked.',ai_image:'This view can’t send photos to Claude. Open the page on claude.ai or in the Claude app.',not_configured:'The AI assistant isn’t available yet. Your records, medicines and health profile still work and are saved to your account. In an emergency, call 112.',no_server:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',invalid_key:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',key_forbidden:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',insufficient_credits:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',model_not_found:'The AI assistant isn’t available right now. Please try again later. Your records, medicines and health profile still work. In an emergency, call 112.',ai_rate_limited:'The AI provider is rate-limiting requests. Wait a moment, then retry.',ai_busy:'The AI service is busy right now. Try again shortly.',ai_network:'The server couldn’t reach the AI provider. Try again in a moment.',rate_limited:'You’re sending messages quickly. Please wait a minute and try again.',ai_timeout:'The AI took too long to answer. Please try again.',ai_error:'The AI service returned an error. Please try again.',bad_output:'The AI gave a reply Doctine couldn’t safely show. Please rephrase and try again.',invalid:'That message couldn’t be sent. Try a shorter message.',too_large:'That message was too large.',network:'Network problem. Check your connection and try again.',cancelled:'Cancelled.'};
 const errText=(c,i)=>{i=i||{};return(CHAT_ERR[c]||CHAT_ERR.network).replace('{missing}',(i.missing||[]).join(', ')||'the AI key').replace('{model}',i.model||'configured')};
 /* Signed in, the server reads the health context itself and says which documents each record id (R1…) came from. */
 function serverCtxMap(list){const m={};for(const x of list.slice(0,20)){if(!x||!/^R\d{1,2}$/.test(x.id))continue;const r=S.reports.find(y=>String(y.id)===String(x.client_id));if(r)m[x.id]={rid:r.id,title:r.title,date:r.date}}return m}
@@ -1825,13 +1841,29 @@ function hpSecSummary(k){const p=S.profile,a=p.ans||{};
 function healthView(){S.hpOpen=S.hpOpen||{};const p=S.profile,secs=HP_SECS.filter(([k])=>k!=='women'||whShown(p));
  const done=secs.filter(([k])=>hpSecSummary(k)!=='Not started').length;
  return wrap(head('Health profile','Your health details, in one place. Every field is optional: add what you know, when you want.','<button class="btn tl" id="exp">Export my data</button>')+
- hpSevereBanner()+hpOverview()+
+ hpSevereBanner()+hpOverview()+dqCard()+
  `<p class="hp-prog">${done} of ${secs.length} sections started. Leaving something empty is fine; Doctine never reads an empty answer as “no”.</p>
  <div class="hp-secs">${secs.map(([k,t,s,ic])=>{const open=!!S.hpOpen[k];return`<section class="card hp-sec${open?' open':''}" id="hps-${k}">
   <h2 class="hp-sh"><button type="button" class="hp-tog" data-hpsec="${k}" aria-expanded="${open}" aria-controls="hpb-${k}"><span class="hp-ic hp-ic-${k}">${hpIcon(ic)}</span><span class="hp-tt"><span class="hp-t">${t}</span><span class="hp-s">${s}</span></span><span class="hp-sum">${esc(hpSecSummary(k))}</span><span class="hp-chev" aria-hidden="true"></span></button></h2>
   ${open?`<div class="hp-body" id="hpb-${k}">${['history','meds','allergy','family'].includes(k)&&S.hpSave&&S.hpSave.sec==='rec'&&!S.hpEdit?`<div class="hp-secst">${hpSaveNote('rec')}</div>`:''}${({personal:hpPersonal,body:hpBody,history:hpHistory,meds:hpMeds,allergy:hpAllergy,family:hpFamily,women:hpWomen})[k]()}</div>`:''}</section>`}).join('')}</div>
  <p class="text-xs text-[var(--mute)]">Only you can see this profile. It is used in a Doctine AI chat only when you tick “Use my saved reports and profile” in that chat. You can correct or remove anything here at any time, and deleting your account deletes all of it.</p>
  <section class="card p-5"><h2 class="text-xl mb-4">Medical timeline</h2>${hpTimeline()}</section>`)}
+/* "Check my record" (/api/quality, netlify/lib/quality/checks.mjs): gaps, repeats, contradictions, AI readings not yet
+   checked and old entries, in the record saved to the person's account. It changes nothing and decides nothing medical. */
+const DQ_SEV={important:['Important','hp-st bad'],review:['Check','hp-st warn'],info:['Tip','hp-st']};
+function dqCard(){
+ if(!S.cloud||S.sample)return'';
+ const q=S.dq,busy=q&&q.busy,btn=`<button class="btn tl" id="dqrun"${busy?' disabled':''}>${busy?'Checking…':q&&q.score!=null?'Check again':'Check my record'}</button>`;
+ if(!q||busy||q.err)return`<section class="card p-5" aria-labelledby="dqh"><div class="flex flex-wrap items-center gap-3 justify-between"><div><h2 class="text-xl" id="dqh">Check my record</h2><p class="mx-sub mt-1">Looks for missing details, things entered twice, answers that contradict each other, AI readings you haven’t checked yet and entries that may be out of date.</p></div>${btn}</div>${q&&q.err?`<p class="err mt-3" role="alert">${esc(q.err)}</p>`:''}</section>`;
+ const items=q.issues||[];
+ return`<section class="card p-5" aria-labelledby="dqh"><div class="flex flex-wrap items-center gap-3 justify-between"><div><h2 class="text-xl" id="dqh">Check my record</h2><p class="mx-sub mt-1">${q.passed} of ${q.checked} checks passed${items.length?'. Fixing these makes answers and summaries more reliable.':'. Nothing to fix.'}</p></div>${btn}</div>
+ ${items.length?`<ul class="mt-4 space-y-3">${items.map(i=>{const[l,c]=DQ_SEV[i.severity]||DQ_SEV.info;return`<li class="border border-[var(--line)] rounded-xl p-3"><div class="flex gap-2 items-start"><span class="${c} shrink-0 mt-0.5">${l}</span><div class="min-w-0"><div class="font-medium">${esc(i.title)}</div><div class="text-sm text-[var(--mute)]">${esc(i.fix)}</div>${(i.items||[]).filter(x=>x.label&&x.table!=='health_profiles').length?`<div class="text-sm mt-1">${(i.items||[]).filter(x=>x.label&&x.table!=='health_profiles').slice(0,6).map(x=>esc(x.label)).join(' · ')}${i.count>6?` · and ${i.count-6} more`:''}</div>`:''}</div></div></li>`}).join('')}</ul>`:''}
+ <p class="text-xs text-[var(--mute)] mt-3">Checks what is saved to your account${CLOUD.busy||CLOUD.timer?' (changes still being saved may not show yet)':''}. Nothing is changed for you. Doctine’s team sees only how often each kind of finding comes up, never yours.</p></section>`}
+async function dqRun(){S.dq={busy:true};render();
+ try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);const r=await fetch(API+'/api/quality',{headers:{...await authHeaders()},signal:ac.signal}).finally(()=>clearTimeout(t));let j=null;try{j=await r.json()}catch{}
+  S.dq=r.ok&&j&&Array.isArray(j.issues)?j:{err:r.status===401?'Your sign-in has expired. Sign in again, then try once more.':r.status===429?'You’ve checked a lot just now. Please try again in a few minutes.':'The check couldn’t run just now. Please try again later.'}}
+ catch{S.dq={err:'The check couldn’t run. Check your connection and try again.'}}
+ render()}
 function hpTimeline(){const ev=[...S.reports.map(r=>({d:r.date,t:r.title,s:r.lab||r.cat})),...(S.hist||[]).filter(r=>r.onset&&['condition','past_illness','surgery','hospitalization','other_history'].includes(r.kind)).map(r=>({d:r.onset,t:r.title,s:(RK[r.kind]||{}).one?((RK[r.kind].one[0].toUpperCase()+RK[r.kind].one.slice(1))+' · '+SRC_TXT[r.src||'user']):''}))].filter(e=>e.d).sort((a,b)=>b.d.localeCompare(a.d));
  return ev.length?`<ul>${ev.map(e=>`<li class="flex gap-3"><div class="flex flex-col items-center"><span class="w-3 h-3 rounded-full mt-1.5" style="background:var(--teal)"></span><span class="flex-1 w-px bg-[var(--line)]"></span></div><div class="pb-5"><div class="text-xs text-[var(--mute)]">${esc(whenTxt(e.d))}</div><div class="font-medium">${esc(e.t)}</div><div class="text-sm text-[var(--mute)]">${esc(e.s||'')}</div></div></li>`).join('')}</ul>`:'<p class="text-[var(--mute)]">Saved reports and dated history will appear here in date order.</p>'}
 
@@ -2528,6 +2560,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='alarmoff'){try{localStorage.removeItem('doctine:alarms-on')}catch{}_asig='';await DoctineAlarms.clearNative();S.alarmStatus={state:'not_enabled',count:0};toast('Alarms turned off on this device.');return render()}
  if(t.id==='alarmexact'){await DoctineAlarms.openExactAlarmSettings();return}
  if(t.id==='notiftest'){notify('Doctine test','If you can see this, notifications work while Doctine is open.');return}
+ if(t.id==='dqrun')return dqRun();
  if(t.id==='exp'||t.id==='exp2')return exportJson();
  if(t.id==='expzip')return exportZip();
  if(t.id==='cp'){try{await navigator.clipboard.writeText(S.exp);toast('Copied')}catch{$('textarea').select();toast('Press Ctrl+C to copy')}return}

@@ -37,14 +37,14 @@ jobs:
           rows = [l.rstrip("\n").split("\t") for l in open("branches.tsv")]
           newest = {}
           for name, sha, prot in rows:
-              for kind in ("staging-artifact-", "production-artifact-"):
+              for kind in ("staging-artifact-", "production-artifact-", "build-"):
                   if name.startswith(kind): newest.setdefault(kind, []).append(name)
           go, keep = [], []
           for name, sha, prot in rows:
               p = prs.get(name, [])
               if name == "main" or prot == "true": keep.append((name, "protected")); continue
               if name.startswith("eval-report/"): keep.append((name, "evaluation evidence")); continue
-              if name.startswith(("staging-artifact-", "production-artifact-")):
+              if name.startswith(("staging-artifact-", "production-artifact-", "build-")):
                   go.append((name, sha)); continue
               if any(s == "open" for _, s, _ in p): keep.append((name, "open pull request")); continue
               if p and any(m != "-" and h == sha for h, _, m in p) and not any(s == "open" for _, s, _ in p): go.append((name, sha)); continue
@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           # artifact branches are named <kind>-<commit>; the newest is the one whose commit was made last
-          for kind in staging-artifact- production-artifact-; do
+          for kind in staging-artifact- production-artifact- build-; do
             newest=""; newest_t=0
             while IFS=$'\t' read -r name sha; do
               case "$name" in "$kind"*) t=$(gh api "repos/$REPO/commits/$sha" --jq '.commit.committer.date' | xargs -I{} date -d {} +%s); if [ "$t" -gt "$newest_t" ]; then newest="$name"; newest_t="$t"; fi;; esac

@@ -1,0 +1,76 @@
+# Doctine · delete old branches, by hand only (Actions → Branch cleanup → Run workflow).
+# First run it with "list" (the default): it only prints what it would delete and what it keeps. Then run "delete".
+# Deletes:
+#   - code branches whose pull request was MERGED and that have no commits added after the merge;
+#   - release-artifact branches (staging-artifact-*, production-artifact-*) except the newest of each kind.
+# Never deletes: main, open pull requests, unmerged work, eval-report/* (medical evaluation evidence), anything else.
+# Every deleted branch's last commit is printed, so any of them can be restored: git push origin <sha>:refs/heads/<name>
+name: Branch cleanup
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list = show only; delete = delete them"
+        type: choice
+        options: [list, delete]
+        default: list
+permissions: { contents: write, pull-requests: read }
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Work out which branches can go
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | [.name, .commit.sha, (.protected|tostring)] | @tsv' > branches.tsv
+          gh api --paginate "repos/$REPO/pulls?state=all&per_page=100" --jq '.[] | [.head.ref, .head.sha, .state, (.merged_at // "-")] | @tsv' > prs.tsv
+          python3 - <<'PY'
+          import collections
+          prs = collections.defaultdict(list)
+          for l in open("prs.tsv"):
+              ref, sha, state, merged = l.rstrip("\n").split("\t"); prs[ref].append((sha, state, merged))
+          rows = [l.rstrip("\n").split("\t") for l in open("branches.tsv")]
+          newest = {}
+          for name, sha, prot in rows:
+              for kind in ("staging-artifact-", "production-artifact-"):
+                  if name.startswith(kind): newest.setdefault(kind, []).append(name)
+          go, keep = [], []
+          for name, sha, prot in rows:
+              p = prs.get(name, [])
+              if name == "main" or prot == "true": keep.append((name, "protected")); continue
+              if name.startswith("eval-report/"): keep.append((name, "evaluation evidence")); continue
+              if name.startswith(("staging-artifact-", "production-artifact-")):
+                  go.append((name, sha)); continue
+              if any(s == "open" for _, s, _ in p): keep.append((name, "open pull request")); continue
+              if p and any(m != "-" and h == sha for h, _, m in p) and not any(s == "open" for _, s, _ in p): go.append((name, sha)); continue
+              keep.append((name, "not merged, or changed after merging"))
+          open("delete.tsv", "w").write("".join(f"{n}\t{s}\n" for n, s in go))
+          print(f"{len(go)} to delete, {len(keep)} kept")
+          for n, why in keep: print(f"keep    {n}  ({why})")
+          for n, s in go: print(f"delete  {n}  {s}")
+          PY
+      - name: Keep the newest release artifact of each kind
+        run: |
+          set -euo pipefail
+          # artifact branches are named <kind>-<commit>; the newest is the one whose commit was made last
+          for kind in staging-artifact- production-artifact-; do
+            newest=""; newest_t=0
+            while IFS=$'\t' read -r name sha; do
+              case "$name" in "$kind"*) t=$(gh api "repos/$REPO/commits/$sha" --jq '.commit.committer.date' | xargs -I{} date -d {} +%s); if [ "$t" -gt "$newest_t" ]; then newest="$name"; newest_t="$t"; fi;; esac
+            done < delete.tsv
+            if [ -n "$newest" ]; then echo "keep    $newest  (newest $kind)"; grep -v -P "^\Q$newest\E\t" delete.tsv > d.tsv || true; mv d.tsv delete.tsv; fi
+          done
+      - name: Delete (only when mode is "delete")
+        if: ${{ inputs.mode == 'delete' }}
+        run: |
+          set -uo pipefail; n=0; bad=0
+          while IFS=$'\t' read -r name sha; do
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$name" >/dev/null; then echo "deleted $name  (restore: git push origin $sha:refs/heads/$name)"; n=$((n+1)); else echo "::warning::could not delete $name"; bad=$((bad+1)); fi
+          done < delete.tsv
+          echo "$n deleted, $bad failed"
+          [ "$bad" = 0 ]

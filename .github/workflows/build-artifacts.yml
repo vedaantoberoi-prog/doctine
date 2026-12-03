@@ -1,0 +1,37 @@
+# Doctine · release builds. On every push to main (and by hand), builds the two direct-upload zips the way a release is
+# deployed (tools/build-direct.mjs: production + staging, including the bundle's secret check) and stores them, with
+# their SHA-256 sums, on a branch named build-<commit>. Nothing here deploys anything: a person (or Claude with the
+# owner's approval) uploads a zip in Cloudflare and checks its sum first. Old build branches are removed by
+# .github/workflows/branch-cleanup.yml.
+name: Build release artifacts
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: build-artifacts, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install dependencies from the committed lockfile
+        run: bash tools/npm-ci.sh
+      - name: Build production and staging zips (with the bundle secret check)
+        run: node tools/build-direct.mjs --staging
+      - name: Store them on build-<commit>
+        run: |
+          set -euo pipefail
+          short=$(git rev-parse --short=7 HEAD)
+          mkdir -p "$RUNNER_TEMP/out" && cp dist/doctine-app.zip dist/doctine-staging.zip "$RUNNER_TEMP/out/"
+          cd "$RUNNER_TEMP/out"
+          sha256sum doctine-app.zip doctine-staging.zip > SHA256SUMS
+          printf 'commit %s\nbuilt %s\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > BUILD
+          git init -q && git checkout -q --orphan build
+          git -c user.name="doctine-build" -c user.email="build@users.noreply.github.com" add . 
+          git -c user.name="doctine-build" -c user.email="build@users.noreply.github.com" commit -qm "Release artifacts for $GITHUB_SHA"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "build:refs/heads/build-$short"
+          echo "### build-$short" >> "$GITHUB_STEP_SUMMARY"; sed 's/^/    /' SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

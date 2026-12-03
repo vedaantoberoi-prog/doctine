@@ -11,7 +11,8 @@
  *     "never assessed"), long-term conditions that are not resolved, current medicines, pregnancy only when the
  *     person chose to share it with the assistant;
  *   only when relevant to what they are asking: other history (past illness, surgery, hospital stays, family history,
- *     devices, stopped medicines) and lab values whose test matches the question, newest first, at most 10;
+ *     devices, stopped medicines) and lab values whose test matches the question, newest first, at most 10 (values the
+ *     person checked first; an AI reading they haven't checked only where nothing checked exists, marked checked:false);
  *   the document the person has open ("focus"), up to 12 values.
  * Every item says where it came from (self-reported, clinician-documented, from a medical record) and its date.
  * Contact details are never read. Nothing missing is filled in.
@@ -75,7 +76,7 @@ export async function patientContext(db, { userTurns = [], focus } = {}) {
     db.select("health_profiles", { columns: "date_of_birth,sex_at_birth,allergies,history_answers,womens_health", limit: 1 }),
     db.select("health_records", { columns: "id,kind,title,status,category,severity,certainty,onset,details,source", limit: 300 }),
     db.select("medicines", { columns: "name,strength,dose,category,status,start_date,end_date,stop_reason,source_document_id", limit: 200 }),
-    db.select("documents", { columns: "id,client_id,title,category,document_date,provider,fields", order: "document_date.desc.nullslast", limit: 300 }),
+    db.select("documents", { columns: "id,client_id,title,category,document_date,provider,fields,source", order: "document_date.desc.nullslast", limit: 300 }),
     db.select("lab_results", { columns: "id,document_id,test,value,unit,reference_range,flag,confidence,origin", limit: 1000 }).catch((e) => { if (e && e.code === "not_available") return []; throw e; }),
   ]);
   const p = profiles[0] || {};
@@ -117,9 +118,13 @@ export async function patientContext(db, { userTurns = [], focus } = {}) {
   const wh = p.womens_health && typeof p.womens_health === "object" ? p.womens_health : {};
   if (wh.shareAI === true) { const pg = { yes: "pregnant", no: "not pregnant", trying: "trying to conceive" }[wh.preg]; if (pg) prof.pregnancy = pg; }
 
-  // lab values: the open document first, then values whose test matches the question, newest first
-  // values the person confirmed or typed in; automatic readings nobody has checked stay out (as before, in the app)
-  const obs = observations(docs, labs).filter((o) => o.verification === "confirmed_by_person" || o.verification === "entered_by_person");
+  // lab values: the open document first, then values whose test matches the question, newest first. Values the person
+  // confirmed or typed come before AI readings of the same test; an AI reading the person hasn't checked is included
+  // only when nothing checked covers that test, and it is labelled as unchecked so the answer says so.
+  const checked = (o) => o.verification === "confirmed_by_person" || o.verification === "entered_by_person";
+  const all = observations(docs, labs);
+  const checkedKeys = new Set(all.filter(checked).map((o) => o.key + "|" + (o.date || "")));
+  const obs = [...all.filter(checked), ...all.filter((o) => o.verification === "ai_extracted_unconfirmed" && !checkedKeys.has(o.key + "|" + (o.date || "")))];
   const byDoc = new Map(docs.map((d) => [d.id, d]));
   const picked = [];
   const focusDoc = typeof focus === "string" && focus ? docs.find((d) => d.client_id === focus) : null;
@@ -132,7 +137,7 @@ export async function patientContext(db, { userTurns = [], focus } = {}) {
   picked.slice(0, focusDoc ? 16 : 10).forEach((o, i) => {
     const id = "R" + (i + 1), d = byDoc.get(o.source.document_id) || {};
     const value = [o.value_text, o.value_text && o.unit && !o.value_text.includes(o.unit) ? o.unit : "", o.reference_range ? `(reference ${o.reference_range})` : "", o.flag_printed ? `[${o.flag_printed}]` : ""].filter(Boolean).join(" ");
-    records.push({ id, title: String(d.title || "Medical document").slice(0, 120), date: o.date || "", test: o.test.slice(0, 80), value: value.slice(0, 120) });
+    records.push({ id, title: String(d.title || "Medical document").slice(0, 120), date: o.date || "", test: o.test.slice(0, 80), value: value.slice(0, 120), ...(checked(o) ? {} : { checked: false }) });
     refs.push({ id, client_id: d.client_id || null, title: String(d.title || "Medical document").slice(0, 120), date: o.date || null });
   });
 

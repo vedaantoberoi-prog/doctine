@@ -100,7 +100,7 @@ export function parseValue(raw, unitHint, rangeHint) {
  * Turn the person's documents and lab rows into observations.
  * docs: [{ id, title, category, document_date, provider, fields, page_count }]
  * labRows: [{ id, document_id, test, value, unit, reference_range, flag, confidence, origin }]
- * A value the person confirmed (documents.fields of a lab report) wins over the AI reading of the same test in the same
+ * A value the person confirmed (documents.fields of a lab report whose source isn't "scan") wins over the AI reading of the same test in the same
  * document; the AI reading is then not shown twice. AI readings the person never confirmed are kept and labelled.
  */
 export function observations(docs, labRows) {
@@ -114,7 +114,11 @@ export function observations(docs, labRows) {
       const p = parseValue(v);
       const k = testKey(name);
       seen.add(d.id + "|" + k.key);
-      out.push(point(d, name, k, p, { verification: "confirmed_by_person", origin: "person_confirmed", confidence: null, flag: "" }));
+      // A scanned document's details stay an AI reading until the person checks them (the app then saves it as
+      // source "manual"); before that, documents.fields holds the AI's suggestion, never a confirmed value.
+      out.push(point(d, name, k, p, d.source === "scan"
+        ? { verification: "ai_extracted_unconfirmed", origin: "ai_reading", confidence: null, flag: "" }
+        : { verification: "confirmed_by_person", origin: "person_confirmed", confidence: null, flag: "" }));
     }
   }
   for (const r of labRows) {
@@ -135,7 +139,7 @@ export function shadowedDisagreements(docs, labRows) {
   const out = [];
   for (const r of labRows) {
     const d = docs.find((x) => x.id === r.document_id);
-    if (!d || d.category !== "Lab report" || !d.fields) continue;
+    if (!d || d.category !== "Lab report" || !d.fields || d.source === "scan") continue;   // both are AI readings then
     const k = testKey(r.test).key;
     const hit = Object.entries(d.fields).find(([n]) => testKey(n).key === k);
     if (!hit) continue;

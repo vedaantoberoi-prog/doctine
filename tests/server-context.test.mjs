@@ -204,7 +204,8 @@ await test("each reply leaves one metadata row: no message, no answer, no accoun
   const e = events[0], s = JSON.stringify(e);
   assert.equal(e.status, 200); assert.equal(e.context_source, "server"); assert.equal(e.env, "staging");
   assert.ok(!/HbA1c|penicillin|Metformin|aaaaaaaa|token/i.test(s), s);
-  const allowed = ["context_items", "context_source", "env", "error", "knowledge", "ms", "model", "safety", "sources", "status", "urgency"];
+  const allowed = ["context_items", "context_source", "env", "error", "guard", "intent", "knowledge", "ms", "model", "prompt_version", "safety", "sources", "status", "urgency"];
+  assert.equal(e.intent, "records"); assert.match(e.prompt_version, /^\d{4}-\d{2}-\d{2}\.\d+$/); assert.equal(e.guard, null);
   assert.deepEqual(Object.keys(e).filter((k) => !allowed.includes(k)), [], "only these fields are ever sent");
 });
 await test("refusals are recorded for signed-in people (e.g. the daily cap), never for anonymous visitors", async () => {

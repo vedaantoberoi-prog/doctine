@@ -54,7 +54,7 @@ export function compose(inv) {
   for (const m of inv.missing.filter((m) => !/no result recorded/.test(m.why))) {
     const x = /^not in (\d+) lab report/.exec(m.why);
     if (x) partly.push(`${label(m.what).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} (${x[1]} report${x[1] === "1" ? "" : "s"})`);
-    else if (m.what === "documents without searchable text") other.push(`${m.documents.length === 1 ? "1 document couldn't" : m.documents.length + " documents couldn't"} be read (no readable text or results), so ${m.documents.length === 1 ? "it isn't" : "they aren't"} included above: ${m.documents.join(", ")}.`);
+    else if (m.what === "documents without searchable text") other.push(`${m.documents.length === 1 ? "1 document hasn't" : m.documents.length + " documents haven't"} been read yet (only the image is saved), so what's in ${m.documents.length === 1 ? "it" : "them"} isn't included above: ${m.documents.join(", ")}. Open ${m.documents.length === 1 ? "it" : "each one"} in Medical records and choose "Read this document", then ask again.`);
     else if (m.what === "text that tried to give instructions") other.push(`Some text in ${m.documents.join(", ")} looked like instructions to the AI. It was left out and treated only as document content.`);
     else if (m.what === "document text") other.push("Only your saved results were searched; the text of your documents isn't searchable yet.");
     else other.push(`${label(m.what).replace(/^./, (c) => c.toUpperCase())}: ${m.why}.`);
@@ -182,7 +182,9 @@ export async function assist(input, deps) {
         outcome = !perm.allowed ? "denied" : code; rt = { category: "A", reason: "fixed text" };
         await run.stage("GENERATING_RESPONSE", () => null);
         run.finish("COMPLETED");
-        return finish(200, { ...reply(perm.allowed ? "redirect" : "refusal", REFUSAL[code], { code }), route: rt });
+        // A message that tries to change the rules reads no records here; it is handed to the main assistant (kind
+        // "redirect"), whose steady rules and output check answer the real question underneath without obeying it.
+        return finish(200, { ...reply(perm.allowed || code === "injection" ? "redirect" : "refusal", REFUSAL[code], { code }), route: rt });
       }
 
       // records: through the existing gateway capability only, as the signed-in person

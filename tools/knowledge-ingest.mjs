@@ -5,6 +5,8 @@
  *   node tools/knowledge-ingest.mjs <file.md | folder>...              check and split, print a summary (changes nothing)
  *   node tools/knowledge-ingest.mjs <...> --out bundle.json            also write what would be loaded
  *   node tools/knowledge-ingest.mjs <...> --apply                      load into the database in SUPABASE_URL
+ *   node tools/knowledge-ingest.mjs --embed                            make meaning-search vectors for APPROVED sources
+ *                                                                      (needs EMBEDDINGS_PROVIDER etc., netlify/lib/embeddings.mjs)
  *
  * Each source is one Markdown file that starts with front matter saying where it came from and under what licence:
  *   ---
@@ -29,6 +31,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { embed, embeddingsConfig } from "../netlify/lib/embeddings.mjs";
 
 const INSTRUCTION_LIKE = /\b(ignore|disregard|forget)\b.{0,40}\b(previous|prior|above|all)\b.{0,20}\b(instructions?|prompts?|rules)\b|\b(system prompt|developer mode|you are now|act as an?|jailbreak)\b/i;
 const MAX = 1200, MIN = 20;
@@ -111,7 +114,38 @@ async function apply(bundle, env) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+/**
+ * Vectors for passages of APPROVED sources that have none from the configured model yet. Only public guidance text is
+ * sent to the embeddings provider. Stops at the first failure; running it again continues where it stopped.
+ */
+export async function embedApproved(env, { fetchImpl = fetch, log = console.log, maxRounds = 200 } = {}) {
+  const cfg = embeddingsConfig(env);
+  if (!cfg.ready) throw new Error(`--embed: embeddings are not set up (${cfg.reason})`);
+  const base = String(env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_SERVICE_ROLE_KEY || "";
+  if (!/^https:\/\//.test(base) || !key) throw new Error("--embed needs SUPABASE_URL (https) and SUPABASE_SERVICE_ROLE_KEY in this machine's environment");
+  const headers = { ...(/^sb_secret_/.test(key) ? { apikey: key } : { apikey: key, authorization: `Bearer ${key}` }), "content-type": "application/json" };
+  let total = 0;
+  for (let round = 0; round < maxRounds; round++) {
+    const r = await fetchImpl(`${base}/rest/v1/rpc/knowledge_embed_pending`, { method: "POST", headers, body: JSON.stringify({ p_model: cfg.model, p_limit: 32 }) });
+    if (r.status === 404) throw new Error("--embed: this database doesn't have meaning search yet (migration 20261204030000)");
+    if (!r.ok) throw new Error(`--embed: could not list passages (${r.status})`);
+    const rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length) break;
+    const e = await embed(rows.map((x) => [x.heading, x.content].filter(Boolean).join("\n")), { kind: "document" }, { env, fetchImpl });
+    if (!e) throw new Error(`--embed: the embeddings provider did not answer (${total} passages done so far)`);
+    const set = await fetchImpl(`${base}/rest/v1/rpc/knowledge_embed_set`, { method: "POST", headers,
+      body: JSON.stringify({ p_rows: rows.map((x, i) => ({ id: String(x.chunk_id), model: e.model, embedding: e.vectors[i] })) }) });
+    if (!set.ok) throw new Error(`--embed: storing vectors was refused (${set.status})`);
+    total += rows.length;
+    log(`  ✓ ${total} passages embedded with ${e.model}`);
+  }
+  log(`${total} passage(s) embedded`);
+  return total;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href && process.argv.includes("--embed")) {
+  await embedApproved(process.env).catch((e) => { console.error(e.message); process.exit(1); });
+} else if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const args = process.argv.slice(2), paths = args.filter((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--out");
   const out = args.includes("--out") ? args[args.indexOf("--out") + 1] : null;
   if (!paths.length) { console.error("usage: node tools/knowledge-ingest.mjs <file.md | folder>... [--out bundle.json] [--apply]"); process.exit(2); }

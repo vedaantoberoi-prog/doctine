@@ -24,10 +24,16 @@
  *                      tools/knowledge-ingest.mjs, searched with Postgres full-text search, and ONLY those a reviewing
  *                      doctor approved in the admin console. Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (server only).
  *                      At most two passages from one source. See docs/EVIDENCE_SOURCES.md.
+ *                      With embeddings switched on (netlify/lib/embeddings.mjs, EMBEDDINGS_PROVIDER), the search also
+ *                      compares meaning (knowledge_search_hybrid, migration 20261204030000): full-text and vector
+ *                      results are merged by rank. Only words that already occur in approved guidance are embedded
+ *                      (knowledge_vocab drops names, places, dates and numbers), never the person's records. If the
+ *                      embedding call fails or is slow, the search falls back to full-text alone.
  */
 import { str, arr } from "./ai.mjs";
 import { understand } from "./evidence/query.mjs";
 import { serviceHeaders } from "./supabase-keys.mjs";
+import { embed, embeddingsConfig, toPg } from "./embeddings.mjs";
 
 const DEFAULT_DOMAINS = "who.int,icmr.gov.in,mohfw.gov.in,nhs.uk,nih.gov,medlineplus.gov,cdc.gov";
 
@@ -92,8 +98,25 @@ async function searchStore({ query, limit }, { env, fetchImpl }) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), Number(env.KNOWLEDGE_TIMEOUT_MS) || 3000);
   try {
-    const r = await fetchImpl(`${String(env.SUPABASE_URL).replace(/\/$/, "")}/rest/v1/rpc/knowledge_search`, {
-      method: "POST", signal: ac.signal, headers: serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY, { "content-type": "application/json", accept: "application/json" }),
+    const base = String(env.SUPABASE_URL).replace(/\/$/, "");
+    const headers = serviceHeaders(env.SUPABASE_SERVICE_ROLE_KEY, { "content-type": "application/json", accept: "application/json" });
+    // Meaning search when switched on; any problem → plain full-text search.
+    let r = null, mode = "text";
+    if (embeddingsConfig(env).ready) {
+      // Only words that already occur in approved guidance leave Doctine (no names, places, dates or numbers).
+      const words = [...new Set(q.replace(/"/g, "").split(/ or | /).map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z][a-z-]{2,30}$/.test(w)))].slice(0, 20);
+      const v = words.length ? await fetchImpl(`${base}/rest/v1/rpc/knowledge_vocab`, { method: "POST", signal: ac.signal, headers, body: JSON.stringify({ p_words: words }) }).catch(() => null) : null;
+      const known = v && v.ok ? await v.json().catch(() => null) : null;
+      const text = Array.isArray(known) ? known.filter((w) => typeof w === "string" && words.includes(w)).join(" ") : "";
+      const e = text ? await embed([text], { kind: "query" }, { env, fetchImpl }) : null;
+      if (e) {
+        const h = await fetchImpl(`${base}/rest/v1/rpc/knowledge_search_hybrid`, { method: "POST", signal: ac.signal, headers,
+          body: JSON.stringify({ p_query: q, p_embedding: toPg(e.vectors[0]), p_model: e.model, p_limit: Math.min(8, limit * 2) }) }).catch(() => null);
+        if (h && h.ok) { r = h; mode = "hybrid"; }
+      }
+    }
+    if (!r) r = await fetchImpl(`${base}/rest/v1/rpc/knowledge_search`, {
+      method: "POST", signal: ac.signal, headers,
       body: JSON.stringify({ p_query: q, p_limit: Math.min(8, limit * 2) }),
     });
     if (r.status === 404) return { provider, status: "not_installed", version: "", passages: [] };
@@ -110,7 +133,7 @@ async function searchStore({ query, limit }, { env, fetchImpl }) {
       .filter((p) => { const n = perSource.get(p.source_id) || 0; perSource.set(p.source_id, n + 1); return n < 2; })
       .slice(0, limit)
       .map((p, i) => ({ id: "K" + (i + 1), ...p }));
-    return { provider, status: passages.length ? "ok" : "no_results", version: [...new Set(passages.map((p) => p.version))].join(",").slice(0, 40), passages };
+    return { provider, mode, status: passages.length ? "ok" : "no_results", version: [...new Set(passages.map((p) => p.version))].join(",").slice(0, 40), passages };
   } catch {
     return { provider, status: "unavailable", version: "", passages: [] };
   } finally { clearTimeout(timer); }

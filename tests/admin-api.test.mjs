@@ -74,6 +74,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith("/rpc/admin_ai_provider_checks")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ last_success: { at: "2026-11-27T00:00:00Z", kind: "test_request", ms: 800, model: "claude-sonnet-5-5" }, last_failure: null, recent: [] })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.startsWith("https://api.anthropic.com/v1/models/")) return new Response(JSON.stringify({ id: "claude-sonnet-5-5" }));
   if (url === "https://api.anthropic.com/v1/messages") return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }));
+  if (url.endsWith("/rpc/admin_data_quality")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ runs: 3, avg_score: 81, findings: { lab_unconfirmed: { runs: 2, items: 5 } }, got: body.p_days })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
+  if (url.endsWith("/rpc/admin_scan_jobs")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ running_now: 1, done: 7, failed: 1, retried: 1, errors: { ai_timeout: 1 }, limits: { per_person: 2, everyone: 6 }, got: body.p_hours })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
+  if (url.endsWith("/rpc/admin_retention")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ rules: [{ table: "ai_chat_events", keep_days: 30, rows: 4, overdue: false }], scheduled: false, runs: [] })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
+  if (url.endsWith("/rpc/admin_retention_run")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ ai_chat_events: 2, ok: true, request: body.p_request })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/rpc/admin_incidents")) return ROLES[body.p_actor] === "founder" ? new Response("[]") : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/version.json") || url.endsWith("/auth/v1/health") || url.includes("/storage/v1/bucket/") || url.endsWith("/rpc/public_settings")) return new Response("{}");
   if (url.startsWith("https://api.resend.com/")) return new Response("{}");
@@ -250,6 +254,22 @@ await test("AI provider check: health.view only; a real check only when asked; r
   const no = await read(await post(admin, tok("analyst"), { action: "ai_provider_check", run: true }, "10.3.1.3"));
   assert.equal(no.status, 403); assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")), "refused before any provider call");
   delete process.env.ANTHROPIC_API_KEY;
+});
+await test("data operations: quality counts, scan jobs, retention (view and run); bounded windows; refused for others", async () => {
+  calls = [];
+  const q = await read(await post(admin, tok("owner"), { action: "data_quality", days: 9999 }, "10.3.4.1"));
+  assert.equal(q.status, 200); assert.equal(q.j.data.available, true); assert.equal(q.j.data.findings.lab_unconfirmed.items, 5);
+  assert.equal(calls.find((c) => c.url.endsWith("/rpc/admin_data_quality")).body.p_days, 30, "an out-of-range window falls back to 30 days");
+  const j = await read(await post(admin, tok("owner"), { action: "scan_jobs", hours: 48 }, "10.3.4.2"));
+  assert.equal(j.status, 200); assert.equal(j.j.data.done, 7); assert.equal(j.j.data.hours, 48);
+  const r = await read(await post(admin, tok("owner"), { action: "retention" }, "10.3.4.3"));
+  assert.equal(r.status, 200); assert.equal(r.j.data.rules[0].keep_days, 30);
+  calls = [];
+  const run = await read(await post(admin, tok("owner"), { action: "retention_run" }, "10.3.4.4"));
+  assert.equal(run.status, 200); assert.equal(run.j.data.ai_chat_events, 2);
+  assert.ok(calls.find((c) => c.url.endsWith("/rpc/admin_retention_run")).body.p_request, "the run carries a request id for the audit log");
+  for (const action of ["data_quality", "scan_jobs", "retention", "retention_run"]) assert.equal((await read(await post(admin, tok("analyst"), { action }, "10.3.4.5"))).status, 403, action);
+  assert.ok(!JSON.stringify(replies.slice(-9)).match(/asha|example\.test/), "no account appears in these replies");
 });
 await test("assistant activity, medical sources and release status: health.view; counts only; approving needs a reviewer and date", async () => {
   const act = await read(await post(admin, tok("owner"), { action: "ai_activity", hours: 24 }, "10.3.2.1"));

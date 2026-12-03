@@ -95,6 +95,9 @@ Netlify → **Site configuration → Environment variables**. Set the scope to i
 | `EVAL_ACCESS_TOKEN` (staging only) | the live medical evaluation | A random string of at least 32 characters (`openssl rand -hex 32`). Lets evaluation runs use their own limit (300 an hour, still inside the daily AI budget). **Never set it on production**; it is ignored there anyway. |
 | `ANTHROPIC_BASE_URL` (tests only) | browser tests | Points the functions at the local AI stand-in. Ignored when `DOCTINE_ENV=production`. Never set it on a deployed site. |
 | `KNOWLEDGE_URL`, `KNOWLEDGE_TOKEN`, `KNOWLEDGE_ALLOWED_DOMAINS`, `KNOWLEDGE_TIMEOUT_MS` (optional) | the retrieval service | Its address, an optional token, the publisher domains you allow (default: who.int, icmr.gov.in, mohfw.gov.in, nhs.uk, nih.gov, cdc.gov), and a timeout in ms (default 4000). |
+| `EMBEDDINGS_PROVIDER` (optional) | meaning search over approved medical sources | Leave unset (off). `selfhosted` uses Doctine's own embeddings server; `voyage` uses Voyage AI, a new outside processor that needs the owner's decision first. Only approved guidance and words already in it are sent (`docs/EVIDENCE_SOURCES.md`). |
+| `EMBEDDINGS_URL`, `EMBEDDINGS_TOKEN` (secret), `EMBEDDINGS_MODEL`, `EMBEDDINGS_TIMEOUT_MS` (optional) | the self-hosted embeddings server | An https address of an OpenAI-compatible `/v1/embeddings` server, its optional Bearer token, the model name (default `bge-m3`, 1024 dimensions) and a timeout. |
+| `VOYAGE_API_KEY` (secret, optional) | Voyage AI embeddings | Only with `EMBEDDINGS_PROVIDER=voyage`. Never in the app or a chat. |
 
 **Doctor network, phase 1** (migration `20261126000000_doctor_onboarding`): adds the private storage bucket
 `practitioner-credentials` (created by the migration; no browser policies), the `doctor_onboarding` switch (off,

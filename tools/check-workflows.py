@@ -42,7 +42,8 @@ need(sorted(needs(sj["deploy"])) == ["ci", "preflight"], "staging.yml: deploy wa
 need(needs(sj["verify"]) == ["deploy"], "staging.yml: verification runs after the deploy")
 need(all(sj[j].get("environment") == "staging" for j in ["preflight", "deploy", "verify"]), "staging.yml: every job with secrets uses the staging environment")
 need("EVAL_ACCESS_TOKEN" in runs(sj["preflight"]) and "-ge 32" in runs(sj["preflight"]), "staging.yml: the evaluation token is checked before anything is deployed")
-need("NETLIFY_PRODUCTION_SITE_ID" not in str(sj["deploy"]), "staging.yml: the deploy job never sees the production site id")
+need("PAGES_PRODUCTION_PROJECT" not in str(sj["deploy"]) and "vars.PAGES_STAGING_PROJECT" in str(sj["deploy"]), "staging.yml: the deploy job sees only the staging project, never the production one")
+need("--staging" in runs(sj["deploy"]) and "dist/doctine-staging" in runs(sj["deploy"]), "staging.yml: deploys the staging build (staging database only in its security headers)")
 need("--require=1-6 --enforce" in runs(sj["verify"]), "staging.yml: gates 1–6 are enforced")
 need("PRODUCTION_URL" in str(sj["verify"]) and "EXPECT_COMMIT" in str(sj["verify"]), "staging.yml: the evaluation is pinned to the commit and refuses the production address")
 need("tools/staging-e2e.mjs" in runs(sj["verify"]), "staging.yml: the end-to-end check with synthetic accounts runs on staging")
@@ -57,9 +58,18 @@ need("RELEASE_SHA: \"${{ steps.staged.outputs.sha }}\"" in rel_t, "release.yml: 
 need("EXPECT_COMMIT" in runs(rj["deploy"]) or "EXPECT_COMMIT" in str(rj["deploy"]), "release.yml: the production smoke check confirms the released commit")
 # Rollback
 need(rb["jobs"]["rollback"].get("environment") == "${{ inputs.target }}", "rollback.yml: needs the target environment's approval")
-need("&& secrets.NETLIFY_PRODUCTION_SITE_ID ||" not in rb_t and "if [ \"$TARGET\" = production ]; then SITE=" in rb_t, "rollback.yml: the site is chosen explicitly (no silent fallback to the other site)")
-need("getDeploy" in rb_t, "rollback.yml: checks the deploy belongs to the chosen site before restoring")
-# deploys confirm with Netlify
-for n, t in [("staging.yml", st_t), ("release.yml", rel_t)]:
-    need("d.deploy_id" in t and "d.site_id!==process.env.NETLIFY_SITE_ID" in t and "public/version.json" in t, f"{n}: Netlify must confirm the deploy to the right site, and the deploy is stamped with its commit")
+need("if [ \"$TARGET\" = production ]; then PROJECT=\"$PROD_PROJECT\"; else PROJECT=\"$STAGING_PROJECT\"; fi" in rb_t and "[ -n \"$PROJECT\" ] ||" in rb_t, "rollback.yml: the project is chosen explicitly (no silent fallback to the other project)")
+need("tools/pages-guard.mjs rollback" in rb_t, "rollback.yml: pages-guard checks the deployment belongs to the chosen project before restoring")
+# deploys are built from the locked tools, pinned, and confirmed with Cloudflare
+def deploy_steps(j): return [st for st in j.get("steps", []) if "pages deploy" in str(st.get("run", ""))]
+for n, j, want in [("staging.yml", sj["deploy"], "${{ vars.PAGES_STAGING_PROJECT }}"), ("release.yml", rj["deploy"], "${{ vars.PAGES_PRODUCTION_PROJECT }}")]:
+    ds = deploy_steps(j)
+    need(len(ds) == 1 and (ds[0].get("env") or {}).get("PAGES_PROJECT") == want and '--project-name "$PAGES_PROJECT"' in ds[0]["run"], f"{n}: the one deploy step targets {want.split('.')[-1].rstrip(' }')} and nothing else")
+need("dist/doctine-app " in runs(rj["deploy"]) and "--staging" not in runs(rj["deploy"]), "release.yml: deploys the production build, never the staging one")
+for n, t, j in [("staging.yml", st_t, sj["deploy"]), ("release.yml", rel_t, rj["deploy"])]:
+    r = runs(j)
+    need("tools/npm-ci.sh" in r and "tools/build-direct.mjs" in r, f"{n}: builds with the locked tools and build-direct (server tests, commit stamp, bundle secret check)")
+    need(re.search(r"WRANGLER: wrangler@\d+\.\d+\.\d+\n", t) and "--commit-hash \"$GITHUB_SHA\"" in r and "--branch main" in r, f"{n}: wrangler is pinned and the deployment records its commit")
+    need("tools/pages-guard.mjs confirm \"$GITHUB_SHA\"" in r, f"{n}: Cloudflare must confirm this commit is the live production deployment of the project")
+    need("set -euo pipefail" in r, f"{n}: a failed deploy fails the step (pipefail)")
 print("\n".join(out))

@@ -72,9 +72,9 @@ jobs:
       - name: Release gate tests (offline)
         if: always()
         run: node tests/release-gates.test.mjs
-      - name: Deploy guard tests (simulated Netlify, offline)
+      - name: Deploy guard tests (simulated Cloudflare Pages API, offline)
         if: always()
-        run: node tests/netlify-guard.test.mjs
+        run: node tests/pages-guard.test.mjs
       - name: Cloudflare Pages adapter tests (offline)
         if: always()
         run: node tests/cloudflare-adapter.test.mjs

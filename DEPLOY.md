@@ -98,6 +98,9 @@ Netlify → **Site configuration → Environment variables**. Set the scope to i
 | `EMBEDDINGS_PROVIDER` (optional) | meaning search over approved medical sources | Leave unset (off). `selfhosted` uses Doctine's own embeddings server; `voyage` uses Voyage AI, a new outside processor that needs the owner's decision first. Only approved guidance and words already in it are sent (`docs/EVIDENCE_SOURCES.md`). |
 | `EMBEDDINGS_URL`, `EMBEDDINGS_TOKEN` (secret), `EMBEDDINGS_MODEL`, `EMBEDDINGS_TIMEOUT_MS` (optional) | the self-hosted embeddings server | An https address of an OpenAI-compatible `/v1/embeddings` server, its optional Bearer token, the model name (default `bge-m3`, 1024 dimensions) and a timeout. |
 | `VOYAGE_API_KEY` (secret, optional) | Voyage AI embeddings | Only with `EMBEDDINGS_PROVIDER=voyage`. Never in the app or a chat. |
+| `WEB_SEARCH` (optional) | live web search for current-events questions | Leave unset (off). `on` lets the assistant search the web, through Anthropic's own web search, only for questions about facts that change (officeholders, news, prices, weather). Never for health, records or emergencies; only the latest message is sent, with emails and phone numbers removed; each person may search 20 times a day (`RATE_LIMIT_WEBSEARCH_USER_1D`). Anthropic bills about $10 per 1,000 searches plus tokens, and web search must be allowed for the organisation in the Claude Console. Switch it on for staging first. |
+| `WEB_SEARCH_MAX_USES` (optional) | live web search | Searches per question, 1–5. Default 2. |
+| `WEB_SEARCH_TOOL` (optional) | live web search | Anthropic's web search tool version. Default `web_search_20250305`; change only if Anthropic retires it. |
 
 **Doctor network, phase 1** (migration `20261126000000_doctor_onboarding`): adds the private storage bucket
 `practitioner-credentials` (created by the migration; no browser policies), the `doctor_onboarding` switch (off,
@@ -112,7 +115,7 @@ reviewed by counsel. See docs/DOCTOR_NETWORK.md.
 
 Without the three Supabase variables, the app keeps its browser-only demo accounts, and rate limits are per function instance only (not real protection; see section 5).
 
-**Rules for every secret** (`ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RATE_LIMIT_SECRET`, `EVAL_ACCESS_TOKEN`, `KNOWLEDGE_TOKEN`, `NETLIFY_AUTH_TOKEN`):
+**Rules for every secret** (`ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RATE_LIMIT_SECRET`, `EVAL_ACCESS_TOKEN`, `KNOWLEDGE_TOKEN`, `CLOUDFLARE_API_TOKEN`):
 - Store it only in Netlify environment variables or GitHub secrets, never in the repository, the website or browser code.
 - Never print it, echo it, paste it into chat or tickets, or write it to any log. The functions log outcomes only: an error code, a status, which rule fired. They never log keys, request bodies or health information, and the server tests check that no response contains a secret value.
 - Log operator actions and their outcomes (who did what, when, and whether it worked), not the secrets used to do them.
@@ -222,17 +225,18 @@ People who used the earlier demo accounts on the same browser see **Settings →
 | Workflow | When | What it can touch |
 |---|---|---|
 | `.github/workflows/ci.yml` | every pull request and branch push; reused by Staging | nothing outside the runner: no secrets, AI and Supabase simulated, throw-away Postgres |
-| `.github/workflows/staging.yml` | push to `main` (or by hand, on `main`) | the staging Netlify site only |
-| `.github/workflows/release.yml` | by hand, on `main`, with a Staging run id | the production site, after every gate passes and a reviewer approves the `production` environment |
-| `.github/workflows/rollback.yml` | by hand, on `main` | restores an earlier deploy on staging or production, with that environment's approval |
+| `.github/workflows/staging.yml` | push to `main` (or by hand, on `main`) | the staging Cloudflare Pages project only (`PAGES_STAGING_PROJECT`) |
+| `.github/workflows/release.yml` | by hand, on `main`, with a Staging run id | the production Pages project (`PAGES_PRODUCTION_PROJECT`), after every gate passes and a reviewer approves the `production` environment |
+| `.github/workflows/rollback.yml` | by hand, on `main` | restores an earlier Pages deployment on staging or production, with that environment's approval |
 
 **What the pipeline guarantees** (each point is checked on every CI run by `tools/check-workflows.py`, and broken on purpose by `tools/failure-drills.py`):
 - Dependencies are installed only with `npm ci` from the committed `package-lock.json`. If the lockfile is missing, the install step fails with a message saying so. Nothing falls back to `npm install`. `npm audit` reads the committed lockfile.
-- CI has no secrets. No workflow ever handles `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` or `RATE_LIMIT_SECRET`; those live only in Netlify.
-- **Netlify credits.** Each deploy costs credits (15 of the free plan's 300 a month; visitors cost almost nothing). Staging redeploys only when something that can change the app changes: not for `website/`, `README.md`, `DEPLOY.md` or clinician sign-offs. The Release workflow accepts exactly those files on top of the staging-verified commit. If credits run out, published sites stay online, but deploys pause until the monthly reset.
-- Deploys can't be overtaken by an older one. Netlify publishes a `--prod` deploy when its own processing finishes, even if the GitHub job has already stopped. So before deploying, the Staging and Release workflows cancel that site's deploys that are still in progress; afterwards they confirm with Netlify that *this* deploy is the live one; if the deploy step fails or is stopped, they cancel its own unfinished deploy; and Staging checks at the end of verification that the site still serves the verified commit (`tools/netlify-guard.mjs`).
-- Staging starts with a settings check: the auth token is present; `EVAL_ACCESS_TOKEN` is present and 32+ characters; the staging and production site ids and addresses differ. If any fails, nothing is deployed.
-- Each deploy writes `public/version.json` with its commit. The smoke checks and the evaluation confirm the site serves exactly that commit, and Netlify must confirm the deploy (deploy id and site id).
+- CI has no secrets. No workflow ever handles `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` or `RATE_LIMIT_SECRET`; those live only in the Cloudflare Pages projects' own settings.
+- **Hosting is Cloudflare Pages** (since December 2026 for the workflows; the app itself since 9 November 2026). The workflows build with `tools/build-direct.mjs` (server tests, commit stamp, security headers, bundle secret check; `--staging` swaps in the staging database for the staging project) and upload with a pinned `wrangler` (`WRANGLER` in each workflow), to branch `main`, which is each project's production branch.
+- Deploys can't be overtaken by an older one. Staging and Release each run in their own concurrency group, so only one deploy per environment runs at a time; a Pages upload is published whole or not at all. After uploading, `tools/pages-guard.mjs confirm` asks Cloudflare which deployment is live and fails unless it is a finished production deployment of *this* commit. Staging checks again at the end of verification that the site still serves the verified commit.
+- Staging starts with a settings check: `CLOUDFLARE_API_TOKEN` is present; `EVAL_ACCESS_TOKEN` is present and 32+ characters; `CLOUDFLARE_ACCOUNT_ID` is a 32-character id; the staging and production project names and addresses differ. If any fails, nothing is deployed. The staging deploy step sees only the staging project name.
+- Each build writes `version.json` with its commit. The smoke checks and the evaluation confirm the site serves exactly that commit, and Cloudflare must confirm the deployment.
+- Before a release, the Release workflow records the production deployment that is live (its id is printed as "Before this release"); the Rollback workflow restores a deployment by that id, after `tools/pages-guard.mjs` checks it is a successful production deployment of the chosen project.
 - The evaluation token goes only to a site that reports `staging`, never to `PRODUCTION_URL`. It is checked (`/api/chat?eval=1`, no AI call) before the 77 cases start. Production smoke checks refuse to run if the token is set, and confirm production refuses evaluation access.
 - A release must start from `main`. The Staging run it names must be a successful run of `staging.yml` on `main`, and the commit it verified must be an ancestor of the release commit. Only files in `docs/medical-review/` may differ. The gates are re-checked from that run's own reports, and then the `production` environment's reviewers must approve.
 
@@ -303,14 +307,15 @@ Keep every key different between staging and production, so a leaked staging key
 
 | Name | Kind | Where | Value |
 |---|---|---|---|
-| `NETLIFY_AUTH_TOKEN` | secret | environment `staging` and environment `production` | Netlify → User settings → Applications → Personal access tokens. Netlify tokens act for your whole account, so keep them only in these two environments |
-| `EVAL_ACCESS_TOKEN` | secret | environment `staging` **only** | exactly the value set on the staging Netlify site |
-| `NETLIFY_STAGING_SITE_ID` | variable | repository | staging site's **Site ID** (Site configuration → General) |
-| `NETLIFY_PRODUCTION_SITE_ID` | variable | repository | production site's Site ID |
-| `STAGING_URL` | variable | repository | e.g. `https://doctine-staging.netlify.app` |
-| `PRODUCTION_URL` | variable | repository | `https://fabulous-mermaid-f39b30.netlify.app` |
+| `CLOUDFLARE_API_TOKEN` | secret | environment `staging` and environment `production` | Cloudflare → My Profile → API Tokens → Create Token → Custom token with **Account → Cloudflare Pages → Edit** only, for this account only. Add it in GitHub yourself (Settings → Environments → each environment → Add secret); it is never pasted anywhere else |
+| `EVAL_ACCESS_TOKEN` | secret | environment `staging` **only** | exactly the value set on the staging Pages project |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | repository | the 32-character id in the dashboard address (`dash.cloudflare.com/<account id>/…`) |
+| `PAGES_STAGING_PROJECT` | variable | repository | `doctine-staging` |
+| `PAGES_PRODUCTION_PROJECT` | variable | repository | `doctine-app-direct` |
+| `STAGING_URL` | variable | repository | `https://doctine-staging.pages.dev` |
+| `PRODUCTION_URL` | variable | repository | `https://app.doctine.com` |
 
-Site ids and addresses are not secrets. They are repository variables so that every workflow can check staging and production are different sites. `ANTHROPIC_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` never go into GitHub at all. GitHub masks secrets in logs, and the scripts never print them.
+Project names, the account id and addresses are not secrets. They are repository variables so that every workflow can check staging and production are different projects. `ANTHROPIC_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` never go into GitHub at all. GitHub masks secrets in logs, and the scripts never print them.
 
 ## 12. Releasing to production
 
@@ -320,12 +325,12 @@ Site ids and addresses are not secrets. They are repository variables so that ev
 4. **Start the release.** **Actions → Release to production → Run workflow**, branch `main`, `staging_run_id` = the number at the end of that Staging run's URL.
 5. **Gates job.** It stops if the run isn't a successful `staging.yml` run on `main`, or if any code changed since that run's commit. It also stops if any of gates 1–7 isn't passed.
 6. **Approve.** A required reviewer opens the run and approves the `production` deployment.
-7. **Deploy job.** It records the live deploy id (for rollback), deploys, requires Netlify's confirmation, then runs the production smoke check. That check confirms `environment: production`, that the site serves the released commit, and that evaluation access is refused. The release is done only when this job is green. If the smoke check fails, roll back (section 13).
+7. **Deploy job.** It records the live deployment id (for rollback), builds, uploads, requires Cloudflare's confirmation that this commit is live, then runs the production smoke check. That check confirms `environment: production`, that the site serves the released commit, and that evaluation access is refused. The release is done only when this job is green. If the smoke check fails, roll back (section 13).
 
 ## 13. Rollback
 
-- **From GitHub (recommended):** **Actions → Rollback → Run workflow** on `main`. Choose `production` or `staging` and paste the deploy id. The Release run prints the previous one under "Previous production deploy". The workflow checks the deploy belongs to that site, restores it, requires Netlify's confirmation, and runs the smoke check. It needs the same environment approval as a release.
-- **From Netlify:** the site → **Deploys** → the last good deploy → **Publish deploy**.
+- **From GitHub (recommended):** **Actions → Rollback → Run workflow** on `main`. Choose `production` or `staging` and paste the deployment id. The Release run prints the previous one under "Before this release". The workflow checks the deployment is a successful production deployment of that project, restores it, requires Cloudflare's confirmation that it is live, and runs the smoke check. It needs the same environment approval as a release.
+- **From Cloudflare:** Workers & Pages → the project → **Deployments** → the last good production deployment → **⋯ → Rollback to this deployment**.
 - Database migrations are not rolled back automatically. Write a new migration that undoes the change, test it with `npm run test:db`, and apply it to staging before production.
 
 ## 14. Troubleshooting

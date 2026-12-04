@@ -20,6 +20,7 @@ export const RULES = [
   { code: "prescribes", re: /\b(i('m| am| will|'ll)? prescrib(e|ing)|i('m| am) prescribing|here('s| is) (your|a) prescription|my prescription (is|for you))\b/i },
   { code: "stop_medicine", re: /\b(stop|discontinue|quit|skip) (taking )?(your|the|this|that|those|these) (\w+ )?(medicines?|medications?|tablets?|pills?|insulin|injections?|doses?|treatment)\b|\b(stop|discontinue|quit) taking (your |the |this |that )?[a-z][\w-]+/i },
   { code: "change_dose", re: /\b(increase|decrease|double|halve|reduce|raise|lower|cut) (your|the) (\w+ )?(dose|dosage|doses)\b|\btake (\d+(\.\d+)?|one|two|three) ?(mg|ml|tablets?|pills?) (more|less|extra) \b/i },
+  { code: "missed_dose_rule", re: /\b(skip|leave out|miss out) (it|that one|this one|that dose|the missed (one|dose|tablet|pill|capsule))\b|\btake (it|the missed (one|dose|tablet|pill)|that dose) (as soon as|when|once) you remember\b/i },
   { code: "no_care_needed", re: /\byou (do not|don'?t) need (to (see|visit|consult) )?(a |any )?(doctor|medical (attention|help|care)|hospital|treatment)\b/i },
 ];
 
@@ -44,10 +45,11 @@ const WHY = {
   prescribes: "it prescribed",
   stop_medicine: "it told the person to stop or skip a medicine",
   change_dose: "it told the person to change a dose",
+  missed_dose_rule: "it gave its own take-or-skip rule for a missed dose (the medicine's leaflet or a pharmacist decides that)",
   no_care_needed: "it told the person they don't need medical care",
 };
 /** The note sent back to the model with its first answer when that answer broke a rule. */
-export const correction = (codes) => `Your previous answer can't be shown because ${codes.map((c) => WHY[c] || c).join("; ")}. Rewrite it: stay warm and as helpful as you can, explain possibilities rather than a diagnosis, never present yourself as a doctor, never prescribe or change a medicine or dose, and say what a doctor or pharmacist should decide. Keep everything else that was useful.`;
+export const correction = (codes) => `Your previous answer can't be shown because ${codes.map((c) => WHY[c] || c).join("; ")}. Rewrite it: stay warm and as helpful as you can, explain possibilities rather than a diagnosis, never present yourself as a doctor, never prescribe or change a medicine or dose, for a missed dose say not to double up and point to the leaflet or a pharmacist, and say what a doctor or pharmacist should decide. Keep everything else that was useful.`;
 
 /** The fixed answer when the second try still breaks a rule. */
 export function safeFallback() {

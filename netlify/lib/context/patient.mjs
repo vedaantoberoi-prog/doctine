@@ -22,6 +22,8 @@
  */
 import { observations, testKey } from "../gateway/labs.mjs";
 import { understand } from "../evidence/query.mjs";
+import { bm25 } from "../evidence/rank.mjs";
+import { INSTRUCTION_LIKE } from "../evidence/investigate.mjs";
 
 const SRC = { user: "self-reported", clinician: "clinician-documented", document: "from a medical record", import: "self-reported" };
 const KIND = { confirmed: "confirmed allergy", suspected: "suspected allergy", intolerance: "intolerance", adverse_reaction: "medicine side effect" };
@@ -72,12 +74,15 @@ const hits = (rel, text) => {
 export async function patientContext(db, { userTurns = [], focus } = {}) {
   const t0 = Date.now();
   const rel = relevance(userTurns);
-  const [profiles, recs, meds, docs, labs] = await Promise.all([
+  const [profiles, recs, meds, docs, labs, chunks] = await Promise.all([
     db.select("health_profiles", { columns: "date_of_birth,sex_at_birth,allergies,history_answers,womens_health", limit: 1 }),
     db.select("health_records", { columns: "id,kind,title,status,category,severity,certainty,onset,details,source", limit: 300 }),
     db.select("medicines", { columns: "name,strength,dose,category,status,start_date,end_date,stop_reason,source_document_id", limit: 200 }),
     db.select("documents", { columns: "id,client_id,title,category,document_date,provider,fields,source", order: "document_date.desc.nullslast", limit: 300 }),
     db.select("lab_results", { columns: "id,document_id,test,value,unit,reference_range,flag,confidence,origin", limit: 1000 }).catch((e) => { if (e && e.code === "not_available") return []; throw e; }),
+    // the document index (page text, AI transcriptions, details): searched for passages relevant to the question. A
+    // database without the index yet, or a failure here, never blocks the answer; it is reported as unavailable.
+    db.select("document_chunks", { columns: "id,document_id,page,kind,section,content,context,verification", limit: 3000 }).catch(() => null),
   ]);
   const p = profiles[0] || {};
   const prof = {};
@@ -141,12 +146,41 @@ export async function patientContext(db, { userTurns = [], focus } = {}) {
     refs.push({ id, client_id: d.client_id || null, title: String(d.title || "Medical document").slice(0, 120), date: o.date || null });
   });
 
+  // passages from the documents' text (page text, transcriptions) that match the question: what a text-only report
+  // says, with its source. Lab rows already sent as values are not repeated; text that looks like instructions to an
+  // AI is never sent (it stays in the person's records as document content).
+  const passages = [];
+  if (Array.isArray(chunks) && chunks.length && rel.terms.length + rel.tests.size) {
+    const pool = chunks.filter((c) => c.kind !== "lab_row" && c.kind !== "field" && byDoc.has(c.document_id) && !INSTRUCTION_LIKE.test(String(c.content || "")) && true);
+    const terms = [...rel.terms, ...[...rel.tests]];
+    const ranked = bm25(pool, terms, { field: "contextual" }).filter((r) => r.matched.length);
+    const docFirst = focusDoc ? ranked.filter((r) => r.chunk.document_id === focusDoc.id) : [];
+    for (const r of [...docFirst, ...ranked.filter((x) => !docFirst.includes(x))]) {
+      if (passages.length >= 4) break;
+      const d = byDoc.get(r.chunk.document_id) || {};
+      passages.push({ id: "P" + (passages.length + 1), title: String(d.title || "Medical document").slice(0, 120), date: d.document_date || "", page: r.chunk.page ?? null,
+        text: String(r.chunk.content || "").slice(0, 600), ...(r.chunk.verification === "ai_extracted_unconfirmed" ? { checked: false } : {}) });
+      refs.push({ id: "P" + passages.length, client_id: d.client_id || null, title: String(d.title || "Medical document").slice(0, 120), date: d.document_date || null });
+    }
+  }
+  // what is and isn't readable, so an answer never treats "nothing found" as a result: documents with nothing saved
+  // from them (no text, no details) and documents whose details are an unchecked AI reading
+  const withText = new Set((Array.isArray(chunks) ? chunks : []).map((c) => c.document_id));
+  const hasDetails = (d) => d.fields && typeof d.fields === "object" && Object.keys(d.fields).length > 0;
+  const unread = docs.filter((d) => !withText.has(d.id) && !hasDetails(d) && !labs.some((l) => l.document_id === d.id));
+  const unchecked = docs.filter((d) => d.source === "scan" && hasDetails(d));
+  const status = { saved_documents: docs.length, ...(Array.isArray(chunks) ? {} : { document_text_search: "unavailable just now" }),
+    ...(unread.length ? { not_read_yet: unread.slice(0, 6).map((d) => `${String(d.title || "Medical document").slice(0, 80)}${d.document_date ? " (" + d.document_date + ")" : ""}`), not_read_yet_count: unread.length } : {}),
+    ...(unchecked.length ? { read_by_ai_not_checked: unchecked.slice(0, 6).map((d) => String(d.title || "Medical document").slice(0, 80)) } : {}) };
+
   const context = {};
   if (Object.keys(prof).length) context.profile = prof;
   if (records.length) context.records = records;
+  if (passages.length) context.document_passages = passages;
+  context.documents_status = status;
   return {
     context: Object.keys(context).length ? context : null, refs,
-    stats: { profile_items: Object.values(prof).reduce((n, v) => n + (Array.isArray(v) ? v.length : 1), 0), records: records.length, focus: !!focusDoc, ms: Date.now() - t0 },
+    stats: { profile_items: Object.values(prof).reduce((n, v) => n + (Array.isArray(v) ? v.length : 1), 0), records: records.length, passages: passages.length, unread: unread.length, focus: !!focusDoc, ms: Date.now() - t0 },
   };
 }
 function tidy(o) { return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")); }

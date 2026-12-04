@@ -12,6 +12,7 @@
 import { emergencyGuidance } from "../safety.mjs";
 import { POLICY, PROMPT_VERSION } from "./policy.mjs";
 import { classify } from "./classify.mjs";
+import { hasOff } from "../scope.mjs";
 import { createRun, RunError } from "./state.mjs";
 import { loadConsents, decide } from "./identity.mjs";
 import { route, UNAVAILABLE } from "./router.mjs";
@@ -33,6 +34,16 @@ export const label = (t) => String(t || "").replace(/\b(ldl|hdl|vldl|tsh|egfr|cr
   .replace(/^(\s*)([a-z])/, (m, w, c) => w + c.toUpperCase());
 const SAFETY_NOTE = "A difference between two results is arithmetic, not a diagnosis. Please talk to your doctor about any change, and don't start, stop or change a medicine because of these numbers.";
 
+/** Why nothing was found, said plainly: never as if "nothing found" were a result. */
+export function notFound(inv) {
+  const st = inv.record_status || {}, when = inv.plan.dates.from ? ` between ${inv.plan.dates.from} and ${inv.plan.dates.to}` : "";
+  const what = (inv.plan.tests || []).length ? inv.plan.tests.map(label).join(", ") : "this";
+  if (st.documents === 0) return `You don't have any medical documents saved${when}, so there's nothing in your records to answer this from. You can add a report in Medical records.`;
+  if (st.search === "unavailable") return `I couldn't search the text of your documents just now, and your saved details${when} don't include ${what}. Please try again later; this is not a result.`;
+  if (st.unread && st.unread >= st.documents) return `None of your ${st.documents === 1 ? "saved document has" : st.documents + " saved documents have"} been read yet${when}, so I can't see what ${st.documents === 1 ? "it says" : "they say"}. This is not a result.`;
+  return `I searched your ${st.documents - (st.unread || 0) === 1 ? "readable document" : (st.documents - (st.unread || 0)) + " readable documents"}${when} and found no ${what} result. That doesn't mean it is normal: it may not have been tested, or it may be in a document that hasn't been read yet.`;
+}
+
 /** The deterministic part of every records answer: built by code from the evidence, never by the model. */
 export function compose(inv) {
   const undated = inv.series.flatMap((s) => s.undated.map((u) => ({ test: s.test, value_text: u.value_text, evidence: u.evidence })));
@@ -41,7 +52,7 @@ export function compose(inv) {
   const sections = { sufficiency: inv.sufficiency, records_show: inv.lines, cautions, conflicts: inv.conflicts, duplicates: inv.duplicates || [], undated, not_compared: notCompared,
     missing: inv.missing, safety_note: SAFETY_NOTE };
   const out = [];
-  if (inv.sufficiency.verdict === "none") out.push(`I couldn't find matching results in your records${inv.plan.dates.from ? ` between ${inv.plan.dates.from} and ${inv.plan.dates.to}` : ""}. That isn't a normal result: it means nothing was recorded or readable.`);
+  if (inv.sufficiency.verdict === "none") out.push(notFound(inv));
   else { out.push("What your records show:"); out.push(...inv.lines.map(label)); }
   for (const c of cautions) out.push("Note: " + label(c));
   for (const c of inv.conflicts) out.push(`Conflict (${label(c.test)}, ${c.date || "no date"}): ${c.values.map((v) => v.value_text).join(" vs ")}. ${c.note}`);
@@ -138,6 +149,13 @@ export async function assist(input, deps) {
       rt = { category: "A", reason: "action steps are fixed text" };
       cls = await run.stage("CLASSIFIED", () => ({ category: a.kind === "confirm" ? "action_confirm" : "action_verify", risk: 2, needs_records: true }));
       run.note({ category: cls.category, risk: 2 });
+      // A records question bundled with an unrelated request ("compare my reports and tell me a joke") goes to the main
+      // assistant, whose healthcare-scope check (scope.mjs) answers the health part and declines the rest.
+      if (cls.category === "record_question" && hasOff(msg)) {
+        outcome = "use_chat"; rt = { category: "A", reason: "mixed request: scope check in /api/chat" };
+        await run.stage("GENERATING_RESPONSE", () => null); run.finish("COMPLETED");
+        return finish(200, { ...reply("redirect", REFUSAL.use_chat, { code: "use_chat" }), route: rt });
+      }
       await run.stage("CONTEXT_RESOLVED", () => loadConsents(envelope));
       const ok = await run.stage("PERMISSION_CHECKED", () => deps.actionsEnabled === true && envelope.consents.ai_chat === true && a.action === "add_reminder");
       if (!ok) { outcome = "denied"; return fixed("refusal", deps.actionsEnabled === true ? REFUSAL.consent_required : REFUSAL.action_not_available, { code: deps.actionsEnabled === true ? "consent_required" : "action_not_available" }); }

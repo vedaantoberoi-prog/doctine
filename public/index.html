@@ -910,7 +910,7 @@ async function startUpload(f){
   if(!pdf){const img=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
    S.upload.img=img;let txt='';try{txt=await ocrSource(img,'Reading photo')}catch(e){Object.assign(S.upload,{status:'review',title:'Medical document',warns:[(e.message||'Text recognition failed.')+' You can fill in the fields yourself.']});return render()}
    if(txt.replace(/\s/g,'').length<20){Object.assign(S.upload,{status:'review',title:'Medical document',warns:['No readable text was found in this photo. Try a sharper, well-lit photo, or fill in the fields yourself.']});return render()}
-   Object.assign(S.upload,{status:'review',text:txt.slice(0,20000)},parseText([txt]));S.upload.warns.unshift(OCRWARN);return render()}
+   Object.assign(S.upload,{status:'review',text:txt.slice(0,20000),pages:[txt.slice(0,20000)],ptsrc:'ocr'},parseText([txt]));S.upload.warns.unshift(OCRWARN);return render()}
   if(!window.pdfjsLib)throw new Error('The PDF reader could not load. Check your connection and try again.');
   if(!feat('pdf_reading')){Object.assign(S.upload,{status:'review',title:'Medical document',warns:['Reading PDFs is paused for now. The PDF is attached; fill in the details yourself.']});return render()}
   const t0=Date.now(),pages=await readPdf(f),text=pages.join('\n');
@@ -918,7 +918,7 @@ async function startUpload(f){
    S.upload.progress='Reading the scanned PDF…';render();
    try{const imgs=await pdfImages(f,4);if(await aiReadOk(imgs.length)){const rd=await readScan(imgs);if(rd.doc){const rec=await saveScan(imgs,rd.doc);S.upload=null;toast('Saved as “'+rec.title+'”');return render()}}}catch{}
    const o=await ocrPdf(f);if(o.pages.join('').replace(/\s/g,'').length<20)throw new Error('No readable text was found, even with text recognition. Try a clearer scan.');
-   Object.assign(S.upload,{status:'review',text:o.pages.join('\n').slice(0,20000)},parseText(o.pages));S.upload.warns.unshift(OCRWARN+(o.cut?' Only the first 5 pages were read.':''));return render()}
+   Object.assign(S.upload,{status:'review',text:o.pages.join('\n').slice(0,20000),pages:o.pages.slice(0,30).map(t=>String(t).slice(0,20000)),ptsrc:'ocr'},parseText(o.pages));S.upload.warns.unshift(OCRWARN+(o.cut?' Only the first 5 pages were read.':''));return render()}
   Object.assign(S.upload,{status:'review',text:text.slice(0,20000),pages:pages.slice(0,30).map(t=>String(t).slice(0,20000))},parseText(pages));track('document_processing_completed',{kind:'pdf',method:'pdf_text',ms:Date.now()-t0});
  }catch(e){track('document_processing_failed',{kind:'file',reason:e.name==='PasswordException'?'password':'unreadable',method:'local'});S.upload.status='error';S.upload.err=e.name==='PasswordException'?'This PDF is password-protected.':(e.message||'We could not read this file.')}
  render()}
@@ -1081,13 +1081,26 @@ function durEnd(dur){const m=String(dur||'').match(/(\d+)\s*(d|day|w|week|m|mont
 /* A record saved with only its photo (never read: the person chose not to send it, reading failed, or the assistant was
    switched off at the time) can be read later. Same consent question as at upload; the reading is saved as "not yet
    checked" and never replaces details the person typed or checked. */
-async function readSaved(id){const r=S.reports.find(x=>String(x.id)===String(id));if(!r||!r.imgs)return;
+async function readSaved(id){const r=S.reports.find(x=>String(x.id)===String(id));if(!r||!(r.imgs||r.orig==='pdf'))return;
+ if(!r.imgs)return readSavedPdf(r);
  const blobs=[];for(let i=0;i<Math.min(r.imgs,4);i++){let b=await IMG.get(`scan:${r.id}:${i}`).catch(()=>null);if(!b&&S.cloud)b=await cloudImage(`scan:${r.id}:${i}`).catch(()=>null);if(b)blobs.push(b)}
  if(!blobs.length){toast('The page images aren’t on this device yet. Please try again in a moment.');return}
  if(!await aiReadOk(blobs.length))return;
  S.scanning='Reading…';render();const rd=await readScan(blobs);S.scanning='';
  if(!rd.doc){toast(rd.error==='too_many_attempts'?errText('too_many_attempts'):'It couldn’t be read just now. You can try again later, or add the details yourself with Add details.');return render()}
  applyReading(r,rd.doc);persist();toast('Read. Please compare the details with the original, then use Check details.');render()}
+/* A PDF saved with nothing read from it: its own text layer first (kept as page text, nothing sent anywhere); a scanned
+   PDF without text is read by the AI only after the same consent question as at upload, saved as "not yet checked". */
+async function readSavedPdf(r){let b=await IMG.get(`orig:${r.id}:0`).catch(()=>null);if(!b&&S.cloud)b=await cloudImage(`orig:${r.id}:0`).catch(()=>null);
+ if(!b){toast('The original PDF isn’t on this device yet. Please try again in a moment.');return}
+ if(!window.pdfjsLib){toast('The PDF reader could not load. Check your connection and try again.');return}
+ const f=new File([b],'document.pdf',{type:'application/pdf'});S.scanning='Reading…';render();
+ try{const pages=await readPdf(f);if(pages.join('').replace(/\s/g,'').length>=30){const pp=pages.slice(0,30).map(t=>String(t).slice(0,20000));await IMG.put(`pages:${r.id}`,new Blob([JSON.stringify(pp)],{type:'application/json'}));r.ptext=pp.length;r.ptsrc='pdf_text';delete CLOUD.files['pages:'+r.id];S.scanning='';persist();toast('Read. Doctine AI can now search this document’s text. Add the key values with Add details to use them in comparisons.');return render()}
+  const imgs=await pdfImages(f,4);S.scanning='';render();if(!await aiReadOk(imgs.length))return;
+  S.scanning='Reading…';render();const rd=await readScan(imgs);S.scanning='';
+  if(!rd.doc){toast(rd.error==='too_many_attempts'?errText('too_many_attempts'):'It couldn’t be read just now. You can try again later, or add the details yourself with Add details.');return render()}
+  applyReading(r,rd.doc);persist();toast('Read. Please compare the details with the original, then use Check details.');render()}
+ catch(e){S.scanning='';toast(e&&e.message?String(e.message).slice(0,140):'This PDF couldn’t be read.');render()}}
 function applyReading(r,d){const add=fieldsFrom(d);r.scan=d;r.checked=false;r.fields={...add,...(r.fields||{})};
  if(!r.date&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&d.date<=today())r.date=d.date;
  if(r.cat==='Other'&&CATS[d.type]&&CATS[d.type]!=='Other')r.cat=CATS[d.type];
@@ -1210,17 +1223,19 @@ async function cloudEnter(user){
  try{
   let gc=false;try{gc=sessionStorage.getItem('doctine:google-consent')==='1';sessionStorage.removeItem('doctine:google-consent')}catch{}
   if(gc||(user.user_metadata||{}).agreed_at)await sb.from('consents').upsert([{user_id:user.id,kind:'cloud_storage',granted:true}],{onConflict:'user_id,kind',ignoreDuplicates:true});
-  const[pr,cs,ds,fs,ms,sc,de,vr,hr]=await Promise.all([
+  const[pr,cs,ds,fs,ms,sc,de,vr,hr,dp]=await Promise.all([
    sb.from('health_profiles').select('*').maybeSingle(),sb.from('consents').select('*'),sb.from('documents').select('*').order('created_at',{ascending:false}),
-   sb.from('document_files').select('document_id,kind,page,storage_path,content_type'),sb.from('medicines').select('*').order('created_at'),sb.from('medication_schedules').select('*'),sb.from('dose_events').select('*'),sb.from('vital_readings').select('*').order('measured_at',{ascending:false}),sb.from('health_records').select('*').order('created_at')]);
+   sb.from('document_files').select('document_id,kind,page,storage_path,content_type'),sb.from('medicines').select('*').order('created_at'),sb.from('medication_schedules').select('*'),sb.from('dose_events').select('*'),sb.from('vital_readings').select('*').order('measured_at',{ascending:false}),sb.from('health_records').select('*').order('created_at'),sb.from('document_pages').select('document_id,source')]);
   if(CLOUD.epoch!==ep)return;   // signed out or switched while loading: show nothing of this account
   const bad=[pr,cs,ds,fs,ms,sc,de].find(r=>r.error);if(bad)throw bad.error;
   const p=pr.data||{},meta=user.user_metadata||{};CLOUD.noGender=!!pr.data&&!('gender' in pr.data); // a database from before the gender field: don't send it
   CLOUD.noHP=!!pr.data&&!('lifestyle' in pr.data)||(ms.data||[]).length>0&&!('category' in ms.data[0]); // ...or from before the full health profile
   const consent={ai:false,analytics:false,history:false};(cs.data||[]).forEach(c=>{if(c.kind==='ai_chat')consent.ai=!!c.granted&&Date.parse(c.updated_at)>=AI_CONSENT_FROM;if(c.kind==='analytics')consent.analytics=!!c.granted&&Date.parse(c.updated_at)>=ANALYTICS_CONSENT_FROM;if(c.kind==='chat_history')consent.history=c.granted});
   const docByUuid={};CLOUD.ids={docs:{},meds:{},vitals:{},hist:{}};CLOUD.files={};
-  const reports=(ds.data||[]).map(d=>{docByUuid[d.id]=d.client_id;CLOUD.ids.docs[d.client_id]=d.id;return{id:Number(d.client_id),title:d.title,cat:d.category,date:d.document_date||'',lab:d.provider||'',fields:d.fields||{},hash:d.file_hash||undefined,imgs:d.page_count||0,scan:d.extraction||null,src:d.source,checked:d.source==='manual'&&(d.page_count||0)>0}});
+  const reports=(ds.data||[]).map(d=>{docByUuid[d.id]=d.client_id;CLOUD.ids.docs[d.client_id]=d.id;return{id:Number(d.client_id),title:d.title,cat:d.category,date:d.document_date||'',lab:d.provider||'',fields:d.fields||{},hash:d.file_hash||undefined,imgs:d.page_count||0,scan:d.extraction||null,src:d.source,checked:d.source==='manual'&&((d.page_count||0)>0||!!d.extraction)}});
   (fs.data||[]).forEach(f=>{const cid=docByUuid[f.document_id];if(cid==null)return;CLOUD.files[`${f.kind==='original'?'orig':'scan'}:${cid}:${f.page}`]=f.storage_path;if(f.content_type==='application/pdf'){const r=reports.find(x=>x.id===Number(cid));if(r)r.orig='pdf'}});
+  // page text saved for a document (on any device): it is readable by Doctine AI even with no details typed in
+  if(dp&&!dp.error)(dp.data||[]).forEach(x=>{const cid=docByUuid[x.document_id];if(cid==null)return;const r=reports.find(y=>y.id===Number(cid));if(r){r.ptext=(r.ptext||0)+1;r.ptsrc=r.ptsrc&&r.ptsrc!==x.source?'mixed':x.source;CLOUD.files['pages:'+cid]='saved'}});
   const schedBy={};(sc.data||[]).forEach(s=>schedBy[s.medicine_id]=s);
   const medByUuid={};
   const meds=(ms.data||[]).map(m=>{const s=schedBy[m.id]||{};medByUuid[m.id]=m.client_id;CLOUD.ids.meds[m.client_id]=m.id;
@@ -1280,7 +1295,7 @@ async function cloudSync(){
   const rows=[['ai_chat','ai'],['analytics','analytics'],['chat_history','history']].filter(([,k])=>!!P[k]!==!!C[k]).map(([kind,k])=>({user_id:uid,kind,granted:!!C[k]}));
   if(rows.length){const{error}=await step(sb.from('consents').upsert(rows));if(error)throw error}was.consent=now.consent}
   for(const r of R){if(was.docs[r.id]===now.docs[r.id]&&CLOUD.ids.docs[r.id])continue;
-   const{data,error}=await step(sb.from('documents').upsert({user_id:uid,client_id:r.id,title:String(r.title||'Medical document').slice(0,160),category:['Lab report','Prescription','Imaging','Other'].includes(r.cat)?r.cat:'Other',document_date:nn(r.date),provider:nn(r.lab),source:r.imgs?(r.checked?'manual':'scan'):(r.src||'upload'),fields:r.fields||{},extraction:r.scan||null,page_count:r.imgs||0,file_hash:r.hash||null},{onConflict:'user_id,client_id'}).select('id').single());
+   const{data,error}=await step(sb.from('documents').upsert({user_id:uid,client_id:r.id,title:String(r.title||'Medical document').slice(0,160),category:['Lab report','Prescription','Imaging','Other'].includes(r.cat)?r.cat:'Other',document_date:nn(r.date),provider:nn(r.lab),source:(r.imgs||r.scan)?(r.checked?'manual':'scan'):(r.src||'upload'),fields:r.fields||{},extraction:r.scan||null,page_count:r.imgs||0,file_hash:r.hash||null},{onConflict:'user_id,client_id'}).select('id').single());
    if(error)throw error;CLOUD.ids.docs[r.id]=data.id;await uploadPages(r,data.id,uid,step);was.docs[r.id]=now.docs[r.id]}
   for(const id of Object.keys(was.docs))if(!(id in now.docs)){const paths=Object.entries(CLOUD.files).filter(([k])=>k.split(':')[1]===id).map(([,p])=>p);
    if(paths.length){const{error:se}=await step(sb.storage.from(BUCKET).remove(paths));if(se)throw se}
@@ -1321,7 +1336,7 @@ async function uploadPages(r,docUuid,uid,step){const rows=[];
   rows.push({user_id:uid,document_id:docUuid,kind,page:i,storage_path:path,content_type:b.type||'image/jpeg',size_bytes:b.size});CLOUD.files[key]=path}
  if(rows.length){const{error}=await step(CLOUD.sb.from('document_files').upsert(rows,{onConflict:'document_id,kind,page'}));if(error)throw error;track('document_upload_completed',{kind:r.orig==='pdf'?'pdf':'image',pages:rows.length,bytes:rows.reduce((a,x)=>a+(x.size_bytes||0),0)},'up:'+r.id+':'+rows.length)}
  if(r.ptext&&!CLOUD.noPages&&!CLOUD.files['pages:'+r.id]){const pb=await step(IMG.get('pages:'+r.id).catch(()=>null));let pp=[];if(pb){try{pp=JSON.parse(await pb.text())}catch{}}
-  const prow=(Array.isArray(pp)?pp:[]).slice(0,30).map((t,i)=>({user_id:uid,document_id:docUuid,page:i+1,text:String(t).slice(0,20000),source:'pdf_text',extractor:'pdfjs-3.11.174'})).filter(x=>x.text.trim());
+  const prow=(Array.isArray(pp)?pp:[]).slice(0,30).map((t,i)=>({user_id:uid,document_id:docUuid,page:i+1,text:String(t).slice(0,20000),source:r.ptsrc==='ocr'?'ocr':'pdf_text',extractor:r.ptsrc==='ocr'?'tesseract.js-5.1.1':'pdfjs-3.11.174'})).filter(x=>x.text.trim());
   if(prow.length){const{error}=await step(CLOUD.sb.from('document_pages').upsert(prow,{onConflict:'document_id,page,source',ignoreDuplicates:true}));
    if(error){if(/document_pages|42P01|does not exist|schema cache/i.test(String(error.message||'')+String(error.code||'')))CLOUD.noPages=true;else throw error}else CLOUD.files['pages:'+r.id]='saved'}}}
 /* Page images not in this browser yet are downloaded from private storage (never through a public link). */
@@ -1736,8 +1751,7 @@ function ansView(x,last){const p=x.p,em=p.urgency==='emergency';if(p.ai_unavaila
  ${p.safety_note?`<div class="warn">${esc(p.safety_note)}</div>`:''}
  ${p.proposal?(p.proposal.done==='approved'?`<p class="text-sm"><b>Opened in your medicines.</b> Check the new time and press Save.</p>`:p.proposal.done==='refused'?`<div class="warn">${esc(p.proposal.msg||'Not changed.')}</div>`:p.proposal.done==='dismissed'?`<p class="text-sm text-[var(--mute)]">Not changed.</p>`:`<div class="flex flex-wrap gap-2"><button class="btn pri" data-aiok="${esc(p.proposal.key)}" ${p.proposal.busy?'disabled':''}>${p.proposal.busy?'Checking…':'Review and save'}</button><button class="btn" data-ainot="${esc(p.proposal.key)}">Not now</button></div><p class="text-xs text-[var(--mute)]">Nothing changes until you check it in your medicine list and press Save.</p>`):''}
  ${(p.sources||[]).length?`<section><h3 class="text-xs font-semibold text-[var(--tealtx)]">SOURCES</h3><ul class="mt-1 space-y-1 text-sm">${p.sources.filter(x=>/^https:\/\//.test(x.url||'')).map(x=>`<li><a class="underline" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="text-xs text-[var(--mute)]">${esc(x.publisher)}${x.published?' · '+esc(x.published):''}</span></li>`).join('')}</ul></section>`:''}
- ${(p.web_sources||[]).length?`<section><h3 class="text-xs font-semibold text-[var(--tealtx)]">FROM A WEB SEARCH JUST NOW</h3><ul class="mt-1 space-y-1 text-sm">${p.web_sources.filter(x=>/^https:\/\//.test(x.url||'')).slice(0,5).map(x=>`<li><a class="underline" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title||x.url)}</a>${x.page_age?` <span class="text-[var(--mute)]">· ${esc(x.page_age)}</span>`:''}</li>`).join('')}</ul></section>`:''}
- <p class="text-xs text-[var(--mute)]">${p.safety==='rule'||p.safety==='model'?'Emergency guidance triggered by Doctine’s safety checks.':(p.proposal?'Prepared by Doctine from your medicine list.':p.assist&&p.assist.records?'Values and dates come from your saved reports (listed under Sources). Only the explanation is written by the AI.':(p.sources||[]).length?'':p.basis&&p.basis.live_data?'Facts from a live web search (pages listed above), explained by the AI. Web pages can be wrong; check anything important.':p.basis&&p.basis.intent==='current_info'?'From the AI model’s general knowledge, which may be out of date. Doctine does not search the internet.':p.basis&&(p.basis.intent==='general'||p.basis.intent==='writing')?'From the AI model’s general knowledge.':'From the AI model’s general knowledge. Doctine has not attached medical sources to this answer.')}</p></div>
+ <p class="text-xs text-[var(--mute)]">${p.safety==='rule'||p.safety==='model'?'Emergency guidance triggered by Doctine’s safety checks.':(p.proposal?'Prepared by Doctine from your medicine list.':p.assist&&p.assist.records?'Values and dates come from your saved reports (listed under Sources). Only the explanation is written by the AI.':(p.sources||[]).length?'':p.scope==='out_of_scope'||p.scope==='ambiguous'||p.scope==='smalltalk'?'':'From the AI model’s general knowledge. Doctine has not attached medical sources to this answer.')}</p></div>
  ${last&&!em&&p.question?`<div class="card p-3 text-sm"><b>${esc(p.question)}</b>${(p.options||[]).length?`<div class="flex flex-wrap gap-2 mt-2">${p.options.map(o=>`<button class="chip" data-q="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}<div class="text-xs text-[var(--mute)] mt-2">Or type your own answer, or ask something else.</div></div>`:''}</div>`}
 function chatView(){
  const ex=['Why do I get headaches every morning?','How can I improve my sleep?','When should I see a doctor for back pain?','What’s the difference between viral and bacterial infections?'];
@@ -2092,8 +2106,11 @@ function uploadBox(){const u=S.upload;
  ${u.text?`<details class="text-sm"><summary class="cursor-pointer font-medium">Text read from the file</summary><pre class="whitespace-pre-wrap break-words text-xs mt-2">${esc(u.text)}</pre></details>`:''}
  <div id="uerr"></div><div class="flex gap-2"><button class="btn pri" id="ucf">Confirm and save</button><button class="btn" id="ucx">Discard</button></div></div>`}
 /* Where a record's details came from. Details read automatically from a photo stay marked until the person checks them. */
-function provOf(r){if(r.imgs&&r.scan&&!r.checked)return{k:'auto',t:'Read automatically · not yet checked',d:'These details were read from the photo by software and may be wrong. Compare them with the original, then use Check details.'};
- if(r.imgs&&!Object.keys(r.fields||{}).length)return{k:'photo',t:'Original only · not read yet',d:'Only the image is saved, so Doctine AI can’t use what’s in it yet. Use Read this document, or add the details yourself.'};
+function provOf(r){if((r.imgs||r.scan)&&r.scan&&!r.checked)return{k:'auto',t:'Read automatically · not yet checked',d:'These details were read from the document by software and may be wrong. Compare them with the original, then use Check details.'};
+ const nf=!Object.keys(r.fields||{}).length;
+ if(r.imgs&&nf&&!r.ptext)return{k:'photo',t:'Original only · not read yet',d:'Only the image is saved, so Doctine AI can’t use what’s in it yet. Use Read this document, or add the details yourself.'};
+ if(!r.imgs&&nf&&!r.ptext&&!r.scan)return{k:'unread',t:'Not read yet',d:'Nothing from this document has been saved yet (no text and no details), so Doctine AI can’t use it. '+(r.orig==='pdf'?'Use Read this document, or add the details yourself.':'Add the details yourself with Add details.')};
+ if(nf&&r.ptext)return{k:'text',t:r.ptsrc==='ocr'?'Text recognised · not yet checked':'Text saved · details not added',d:r.ptsrc==='ocr'?'Doctine AI can search this document’s text, which was read by text recognition and may contain mistakes. Add the key values with Add details to make them exact.':'Doctine AI can search this document’s text. Add the key values with Add details to use them in comparisons.'};
  return{k:'ok',t:r.imgs?'Details checked by you':'Checked by you',d:''}}
 function provTags(r){const p=provOf(r);return`<div class="mt-3 flex flex-wrap gap-2 items-center">${r.imgs?`<span class="tag">Original photo kept</span>`:''}${r.orig==='pdf'?`<span class="tag">Original PDF kept</span>`:''}<span class="tag prov-${p.k}">${p.t}</span></div>${p.d?`<p class="text-xs text-[var(--mute)] mt-2">${p.d}</p>`:''}`}
 /* ---- Medical records: one card per record ----
@@ -2108,8 +2125,8 @@ function rxCard(r){const p=provOf(r),n=r.imgs||0,ms=((r.scan&&r.scan.medicines)|
  const thumb=n?`<button class="rx-thumb" data-vs="${r.id}|0" aria-label="Open ${esc(r.title)}, page 1 of ${n}"><img data-scanimg="scan:${r.id}:0" alt=""><span class="rx-pages">${n===1?'1 page':n+' pages'}</span></button>`:r.orig==='pdf'?`<button class="rx-thumb rx-pdf" data-opdf="${r.id}" aria-label="Open the original PDF of ${esc(r.title)}"><span>PDF</span></button>`:'';
  const tags=`${n?'<span class="rx-tag">Original photo kept</span>':''}${r.orig==='pdf'?'<span class="rx-tag">Original PDF kept</span>':''}<span class="rx-tag prov-${p.k}">${p.t}</span>`;
  const acts=[n?`<button class="btn" data-vs="${r.id}|0">View ${n>1?'pages':'page'}</button>`:'',r.orig==='pdf'?`<button class="btn" data-opdf="${r.id}">Open original PDF</button>`:'',
-  p.k==='photo'&&n&&!aiOff()&&!S.sample?`<button class="btn pri" data-rread="${r.id}">Read this document</button>`:'',
-  `<button class="btn ${p.k==='auto'?'pri':''}" data-redit="${r.id}">${p.k==='auto'?'Check details':p.k==='photo'?'Add details':'Edit details'}</button>`,
+  (p.k==='photo'&&n||p.k==='unread'&&r.orig==='pdf')&&!aiOff()&&!S.sample?`<button class="btn pri" data-rread="${r.id}">Read this document</button>`:'',
+  `<button class="btn ${p.k==='auto'?'pri':''}" data-redit="${r.id}">${p.k==='auto'?'Check details':p.k==='photo'||p.k==='unread'||p.k==='text'?'Add details':'Edit details'}</button>`,
   ms.length?`<button class="btn" data-rxmeds="${r.id}">Add to medicines</button>`:'',aiOff()?'':`<button class="btn" data-ask="${esc(r.title)}">Ask about this</button>`].join('');
  return`<article class="card rx-card" id="rx-${r.id}">${thumb?`<div class="rx-side">${thumb}</div>`:''}<div class="rx-body">
  <header class="rx-hd"><div class="min-w-0"><h2 class="rx-title">${esc(r.title)}</h2><div class="rx-meta"><span>${r.date?esc(dFmt(r.date)):'<span class="rx-miss">Date missing</span>'}</span><span>${r.lab?esc(r.lab):'<span class="rx-miss">Provider not recorded</span>'}</span></div></div><span class="rx-cat">${esc(r.cat)}</span></header>
@@ -2596,7 +2613,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='ucf'){const u=S.upload;const err=m=>$('#uerr').innerHTML=`<div class="err">${esc(m)}</div>`;
   if(!u.title.trim())return err('Please enter a title.');if(u.date&&u.date>today())return err('The report date can’t be in the future.');
   const fields={};u.rows.filter(r=>r.k.trim()).forEach(r=>{let k=r.k.trim().slice(0,60),i=2;while(k in fields)k=r.k.trim().slice(0,56)+' ('+i+++')';fields[k]=r.v.trim()});
-  const rec={title:u.title.trim(),cat:u.cat,date:u.date,lab:u.lab.trim(),fields,hash:u.hash};const ed=S.reports.find(x=>x.id===u.editId);if(ed){Object.assign(ed,rec);if(ed.scan&&!ed.checked)ed.checked=true;toast(ed.scan?'Details checked and saved':'Report updated')}else{const id=Date.now(),pdf=u.file&&(u.file.type==='application/pdf'||/\.pdf$/i.test(u.file.name))?u.file:null;if(pdf){try{await IMG.put(`orig:${id}:0`,new Blob([pdf],{type:'application/pdf'}));rec.orig='pdf'}catch{toast('The original PDF couldn’t be kept in this browser; the values you confirmed are saved.')}}if(u.pages&&u.pages.some(t=>t.trim())){try{await IMG.put(`pages:${id}`,new Blob([JSON.stringify(u.pages)],{type:'application/json'}));rec.ptext=u.pages.length}catch{}}S.reports.unshift({id,...rec});toast('Report saved')}S.upload=null;S.q='';render()}
+  const rec={title:u.title.trim(),cat:u.cat,date:u.date,lab:u.lab.trim(),fields,hash:u.hash};const ed=S.reports.find(x=>x.id===u.editId);if(ed){Object.assign(ed,rec);if(ed.scan&&!ed.checked)ed.checked=true;toast(ed.scan?'Details checked and saved':'Report updated')}else{const id=Date.now(),pdf=u.file&&(u.file.type==='application/pdf'||/\.pdf$/i.test(u.file.name))?u.file:null;if(pdf){try{await IMG.put(`orig:${id}:0`,new Blob([pdf],{type:'application/pdf'}));rec.orig='pdf'}catch{toast('The original PDF couldn’t be kept in this browser; the values you confirmed are saved.')}}if(u.pages&&u.pages.some(t=>t.trim())){try{await IMG.put(`pages:${id}`,new Blob([JSON.stringify(u.pages)],{type:'application/json'}));rec.ptext=u.pages.length;rec.ptsrc=u.ptsrc||'pdf_text'}catch{}}S.reports.unshift({id,...rec});toast('Report saved')}S.upload=null;S.q='';render()}
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const id=e.target.id,F=new FormData(e.target);
  if(id==='gcf')return gSubmit(F);

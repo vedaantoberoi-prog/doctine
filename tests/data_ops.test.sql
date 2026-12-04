@@ -121,4 +121,28 @@ select pg_temp.expect((select intent is null and prompt_version is null and guar
 select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'guards'->>'output_retry' = '1', 'the admin summary counts guard events');
 select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'intents'->>'general' = '1', 'and intents');
 delete from private.ai_chat_events;
+
+-- ── healthcare scope metadata and text-recognition pages (20261205000000) ──
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"intent":"out_of_scope","scope_method":"rules","prompt_version":"2026-12-05.1"}'::jsonb), 'a fixed healthcare-scope reply is recorded');
+select pg_temp.expect((select (intent, scope_method)::text from private.ai_chat_events) = '(out_of_scope,rules)', 'with its intent and how scope was decided');
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"intent":"mixed","scope_method":"model"}'::jsonb) and public.ai_chat_event_add('{"status":200,"intent":"healthcare_general","scope_method":"guess"}'::jsonb), 'other values are accepted as rows...');
+select pg_temp.expect((select intent is null and scope_method is null from private.ai_chat_events order by id desc limit 1), '...but an unknown intent or method is never stored');
+select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'scope_methods'->>'model' = '1', 'the admin summary counts how scope was decided');
+select pg_temp.expect(not has_function_privilege('authenticated', 'public.ai_chat_event_add(jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.admin_ai_chat_activity(uuid,int)', 'execute'), 'neither is callable from a browser');
+delete from private.ai_chat_events;
+insert into public.documents (user_id, client_id, title, category, source, fields) values
+  ('d0000000-0000-0000-0000-0000000000a1', 900201, 'Thyroid test – fictional lab (scanned)', 'Lab report', 'upload', '{}');
+insert into public.document_pages (user_id, document_id, page, text, source, extractor)
+  select 'd0000000-0000-0000-0000-0000000000a1', id, 1, 'THYROID PROFILE TSH 7.2 uIU/mL (0.4 - 4.0)', 'ocr', 'tesseract.js-5.1.1' from public.documents where client_id = 900201;
+select private.index_document(id) from public.documents where client_id = 900201;
+select pg_temp.expect((select verification from public.document_chunks c join public.documents d on d.id = c.document_id where d.client_id = 900201 and c.kind = 'page_text')
+  = 'ai_extracted_unconfirmed', 'text-recognition page text is indexed as an unchecked machine reading, never as confirmed');
+select pg_temp.expect((select context from public.document_chunks c join public.documents d on d.id = c.document_id where d.client_id = 900201 and c.kind = 'page_text') ~ 'text recognition, not yet checked',
+  'and its context line says so');
+do $$ begin
+  begin insert into public.document_pages (user_id, document_id, page, text, source) select 'd0000000-0000-0000-0000-0000000000a1', id, 2, 'x', 'whatever' from public.documents where client_id = 900201;
+    raise exception 'FAILED: an unknown page source was accepted';
+  exception when check_violation then null; end;
+end $$;
+delete from public.documents where client_id = 900201;
 \echo 'data_ops tests: all passed'

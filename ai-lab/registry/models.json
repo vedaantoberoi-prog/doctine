@@ -29,7 +29,7 @@
       "ownership": "third-party hosted model (Anthropic)",
       "location": "Anthropic API (server only)",
       "version": "claude-haiku-5-5",
-      "tasks": ["orchestrator route B (light)"],
+      "tasks": ["orchestrator route B (light)", "healthcare scope classification (chat)"],
       "status": "configured_off",
       "evaluation": "not run: no API key",
       "limitations": ["Used only for short explanations of conflict-free results."]

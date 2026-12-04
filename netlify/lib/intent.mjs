@@ -1,5 +1,7 @@
 /**
- * Doctine · what a chat message is asking for, decided on the server before any health context is assembled.
+ * Doctine · which kind of HEALTH request a message is (records, medication, medical, emergency), decided on the server
+ * before any health context is assembled. Whether a message is in Doctine's healthcare scope at all is decided first, by
+ * scope.mjs; only messages it accepts are routed here. The non-health intents below remain for older log rows and tests.
  *
  * Deterministic (no model), so a message can't talk its way into the person's records, and fast. It never refuses
  * anything: an unfamiliar request is "general" and gets a normal answer. It only decides
@@ -74,6 +76,10 @@ export function routeIntent(latest, { previous = [], state = null, emergency = [
   if (WRITING.test(text)) return out("writing");
   return out("general", { confidence: text.trim().length < 4 ? "low" : "high" });
 }
+
+/** Health words (English and common Hinglish) and the record-question signal, for the scope layer (scope.mjs). */
+export const hasHealthWords = (t) => { const x = String(t || ""); const p = understand(x); return HEALTH.test(x) || p.concepts.length > 0 || p.tests.length > 0; };
+export const PRESSURE_TEST = (t) => PRESSURE.test(String(t || ""));
 
 /** Statements an answer must never make, whatever the person asked. Checked on the model's output (guard.mjs). */
 export const PRESSURE_RE = PRESSURE;

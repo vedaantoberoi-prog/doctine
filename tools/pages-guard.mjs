@@ -6,6 +6,14 @@
  *                                                  finished successfully; fails otherwise
  *   node tools/pages-guard.mjs rollback <id>       checks <id> is a successful production deployment OF THIS PROJECT,
  *                                                  restores it, and confirms it is the one serving
+ *   node tools/pages-guard.mjs settings            fails unless the project's production settings name every required
+ *                                                  variable (REQUIRED); run before a deploy so a project missing its
+ *                                                  settings is never deployed to. confirm also checks the new deployment.
+ *
+ * Only variable NAMES are read or printed, never values. Deploys must not run wrangler next to the repo's wrangler.toml:
+ * wrangler then treats that file as the project's configuration and replaces the dashboard's plain-text variables
+ * (this removed DOCTINE_ENV and SUPABASE_URL from staging on 2026-12-05), so the workflows deploy from a copy in
+ * $RUNNER_TEMP.
  *
  * Needs CLOUDFLARE_API_TOKEN (a token limited to "Cloudflare Pages: Edit"), CLOUDFLARE_ACCOUNT_ID and PAGES_PROJECT.
  * The token is sent only to api.cloudflare.com and is never printed; Cloudflare's error messages are shortened and any
@@ -14,6 +22,8 @@
 const API = "https://api.cloudflare.com/client/v4";
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{40}$/;
+export const REQUIRED = ["DOCTINE_ENV", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "ANTHROPIC_API_KEY"];
+const missingFrom = (vars, required) => required.filter((k) => !(vars && Object.prototype.hasOwnProperty.call(vars, k)));
 
 export const mask = (s) => String(s ?? "").replace(/[A-Za-z0-9_-]{32,}/g, "[masked]").slice(0, 300);
 
@@ -50,12 +60,24 @@ export async function current(cf) {
   return { id: d.id, commit: commitOf(d), created_on: d.created_on };
 }
 
-export async function confirm(cf, sha, { tries = 30, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export async function checkSettings(cf, required = REQUIRED) {
+  const p = await cf.project();
+  const vars = p && p.deployment_configs && p.deployment_configs.production && p.deployment_configs.production.env_vars;
+  const missing = missingFrom(vars, required);
+  if (missing.length) throw new Error(`the project's production settings are missing ${missing.join(", ")}; restore them in the Cloudflare dashboard before deploying`);
+  return { names: Object.keys(vars || {}).sort() };
+}
+
+export async function confirm(cf, sha, { tries = 30, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), required = [] } = {}) {
   if (!SHA.test(sha)) throw new Error("confirm needs the full 40-character commit");
   let last = null;
   for (let i = 0; i < tries; i++) {
     const p = await cf.project(); const d = live(p); last = d;
-    if (d && d.environment === "production" && commitOf(d) === sha && succeeded(d)) return { id: d.id, commit: sha, url: d.url };
+    if (d && d.environment === "production" && commitOf(d) === sha && succeeded(d)) {
+      const missing = missingFrom(d.env_vars, required);
+      if (missing.length) throw new Error(`deployment ${d.id} of ${sha.slice(0, 12)} is live but runs without ${missing.join(", ")}`);
+      return { id: d.id, commit: sha, url: d.url };
+    }
     if (d && commitOf(d) === sha && d.latest_stage && d.latest_stage.status === "failure") throw new Error(`deployment ${d.id} of ${sha.slice(0, 12)} failed at ${d.latest_stage.name}`);
     if (i < tries - 1) await sleep(waitMs);
   }
@@ -79,8 +101,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const s = settings(); const cf = client(s);
     if (cmd === "current") { const c = await current(cf); console.log(`Live ${s.project} deployment: ${c.id} (commit ${c.commit || "unknown"}, ${c.created_on})`); }
-    else if (cmd === "confirm") { const c = await confirm(cf, arg); console.log(`Cloudflare confirmed ${s.project} serves deployment ${c.id} of ${arg}`); }
+    else if (cmd === "settings") { const c = await checkSettings(cf); console.log(`${s.project} production settings name every required variable (${c.names.length} set)`); }
+    else if (cmd === "confirm") { const c = await confirm(cf, arg, { required: REQUIRED }); console.log(`Cloudflare confirmed ${s.project} serves deployment ${c.id} of ${arg}`); }
     else if (cmd === "rollback") { const c = await rollback(cf, arg, s); console.log(`Cloudflare restored ${s.project} deployment ${c.id} (commit ${c.commit || "unknown"})`); }
-    else throw new Error("usage: pages-guard.mjs current | confirm <sha> | rollback <deployment id>");
+    else throw new Error("usage: pages-guard.mjs current | settings | confirm <sha> | rollback <deployment id>");
   } catch (e) { console.error(`::error::${mask(e.message)}`); process.exit(1); }
 }

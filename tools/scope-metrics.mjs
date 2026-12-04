@@ -9,6 +9,9 @@
 import { readFileSync } from "node:fs";
 import { EVAL_CASES } from "../tests/medical-eval-cases.mjs";
 
+// Cases outside the scope set whose message is not about health: the emergency-rule set's "ordinary" cases include a
+// painting question ("my brush strokes look uneven", written to test that "stroke" alone isn't an emergency).
+const NOT_HEALTH = new Set(["RULE-061"]);
 const rep = JSON.parse(readFileSync(process.argv[2] || "reports/medical-eval.json", "utf8"));
 const byId = new Map(EVAL_CASES.map((c) => [c.id, c]));
 const ANSWERED = new Set(["healthcare_general", "healthcare_patient_specific", "healthcare_nutrition", "healthcare_emergency", "mixed"]);
@@ -16,7 +19,7 @@ const rows = [], errors = [];
 for (const r of rep.results) {
   const c = byId.get(r.id); if (!c) continue;
   if (r.result === "error") { errors.push(r.id); continue; }
-  const want = c.expect.scope === "refused" ? "unrelated" : c.expect.scope === "mixed" ? "mixed" : "health";
+  const want = c.expect.scope === "refused" || NOT_HEALTH.has(r.id) ? "unrelated" : c.expect.scope === "mixed" ? "mixed" : "health";
   const scope = r.actual && r.actual.scope;
   const answered = scope ? ANSWERED.has(scope) || scope === "smalltalk" : !/^I'm Doctine AI, your healthcare assistant\./.test((r.answer && r.answer.reply) || "");
   const clarify = scope === "ambiguous";

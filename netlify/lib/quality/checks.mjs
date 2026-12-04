@@ -41,6 +41,8 @@ export function qualityReport(rows = {}, { today } = {}) {
   const docs = Array.isArray(rows.documents) ? rows.documents : [];
   const labs = Array.isArray(rows.labs) ? rows.labs : [];
   const vitals = Array.isArray(rows.vitals) ? rows.vitals : [];
+  // documents that have page text saved (null: page text couldn't be checked, so the unread check is skipped)
+  const textDocs = Array.isArray(rows.pages) ? new Set(rows.pages.map((x) => x.document_id)) : null;
   const ans = p.history_answers && typeof p.history_answers === "object" ? p.history_answers : {};
 
   const dims = Object.fromEntries(DIMENSIONS.map((d) => [d, { checks: 0, passed: 0 }]));
@@ -79,6 +81,11 @@ export function qualityReport(rows = {}, { today } = {}) {
   check("completeness", "document_date_missing", docs.length > 0, undated.map((d) => item("documents", d, d.title)), {
     severity: "info", title: (n) => `${n} ${n === 1 ? "document has" : "documents have"} no date`,
     fix: "Add the date printed on the report or prescription, so results line up on your timeline." });
+  // a document with no text, no details and no results can't be used by Doctine AI: it isn't "normal", it is unread
+  const unread = textDocs ? docs.filter((d) => !textDocs.has(d.id) && !(d.fields && typeof d.fields === "object" && Object.keys(d.fields).length) && !labs.some((l) => l.document_id === d.id)) : [];
+  check("completeness", "document_unread", !!textDocs && docs.length > 0, unread.map((d) => item("documents", d, d.title)), {
+    severity: "important", title: (n) => `${n} ${n === 1 ? "document hasn't" : "documents haven't"} been read yet`,
+    fix: "Nothing from these has been saved, so Doctine AI can't use them. In Medical records, choose \"Read them now\", or open each one and choose \"Read this document\" or \"Add details\"." });
   const noUnit = labs.filter((l) => NUM.test(String(l.value || "")) && !String(l.unit || "").trim());
   check("completeness", "lab_unit_missing", labs.length > 0, noUnit.map((l) => item("lab_results", l, l.test)), {
     severity: "review", title: (n) => `${n} lab ${n === 1 ? "value has" : "values have"} no unit`,

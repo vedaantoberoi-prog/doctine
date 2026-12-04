@@ -15,15 +15,16 @@ import { serviceHeaders } from "../lib/supabase-keys.mjs";
 /** Read the person's rows. A table this database doesn't have yet is treated as empty. */
 export async function readRows(db) {
   const soft = (p) => p.catch((e) => { if (e instanceof GatewayError && e.code === "not_available") return []; throw e; });
-  const [profiles, records, medicines, documents, labs, vitals] = await Promise.all([
+  const [profiles, records, medicines, documents, labs, vitals, pages] = await Promise.all([
     soft(db.select("health_profiles", { columns: "date_of_birth,sex_at_birth,allergies,history_answers,weight_kg,updated_at", limit: 1 })),
     soft(db.select("health_records", { columns: "id,kind,title,status,source,source_document_id,updated_at", limit: 500 })),
     soft(db.select("medicines", { columns: "id,name,dose,strength,status,start_date,end_date,source_document_id,source_confidence,updated_at", limit: 300 })),
     soft(db.select("documents", { columns: "id,client_id,title,category,document_date,provider,fields,file_hash,source", limit: 500 })),
     soft(db.select("lab_results", { columns: "id,document_id,test,value,unit,reference_range,flag,confidence,origin", limit: 1000 })),
     soft(db.select("vital_readings", { columns: "kind,value,measured_at", filters: [["kind", "eq", "weight"]], order: "measured_at.desc", limit: 5 })),
+    db.select("document_pages", { columns: "document_id", limit: 3000 }).catch(() => null),
   ]);
-  return { profile: profiles[0] || null, records, medicines, documents, labs, vitals };
+  return { profile: profiles[0] || null, records, medicines, documents, labs, vitals, pages };
 }
 
 export async function recordQualityEvent(summary, { env = process.env, fetchImpl = fetch } = {}) {

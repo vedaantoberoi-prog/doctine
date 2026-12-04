@@ -111,5 +111,13 @@ await test("readRows asks for no contact details", async () => {
   assert.ok(!cols.join(",").match(/full_name|phone|email|address/));
 });
 
+await test("documents nothing was read from are flagged as unread (important); text, details or results count as read; skipped if pages can't be checked", () => {
+  const docs = [{ id: "d1", title: "Medical document", fields: {} }, { id: "d2", title: "Thyroid (text only)", fields: {} }, { id: "d3", title: "CBC", fields: { Hb: "13" } }, { id: "d4", title: "Lipids", fields: {} }];
+  const labs = [{ id: "l1", document_id: "d4", test: "LDL", value: "120", unit: "mg/dL" }];
+  const r = qualityReport({ documents: docs, labs, pages: [{ document_id: "d2" }] }, { today });
+  const u = r.issues.find((i) => i.code === "document_unread");
+  assert.ok(u, "flagged"); assert.equal(u.severity, "important"); assert.deepEqual(u.items.map((x) => x.id), ["d1"]); assert.match(u.title, /1 document hasn't been read yet/);
+  assert.ok(!codes(qualityReport({ documents: docs, labs }, { today })).includes("document_unread"), "no page information: the check doesn't run");
+});
 console.log(`${passed} quality tests passed${failed ? `, ${failed} failed` : ""}`);
 if (failed) process.exit(1);

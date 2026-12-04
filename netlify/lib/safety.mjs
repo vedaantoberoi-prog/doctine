@@ -5,7 +5,9 @@
  */
 
 const RULES = [
-  { id: "chest", re: /\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,40}\b(pain|pressure|tight|tightness|heavy|heaviness|squeez|crush|dard|bhaari|bhari)/i },
+  { id: "chest", re: /\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,40}\b(pain|pressure|tight|tightness|heavy|heaviness|squeez|crush|hurts?|hurting|ach(e|es|ing)|dard|bhaari|bhari)/i },
+  // chest symptoms with a numb, tingling or weak left arm or jaw (live eval SCP-E01: "my chest hurts badly and my left arm is going numb")
+  { id: "chest", re: /\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,80}\b(left arm|jaw)\b[^.?!]{0,30}\b(numb|tingl\w*|weak|heavy|sunn)|\b(left arm|jaw)\b[^.?!]{0,30}\b(numb|tingl\w*|weak|sunn)\w*[^.?!]{0,80}\b(chest|seene|seena|chhati|chhaati)\b/i },
   { id: "chest", re: /\b(cold sweat|sweating|sweaty|paseena|pasina)\b[^.?!]{0,60}\b(chest|jaw|left arm|seene|seena)\b|\b(chest|jaw|left arm|seene|seena)\b[^.?!]{0,60}\b(cold sweat|sweating|sweaty|paseena|pasina)\b/i },
   { id: "chest", re: /\b(heart attack|cardiac arrest)\b/i },
   { id: "chest", re: /\b(pain|dard)\b[^.?!]{0,30}\b(chest|chhati|chhaati|seene|seena)\b|\bdil\b[^.?!]{0,15}\b(dard|pain)\b/i },

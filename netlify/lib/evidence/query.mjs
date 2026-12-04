@@ -73,7 +73,10 @@ export function understand(question, { today } = {}) {
   // exact identifiers the person typed (test codes, medicine names) are searched as written
   const words = q.split(/[^a-z0-9.+-]+/).filter((w) => w.length >= 2 && !STOP.has(w));
   const exactTests = [...new Set(words.map((w) => testKey(w)).filter((k) => k.alias || CONCEPTS.some((c) => c.tests.includes(k.key))).map((k) => k.key))];
-  const tests = [...new Set([...concepts.flatMap((c) => c.tests), ...exactTests])].slice(0, 12);
+  let tests = [...new Set([...concepts.flatMap((c) => c.tests), ...exactTests])].slice(0, 12);
+  // "vitamin D" names one vitamin: don't also report the other one as "not found"
+  const vitD = /\b(vitamin|vit)\.? ?d3?\b|\b25-?oh\b/i.test(q), vitB12 = /\b(vitamin |vit\.? ?)?b ?12\b|\bcobalamin\b/i.test(q);
+  if (vitD !== vitB12) tests = tests.filter((t) => t !== (vitD ? "vitamin b12" : "vitamin d"));
   const terms = [...new Set([...concepts.flatMap((c) => c.terms), ...words.filter((w) => !GENERIC.has(w))])].slice(0, 24);
   const budget = { compare: { text: 8 }, latest: { text: 10 }, lookup: { text: 8 }, mentions: { text: 20 }, global: { text: 12 }, current_medications: { text: 8 }, meaning: { text: 4 }, search: { text: 10 } }[intent];
   const strategy = intent === "meaning" ? "general_knowledge" : intent === "global" ? "global" : intent === "mentions" ? "investigative"

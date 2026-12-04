@@ -539,7 +539,7 @@ function providerCheckSection(pc, dl) {
 
 /* Assistant activity: one metadata row per reply (status, error code, urgency, safety layer, where the health context
    came from, whether sources were found, time). Never text, accounts or health data. */
-const CTX_LABEL = { server: "read on the server, as the person", client: "sent by the app (no account)", none: "not used", unavailable: "couldn't be read" };
+const CTX_LABEL = { server: "read on the server, as the person", client: "sent by the app (no account)", not_needed: "allowed, but not needed for the question", none: "not used", unavailable: "couldn't be read" };
 const AI_ERR = { ai_error: "provider error", ai_timeout: "too slow", ai_busy: "provider busy", ai_rate_limited: "provider rate limit", invalid_key: "key refused", insufficient_credits: "no credit",
   model_not_found: "model not available", ai_network: "network", bad_output: "unusable answer", capacity: "daily cap reached", rate_limited: "person sending too fast",
   ai_paused: "assistant switched off", limiter_unavailable: "usage limits unreachable" };
@@ -560,8 +560,16 @@ function activitySection(a, dl) {
   <div class="grid cols-2">
     ${card("Patient context", "For signed-in people who chose to use their records, the server reads them itself, as that person (row-level security), and sends the AI only what is relevant, each item tagged with where it came from.", dl(Object.keys(CTX_LABEL).map((k) => [esc(CTX_LABEL[k]), n(ctx[k] || 0)])))}
     ${card("Medical sources in answers", "How often an answer could quote an approved source.", dl([["Answers with sources", n(a.with_sources || 0)], ...Object.entries(a.knowledge || {}).map(([k, x]) => [esc({ off: "search off", ok: "sources found", no_results: "nothing matched", skipped: "skipped (emergency)", unavailable: "search unavailable", misconfigured: "search misconfigured", not_installed: "store not installed" }[k] || k), n(x)])]))}
+  </div>
+  <div class="grid cols-2">
+    ${card("Healthcare scope", "What each message was, decided on the server before any answer: unrelated requests get a fixed reply with no AI answer and no records read.", dl(Object.entries(a.intents || {}).sort((x, y) => y[1] - x[1]).map(([k, x]) => [esc(SCOPE_LABEL[k] || k.replace(/_/g, " ")), n(x)])))}
+    ${card("How scope was decided", "Rules decide clear cases; a small classifier model decides the rest; the fallback is used when it fails (a clarifying question, never an unrestricted answer).", dl(Object.keys(METHOD_LABEL).map((k) => [esc(METHOD_LABEL[k]), n((a.scope_methods || {})[k] || 0)])))}
   </div>`;
 }
+const SCOPE_LABEL = { medical: "health questions", records: "about their own records", medication: "about medicines", emergency: "emergencies", nutrition: "nutrition for a health purpose",
+  mixed: "health + unrelated (health part answered)", out_of_scope: "unrelated (declined)", ambiguous: "unclear (one question asked)", smalltalk: "greetings", unrecorded: "not recorded (older replies)",
+  general: "general (before 5 Dec)", writing: "writing (before 5 Dec)", current_info: "current events (before 5 Dec)" };
+const METHOD_LABEL = { rules: "rules", model: "classifier model", fallback: "fallback (classifier unavailable)" };
 const kpiTile = (label, value, sub = "", tone = "") => `<div class="card kpi"><div class="k-label">${label}</div><div class="k-row"><span class="k-value">${value}</span>${tone ? `<span class="st ${tone}" style="margin-left:auto">check</span>` : ""}</div><div class="k-meta">${sub}</div></div>`;
 
 /* Medical sources: trusted guidance the assistant may quote (docs/EVIDENCE_SOURCES.md). Loaded as drafts by

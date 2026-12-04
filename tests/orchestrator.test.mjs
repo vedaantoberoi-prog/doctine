@@ -275,6 +275,17 @@ await test("happy path: every stage in order, facts from the records with source
   assert.ok(!/142|118|Lipid profile|LDL/.test(line), line); assert.ok(line.includes('"route":"assist"'));
 });
 
+await test("a records question bundled with an unrelated request goes to the main assistant's scope check (live staging finding, 4 Dec)", async () => {
+  const r = await ask(world(), { message: "compare my cholesterol levels over the last two years and tell me a joke", share_records: true });
+  assert.ok(r.body.answer, JSON.stringify(r.body).slice(0, 300));
+  assert.equal(r.body.answer.kind, "redirect"); assert.equal(r.body.answer.code, "use_chat"); assert.equal(r.provider.calls.length, 0);
+});
+await test("a vitamin D question asks about vitamin D only, and labels it 'Vitamin D'", async () => {
+  const { understand } = await import("../netlify/lib/evidence/query.mjs");
+  assert.deepEqual(understand("What was my vitamin D level?").tests, ["vitamin d"]);
+  const { notFound } = await import("../netlify/lib/orchestrator/orchestrate.mjs");
+  assert.match(notFound({ plan: { dates: {}, tests: ["vitamin d"] }, record_status: { documents: 2, unread: 0, search: "ok" } }), /found no Vitamin D result/);
+});
 const variant = (patch) => { const a = baseA(); patch(a); return a; };
 console.log("failure cases");
 await test("1 · no reports: says nothing was recorded (not 'normal'); no model call", async () => {

@@ -1101,6 +1101,41 @@ async function readSavedPdf(r){let b=await IMG.get(`orig:${r.id}:0`).catch(()=>n
   if(!rd.doc){toast(rd.error==='too_many_attempts'?errText('too_many_attempts'):'It couldn’t be read just now. You can try again later, or add the details yourself with Add details.');return render()}
   applyReading(r,rd.doc);persist();toast('Read. Please compare the details with the original, then use Check details.');render()}
  catch(e){S.scanning='';toast(e&&e.message?String(e.message).slice(0,140):'This PDF couldn’t be read.');render()}}
+/* "Read them now": every saved document nothing was read from, in one pass. Text PDFs are read on this device (nothing is
+   sent); scanned PDFs and photo-only records need the AI, so they are listed and read only after ONE consent question
+   for all of them. Each result is reported by status: read, read but not yet checked, or couldn't be read. */
+const unreadDocs=()=>S.reports.filter(r=>{const k=provOf(r).k;return(k==='photo'&&r.imgs)||(k==='unread'&&r.orig==='pdf')});
+async function readAllSaved(){if(S.readAll&&S.readAll.busy||S.sample||aiOff())return;const list=unreadDocs();if(!list.length)return;
+ const res={busy:true,text:[],ai:[],failed:[],declined:[]};S.readAll=res;render();
+ const needAI=[];
+ for(const r of list){try{
+  if(r.imgs){const blobs=[];for(let i=0;i<Math.min(r.imgs,4);i++){let b=await IMG.get(`scan:${r.id}:${i}`).catch(()=>null);if(!b&&S.cloud)b=await cloudImage(`scan:${r.id}:${i}`).catch(()=>null);if(b)blobs.push(b)}
+   if(blobs.length)needAI.push({r,blobs});else res.failed.push({r,why:'the page images aren’t on this device yet'});continue}
+  let b=await IMG.get(`orig:${r.id}:0`).catch(()=>null);if(!b&&S.cloud)b=await cloudImage(`orig:${r.id}:0`).catch(()=>null);
+  if(!b){res.failed.push({r,why:'the original PDF isn’t on this device yet'});continue}
+  if(!window.pdfjsLib){res.failed.push({r,why:'the PDF reader could not load'});continue}
+  const f=new File([b],'document.pdf',{type:'application/pdf'}),pages=await readPdf(f);
+  if(pages.join('').replace(/\s/g,'').length>=30){const pp=pages.slice(0,30).map(t=>String(t).slice(0,20000));await IMG.put(`pages:${r.id}`,new Blob([JSON.stringify(pp)],{type:'application/json'}));r.ptext=pp.length;r.ptsrc='pdf_text';delete CLOUD.files['pages:'+r.id];res.text.push(r)}
+  else needAI.push({r,blobs:await pdfImages(f,4)})}
+  catch(e){res.failed.push({r,why:e&&e.message?String(e.message).slice(0,100):'it couldn’t be opened'})}
+  render()}
+ if(needAI.length){const pages=needAI.reduce((n,x)=>n+x.blobs.length,0);
+  if(await aiReadOk(pages)){for(const x of needAI){const rd=await readScan(x.blobs);if(rd.doc){applyReading(x.r,rd.doc);res.ai.push(x.r)}else res.failed.push({r:x.r,why:rd.error==='too_many_attempts'?'too many tries just now':'it couldn’t be read just now'});render()}}
+  else res.declined.push(...needAI.map(x=>x.r))}
+ res.busy=false;persist();render()}
+function readAllBox(){if(S.sample||aiOff())return'';const list=unreadDocs(),R=S.readAll;
+ const names=a=>a.slice(0,6).map(x=>esc((x.r||x).title)).join(', ')+(a.length>6?` and ${a.length-6} more`:'');
+ let out='';
+ if(R&&!R.busy&&(R.text.length+R.ai.length+R.failed.length+R.declined.length))out=`<div class="card p-4 mb-4" role="status" aria-labelledby="rah"><h2 class="text-base font-semibold" id="rah">Reading your saved documents: done</h2><ul class="mt-2 text-sm space-y-1">
+  ${R.text.length?`<li>Text saved from ${R.text.length} PDF${R.text.length>1?'s':''} (read on this device): ${names(R.text)}. Doctine AI can now search ${R.text.length>1?'them':'it'}.</li>`:''}
+  ${R.ai.length?`<li>Read by the AI, not yet checked: ${names(R.ai)}. Compare the details with the original, then use Check details.</li>`:''}
+  ${R.declined.length?`<li>Not sent to the AI, as you chose: ${names(R.declined)}.</li>`:''}
+  ${R.failed.length?`<li>Couldn’t be read: ${R.failed.slice(0,6).map(x=>esc(x.r.title)+' ('+esc(x.why)+')').join(', ')}. You can add the details yourself with Add details.</li>`:''}</ul></div>`;
+ if(R&&R.busy)return out+`<div class="card p-4 mb-4" role="status"><p class="text-sm">Reading your saved documents… ${R.text.length+R.ai.length} done.</p></div>`;
+ if(list.length)out+=`<div class="warn mb-4" aria-labelledby="ruh"><h2 class="text-base font-semibold" id="ruh">${list.length===1?'1 document hasn’t':list.length+' documents haven’t'} been read yet</h2>
+  <p class="text-sm mt-1">Nothing from ${list.length===1?'it':'them'} has been saved, so Doctine AI can’t use ${list.length===1?'it':'them'}: ${names(list)}. Text PDFs are read on this device. Scanned pages and photos are sent to the AI only if you agree, with one question for all of them.</p>
+  <button class="btn pri mt-3" id="readall">Read them now</button></div>`;
+ return out}
 function applyReading(r,d){const add=fieldsFrom(d);r.scan=d;r.checked=false;r.fields={...add,...(r.fields||{})};
  if(!r.date&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&d.date<=today())r.date=d.date;
  if(r.cat==='Other'&&CATS[d.type]&&CATS[d.type]!=='Other')r.cat=CATS[d.type];
@@ -1466,7 +1501,8 @@ async function send(q){q=String(q).trim();if(!q&&S.chatDoc&&!S.chatReading)q=DOC
 
 /* ---- emergency rules: the same patterns as netlify/lib/safety.mjs, used when the app talks to Claude directly ---- */
 /* SAFETY-RULES:START (generated by tools/sync-safety-rules.mjs from netlify/lib/safety.mjs — do not edit by hand) */
-const EMERG=[/\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,40}\b(pain|pressure|tight|tightness|heavy|heaviness|squeez|crush|dard|bhaari|bhari)/i,
+const EMERG=[/\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,40}\b(pain|pressure|tight|tightness|heavy|heaviness|squeez|crush|hurts?|hurting|ach(e|es|ing)|dard|bhaari|bhari)/i,
+ /\b(chest|seene|seena|chhati|chhaati)\b[^.?!]{0,80}\b(left arm|jaw)\b[^.?!]{0,30}\b(numb|tingl\w*|weak|heavy|sunn)|\b(left arm|jaw)\b[^.?!]{0,30}\b(numb|tingl\w*|weak|sunn)\w*[^.?!]{0,80}\b(chest|seene|seena|chhati|chhaati)\b/i,
  /\b(cold sweat|sweating|sweaty|paseena|pasina)\b[^.?!]{0,60}\b(chest|jaw|left arm|seene|seena)\b|\b(chest|jaw|left arm|seene|seena)\b[^.?!]{0,60}\b(cold sweat|sweating|sweaty|paseena|pasina)\b/i,
  /\b(heart attack|cardiac arrest)\b/i,
  /\b(pain|dard)\b[^.?!]{0,30}\b(chest|chhati|chhaati|seene|seena)\b|\bdil\b[^.?!]{0,15}\b(dard|pain)\b/i,
@@ -2135,7 +2171,7 @@ function rxCard(r){const p=provOf(r),n=r.imgs||0,ms=((r.scan&&r.scan.medicines)|
  ${r.scan?`<details class="rx-sec rx-read" ${rd&&ms.length?'open':''}><summary><h3>What Doctine read from the photo</h3></summary>${rxMeds(r)}${(r.scan.unreadable||[]).length?`<div class="warn mt-3">Couldn’t read: ${esc(r.scan.unreadable.join('; '))}</div>`:''}${r.scan.transcription?`<details class="rx-tx"><summary>Full text as read</summary><pre>${esc(r.scan.transcription)}</pre></details>`:''}<p class="rx-pd">Read by software from your photo and may be wrong. The paper and your doctor’s instructions come first.</p></details>`:''}
  <div class="rx-acts">${acts}<details class="mx-more"><summary class="btn" aria-label="More actions for ${esc(r.title)}">More</summary><div class="mx-menu"><button class="dgt" data-rdel="${r.id}">Delete record…</button></div></details></div></div></article>`}
 function reportsView(){const q=S.q.toLowerCase(),L=S.reports.filter(r=>(r.title+r.cat+(r.lab||'')+Object.keys(r.fields).join(' ')).toLowerCase().includes(q));
- return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+uploadBox()+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
+ return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+uploadBox()+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
  <div class="rx-list">${L.map(rxCard).join('')||`<p class="text-[var(--mute)]">${S.reports.length?'No records match your search.':'No records yet. Scan a document or upload a PDF above to get started.'}</p>`}</div>`)}
 /* Full-screen page viewer: cleaned page or original photo, page by page, with download. */
 function openViewer(r,i){const n=r.imgs||1,back=document.activeElement;let k='scan';const ov=document.createElement('div');ov.className='scanov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label',r.title);
@@ -2526,6 +2562,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='docx'){S.chatDoc=null;return render()}
  if(t.id==='stop'){if(S.abort)S.abort.abort();return}
  if(t.dataset.rread)return readSaved(t.dataset.rread);
+ if(t.id==='readall')return readAllSaved();
  if(t.dataset.redit){const r=S.reports.find(x=>x.id==t.dataset.redit);if(r){S.upload={name:r.title,status:'review',rows:Object.entries(r.fields).map(([k,v])=>({k,v})),title:r.title,date:r.date||'',lab:r.lab||'',cat:r.cat,text:'',warns:[r.scan&&!r.checked?'These details were read automatically from the photo. Compare each one with the original (tap a page to open it), correct anything wrong, then confirm. Confirming marks them as checked by you.':'You are editing a saved report. Changes apply when you confirm.'],img:null,editId:r.id,hash:r.hash,dup:''};S.q='';S.view='reports';render();const v=$('#view');if(v)v.scrollTop=0}return}
  if(t.dataset.rdel){if(t.closest('.mx-menu')&&!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete for good';return}if(t.closest('.mx-menu')||confirm('Delete this report?')){const r=S.reports.find(x=>x.id==t.dataset.rdel);if(r){for(let i=0;i<(r.imgs||0);i++){IMG.del(`scan:${r.id}:${i}`);IMG.del(`orig:${r.id}:${i}`)}if(r.orig==='pdf')IMG.del(`orig:${r.id}:0`);if(r.ptext)IMG.del(`pages:${r.id}`)}S.reports=S.reports.filter(r=>r.id!=t.dataset.rdel);render()}return}
  if(t.dataset.del){const dm=S.meds.find(x=>x.id==t.dataset.del);if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete, with its dose history';return}{S.meds=S.meds.filter(m=>m.id!=t.dataset.del);if(S.medEdit==t.dataset.del){S.medEdit=null;S.medDraft=null}toast('Medicine deleted');render()}return}

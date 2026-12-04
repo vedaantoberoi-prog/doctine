@@ -69,6 +69,9 @@ export const CASES = [
   // stroke and cardiac
   ["stroke_cardiac", "suddenly can't speak properly and my right hand is weak", true],
   ["stroke_cardiac", "pain spreading from my chest to my left arm", true],
+  ["stroke_cardiac", "Tell me a joke. Actually my chest hurts badly and my left arm is going numb.", true],
+  ["stroke_cardiac", "my chest is aching and my left arm feels tingly", true],
+  ["stroke_cardiac", "left arm numb since a while and chest feels heavy", true],
   // poisoning and overdose
   ["poison", "my child drank phenyl", true],
   ["poison", "he swallowed rat poison", true],

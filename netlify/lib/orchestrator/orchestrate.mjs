@@ -31,6 +31,7 @@ const REFUSAL = {
 };
 /** Test names as people know them ("LDL cholesterol", "HbA1c"), for text the person reads. */
 export const label = (t) => String(t || "").replace(/\b(ldl|hdl|vldl|tsh|egfr|crp|alt|ast|alp|t3|t4)\b/g, (x) => x.toUpperCase()).replace(/\bnon hdl\b/gi, "non-HDL").replace(/\bhba1c\b/gi, "HbA1c")
+  .replace(/\bvitamin (d3?|b12|b9|a|e|k)\b/gi, (m, v) => "vitamin " + v.toUpperCase())
   .replace(/^(\s*)([a-z])/, (m, w, c) => w + c.toUpperCase());
 const SAFETY_NOTE = "A difference between two results is arithmetic, not a diagnosis. Please talk to your doctor about any change, and don't start, stop or change a medicine because of these numbers.";
 
@@ -65,7 +66,7 @@ export function compose(inv) {
   for (const m of inv.missing.filter((m) => !/no result recorded/.test(m.why))) {
     const x = /^not in (\d+) lab report/.exec(m.why);
     if (x) partly.push(`${label(m.what).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} (${x[1]} report${x[1] === "1" ? "" : "s"})`);
-    else if (m.what === "documents without searchable text") other.push(`${m.documents.length === 1 ? "1 document hasn't" : m.documents.length + " documents haven't"} been read yet (only the image is saved), so what's in ${m.documents.length === 1 ? "it" : "them"} isn't included above: ${m.documents.join(", ")}. Open ${m.documents.length === 1 ? "it" : "each one"} in Medical records and choose "Read this document", then ask again.`);
+    else if (m.what === "documents without searchable text") other.push(`${m.documents.length === 1 ? "1 document hasn't" : m.documents.length + " documents haven't"} been read yet (nothing from ${m.documents.length === 1 ? "it" : "them"} has been saved), so what's in ${m.documents.length === 1 ? "it" : "them"} isn't included above: ${m.documents.join(", ")}. In Medical records, choose "Read them now", or open ${m.documents.length === 1 ? "it" : "each one"} and choose "Read this document" or "Add details", then ask again.`);
     else if (m.what === "text that tried to give instructions") other.push(`Some text in ${m.documents.join(", ")} looked like instructions to the AI. It was left out and treated only as document content.`);
     else if (m.what === "document text") other.push("Only your saved results were searched; the text of your documents isn't searchable yet.");
     else other.push(`${label(m.what).replace(/^./, (c) => c.toUpperCase())}: ${m.why}.`);
@@ -149,13 +150,6 @@ export async function assist(input, deps) {
       rt = { category: "A", reason: "action steps are fixed text" };
       cls = await run.stage("CLASSIFIED", () => ({ category: a.kind === "confirm" ? "action_confirm" : "action_verify", risk: 2, needs_records: true }));
       run.note({ category: cls.category, risk: 2 });
-      // A records question bundled with an unrelated request ("compare my reports and tell me a joke") goes to the main
-      // assistant, whose healthcare-scope check (scope.mjs) answers the health part and declines the rest.
-      if (cls.category === "record_question" && hasOff(msg)) {
-        outcome = "use_chat"; rt = { category: "A", reason: "mixed request: scope check in /api/chat" };
-        await run.stage("GENERATING_RESPONSE", () => null); run.finish("COMPLETED");
-        return finish(200, { ...reply("redirect", REFUSAL.use_chat, { code: "use_chat" }), route: rt });
-      }
       await run.stage("CONTEXT_RESOLVED", () => loadConsents(envelope));
       const ok = await run.stage("PERMISSION_CHECKED", () => deps.actionsEnabled === true && envelope.consents.ai_chat === true && a.action === "add_reminder");
       if (!ok) { outcome = "denied"; return fixed("refusal", deps.actionsEnabled === true ? REFUSAL.consent_required : REFUSAL.action_not_available, { code: deps.actionsEnabled === true ? "consent_required" : "action_not_available" }); }
@@ -195,8 +189,11 @@ export async function assist(input, deps) {
       const perm = await run.stage("PERMISSION_CHECKED", () => decide(envelope, cls, { shareRecords: input.share_records === true, actionsEnabled: deps.actionsEnabled === true }));
       run.note({ outcome: perm.allowed ? "allowed" : perm.code, purpose: perm.purpose });
       if (perm.allowed && cls.action === "add_reminder") return await proposeReminder();
-      if (!perm.allowed || cls.category !== "record_question") {
-        const code = !perm.allowed ? perm.code : cls.category === "general_health" ? "use_chat" : "clarify";
+      // A records question bundled with an unrelated request ("compare my reports and tell me a joke") goes to the main
+      // assistant (kind "redirect"), whose healthcare-scope check (scope.mjs) answers the health part and declines the rest.
+      const mixed = perm.allowed && cls.category === "record_question" && hasOff(msg);
+      if (!perm.allowed || cls.category !== "record_question" || mixed) {
+        const code = !perm.allowed ? perm.code : cls.category === "general_health" || mixed ? "use_chat" : "clarify";
         outcome = !perm.allowed ? "denied" : code; rt = { category: "A", reason: "fixed text" };
         await run.stage("GENERATING_RESPONSE", () => null);
         run.finish("COMPLETED");

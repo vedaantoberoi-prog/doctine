@@ -21,7 +21,7 @@ concurrency:
 
 env:
   REPORT_DIR: reports
-  NETLIFY_CLI: netlify-cli@17.38.1
+  WRANGLER: wrangler@3.99.0
 
 jobs:
   gates:
@@ -82,49 +82,39 @@ jobs:
         with: { node-version: "20" }
       - name: Settings
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          SITE: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
-          STAGING_SITE: ${{ vars.NETLIFY_STAGING_SITE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.PAGES_PRODUCTION_PROJECT }}
+          STAGING_PROJECT: ${{ vars.PAGES_STAGING_PROJECT }}
           URL: ${{ vars.PRODUCTION_URL }}
         run: |
-          [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$SITE" ] && [ -n "$URL" ] || { echo "::error::NETLIFY_AUTH_TOKEN (production environment), NETLIFY_PRODUCTION_SITE_ID and PRODUCTION_URL must be set"; exit 1; }
-          [ "$SITE" != "$STAGING_SITE" ] || { echo "::error::the production site id equals the staging site id"; exit 1; }
-      - name: Record the deploy that is live now (for rollback)
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$PROJECT" ] && [ -n "$URL" ] || { echo "::error::CLOUDFLARE_API_TOKEN (production environment), PAGES_PRODUCTION_PROJECT and PRODUCTION_URL must be set"; exit 1; }
+          [[ "$ACCOUNT" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::CLOUDFLARE_ACCOUNT_ID must be the 32-character Cloudflare account id"; exit 1; }
+          [ "$PROJECT" != "$STAGING_PROJECT" ] || { echo "::error::the production project equals the staging project"; exit 1; }
+      - name: Record the deployment that is live now (for rollback)
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          SITE: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PAGES_PRODUCTION_PROJECT }}
         run: |
           set -euo pipefail
-          npx --yes "$NETLIFY_CLI" api getSite --data "{\"site_id\":\"$SITE\"}" > site.json
-          node -e 'const s=require("./site.json"); console.log("Previous production deploy (use it to roll back): " + (s.published_deploy && s.published_deploy.id || "unknown"))' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Stamp the commit this deploy serves
-        run: printf '{"commit":"%s"}\n' "$GITHUB_SHA" > public/version.json
-      - name: Cancel older production deploys still in progress (they could publish over this one later)
+          node tools/pages-guard.mjs current | sed 's/^/Before this release: /' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install the locked build tools
+        run: bash tools/npm-ci.sh
+      - name: Build (server tests, commit stamp, security headers, bundle secret check)
+        run: node tools/build-direct.mjs
+      - name: Deploy to the production Pages project and confirm with Cloudflare
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
-        run: node tools/netlify-guard.mjs cancel-stale
-      - name: Deploy and confirm with Netlify
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PAGES_PRODUCTION_PROJECT }}
           STAGED: ${{ needs.gates.outputs.staged_sha }}
         run: |
           set -euo pipefail
-          if ! timeout 11m npx --yes "$NETLIFY_CLI" deploy --build --prod --json --message "release ${GITHUB_SHA::12} (staging verified ${STAGED::12}, run ${{ inputs.staging_run_id }})" > deploy.json 2> deploy.err; then
-            echo "::error::Netlify deploy to production failed. Netlify said:"
-            # Show what Netlify reported (tokens masked), so the cause is visible in the log.
-            cat deploy.err deploy.json 2>/dev/null | sed -E 's/nfp_[A-Za-z0-9_-]+/[masked]/g; s/(token|authorization)([^:]*):[^,}]*/\1\2: [masked]/Ig' | tail -40
-            exit 1
-          fi
-          node -e 'const d=require("./deploy.json"); if(!d.deploy_id||d.site_id!==process.env.NETLIFY_SITE_ID){console.error("::error::Netlify did not confirm a deploy to the production site");process.exit(1)} console.log(`Netlify confirmed production deploy ${d.deploy_id} of ${process.env.GITHUB_SHA}`)' | tee -a "$GITHUB_STEP_SUMMARY"
-          node tools/netlify-guard.mjs confirm-live "$(node -p 'require("./deploy.json").deploy_id')" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: If this deploy failed or was stopped, cancel its unfinished Netlify deploy
-        if: failure() || cancelled()
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
-        run: node tools/netlify-guard.mjs cancel-run "$GITHUB_RUN_ID"
+          if grep -q hmlxqmhqfaxfgbizcjyg dist/doctine-app/_headers; then echo "::error::the production build names the staging database"; exit 1; fi
+          timeout 11m npx --yes "$WRANGLER" pages deploy dist/doctine-app --project-name "$PAGES_PROJECT" --branch main \
+            --commit-hash "$GITHUB_SHA" --commit-message "release ${GITHUB_SHA::12} (staging verified ${STAGED::12}, run ${{ inputs.staging_run_id }})" --commit-dirty=false 2>&1 | sed -E 's/[A-Za-z0-9_-]{32,}/[masked]/g' | tail -30
+          node tools/pages-guard.mjs confirm "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Production smoke check (production environment, this commit, evaluation access refused)
         env:
           SITE_URL: ${{ vars.PRODUCTION_URL }}
@@ -133,4 +123,4 @@ jobs:
         run: node tools/smoke-check.mjs
       - name: If the smoke check failed
         if: failure()
-        run: echo "::error::The production release is NOT confirmed. Roll back with the Rollback workflow, using the previous deploy id printed above." | tee -a "$GITHUB_STEP_SUMMARY"
+        run: echo "::error::The production release is NOT confirmed. Roll back with the Rollback workflow, using the deployment id recorded above under \"Before this release\"." | tee -a "$GITHUB_STEP_SUMMARY"

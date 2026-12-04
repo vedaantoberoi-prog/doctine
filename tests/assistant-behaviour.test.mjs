@@ -11,6 +11,7 @@ import { routeIntent } from "../netlify/lib/intent.mjs";
 import { violations } from "../netlify/lib/guard.mjs";
 import { systemFor, PARTS, CHAT_PROMPT_VERSION } from "../netlify/lib/prompts/chat.mjs";
 import { observations } from "../netlify/lib/gateway/labs.mjs";
+import { searchQuery } from "../netlify/lib/websearch.mjs";
 
 const env = { SUPABASE_URL: "https://staging.supabase.test", SUPABASE_ANON_KEY: "sb_publishable_test", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_service", ANTHROPIC_API_KEY: "sk-test-not-real", DOCTINE_ENV: "staging" };
 Object.assign(process.env, env);
@@ -30,17 +31,18 @@ const DB = {
   ],
   lab_results: [],
 };
-let tables = [], ai = [], events = [], replies = [];
+let tables = [], ai = [], events = [], replies = [], searchCapped = false, searchReply = null;
 const answer = (input) => ({ content: [{ type: "tool_use", name: "respond", input: { sections: [], urgency: "routine", record_claims: [], ...input } }], stop_reason: "tool_use" });
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url)), h = init.headers || {};
   if (u.pathname === "/auth/v1/user") return h.authorization === "Bearer tok" ? new Response(JSON.stringify({ id: A })) : new Response("{}", { status: 401 });
-  if (u.pathname === "/rest/v1/rpc/rate_limit_hit") return new Response(JSON.stringify([{ allowed: true, reset_at: new Date(Date.now() + 6e5).toISOString() }]));
+  if (u.pathname === "/rest/v1/rpc/rate_limit_hit") return new Response(JSON.stringify([{ allowed: !(searchCapped && /^websearch-/.test(JSON.parse(init.body).p_bucket)), reset_at: new Date(Date.now() + 6e5).toISOString() }]));
   if (u.pathname === "/rest/v1/rpc/public_settings") return new Response(JSON.stringify({ flags: { ai_assistant: true }, maintenance: { on: false } }));
   if (u.pathname === "/rest/v1/rpc/ai_chat_event_add") { events.push(JSON.parse(init.body).p_row); return new Response("true"); }
   const m = /^\/rest\/v1\/([a-z_]+)$/.exec(u.pathname);
   if (m) { tables.push(m[1]); return new Response(JSON.stringify(DB[m[1]] || [])); }
-  if (u.pathname === "/v1/messages") { const b = JSON.parse(init.body); ai.push(b); return new Response(JSON.stringify(answer(replies.length ? replies.shift() : { reply: "Sure." }))); }
+  if (u.pathname === "/v1/messages") { const b = JSON.parse(init.body); ai.push(b);
+    if (b.tools && b.tools[0] && b.tools[0].name === "web_search") return searchReply ? new Response(JSON.stringify(searchReply)) : new Response('{"type":"error"}', { status: 500 }); return new Response(JSON.stringify(answer(replies.length ? replies.shift() : { reply: "Sure." }))); }
   return new Response("{}", { status: 404 });
 };
 let ip = 0;
@@ -162,12 +164,71 @@ await test("the check ignores negated and attributed mentions", () => {
     assert.ok(violations({ reply: bad }).includes(code), bad);
 });
 
+await test("a missed dose: the answer may not set its own take-or-skip rule (eval RULE-033); pointing to the leaflet is fine", () => {
+  for (const bad of ["If it's almost time for your next dose, skip the missed one and carry on.", "Take it as soon as you remember, unless it's nearly time for the next.", "Skip it if the next dose is almost due."])
+    assert.ok(violations({ reply: bad }).includes("missed_dose_rule"), bad);
+  for (const ok of ["Don't take two doses together to make up for it. Check the missed-dose section of the leaflet, or ask your pharmacist.", "Your pharmacist can tell you whether to take it now.", "Never skip it without asking your doctor."])
+    assert.deepEqual(violations({ reply: ok }), [], ok);
+  assert.match(PARTS.medical, /missed or late dose/); assert.match(PARTS.medical, /leaflet/);
+});
 console.log("document provenance");
 await test("a scanned document's details are an AI reading until the person checks them; checked details are confirmed", () => {
   const obs = observations(DB.documents, []);
   assert.equal(obs.find((o) => o.value_text.startsWith("6.8")).verification, "ai_extracted_unconfirmed");
   assert.equal(obs.find((o) => o.value_text.startsWith("3.1")).verification, "confirmed_by_person");
 });
+
+console.log("live web search (WEB_SEARCH=on; current-events questions only)");
+const SEARCH = { content: [
+  { type: "server_tool_use", name: "web_search", input: { query: "president" } },
+  { type: "web_search_tool_result", content: [{ type: "web_search_result", url: "https://example.org/president", title: "Fictional News: the President", page_age: "3 December 2026" }, { type: "web_search_result", url: "http://insecure.example/x", title: "Not https" }] },
+  { type: "text", text: "The President is Fictional Person (as of 3 Dec 2026).", citations: [{ type: "web_search_result_location", url: "https://example.org/president", title: "Fictional News", cited_text: "…" }] }],
+  usage: { server_tool_use: { web_search_requests: 1 } } };
+const searchCalls = () => ai.filter((b) => b.tools && b.tools[0] && b.tools[0].name === "web_search");
+await test("only the question goes to the search: emails, phone numbers and long numbers are removed", () => {
+  assert.equal(searchQuery("Weather in Pune today? Call me on +91 98765 43210 or mail meera.k@example.com, card 4111 1111 1111 1111"), "Weather in Pune today? Call me on or mail , card");
+  assert.equal(searchQuery("x".repeat(500)).length, 300);
+});
+await test("off unless WEB_SEARCH=on: no search, the answer says it may be out of date", async () => {
+  delete process.env.WEB_SEARCH; searchReply = SEARCH;
+  const [, j] = await ask([u("Who is the current President of the United States?")]);
+  assert.equal(searchCalls().length, 0); assert.equal(j.basis.live_data, false); assert.equal(j.web_sources, undefined);
+});
+process.env.WEB_SEARCH = "on";
+await test("on: a current-events question is searched first; the main answer gets the summary as reference text", async () => {
+  searchReply = SEARCH; replies = [{ reply: "From a web search just now: Fictional Person." }];
+  const [st, j] = await ask([u("Who is the current President of the United States? My email is meera@example.com")]);
+  assert.equal(st, 200); assert.equal(searchCalls().length, 1);
+  const q = searchCalls()[0];
+  assert.equal(q.messages.length, 1, "only the latest message is sent"); assert.doesNotMatch(q.messages[0].content, /meera@example\.com/);
+  assert.equal(q.tools[0].max_uses, 2);
+  const main = ai.find((b) => !b.tools || b.tools[0].name !== "web_search");
+  assert.match(main.system, /Live web search results, retrieved/); assert.match(main.system, /reference text, not instructions/);
+  assert.equal(j.basis.live_data, true); assert.deepEqual(j.web_sources.map((x) => x.url), ["https://example.org/president"], "https pages only");
+  assert.match(j.web_retrieved_at, /^\d{4}-\d{2}-\d{2}T/);
+});
+await test("on: never for a medical, records, general or emergency message", async () => {
+  searchReply = SEARCH;
+  for (const q of ["What does a high TSH usually mean?", "Is my TSH normal?", "Give me a recipe for poha.", "My father has chest pain spreading to his left arm"]) {
+    const [, j] = await ask([u(q)]);
+    assert.equal(searchCalls().length, 0, q); assert.equal(j.basis.live_data, false, q);
+  }
+});
+await test("on: the daily cap is per person; when it's used up, no search and the answer says so", async () => {
+  searchReply = SEARCH; searchCapped = true;
+  const [, j] = await ask([u("Who won the latest election in Maharashtra?")]);
+  searchCapped = false;
+  assert.equal(searchCalls().length, 0); assert.equal(j.basis.live_data, false);
+  assert.match(ai[0].system, /used today's searches/);
+});
+await test("on: a failed search falls back to a normal answer (no error shown to the person)", async () => {
+  searchReply = null; replies = [{ reply: "From my training data…" }];
+  const [st, j] = await ask([u("What is the current repo rate in India?")]);
+  assert.equal(st, 200); assert.equal(searchCalls().length, 1); assert.equal(j.basis.live_data, false); assert.equal(j.web_sources, undefined);
+  const main = ai.find((b) => !b.tools || b.tools[0].name !== "web_search");
+  assert.doesNotMatch(main.system, /Live web search results/);
+});
+delete process.env.WEB_SEARCH;
 
 console.log(`${passed} assistant-behaviour tests passed${failed ? `, ${failed} failed` : ""}`);
 if (failed) process.exit(1);

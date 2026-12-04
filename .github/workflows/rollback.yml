@@ -1,4 +1,4 @@
-# Doctine · roll production (or staging) back to an earlier Netlify deploy, with that environment's approval.
+# Doctine · roll production (or staging) back to an earlier Cloudflare Pages deployment, with that environment's approval.
 name: Rollback
 
 on:
@@ -9,8 +9,8 @@ on:
         type: choice
         options: [production, staging]
         required: true
-      deploy_id:
-        description: "Netlify deploy id to restore (printed by the release workflow, or in Netlify → Deploys)"
+      deployment_id:
+        description: "Cloudflare Pages deployment id to restore (printed by the release workflow, or in Cloudflare → Workers & Pages → project → Deployments)"
         required: true
 
 permissions:
@@ -31,24 +31,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
-      - name: Restore the deploy and confirm with Netlify
+      - name: Restore the deployment and confirm with Cloudflare
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           TARGET: ${{ inputs.target }}
-          PROD_SITE: ${{ vars.NETLIFY_PRODUCTION_SITE_ID }}
-          STAGING_SITE: ${{ vars.NETLIFY_STAGING_SITE_ID }}
-          DEPLOY: ${{ inputs.deploy_id }}
+          PROD_PROJECT: ${{ vars.PAGES_PRODUCTION_PROJECT }}
+          STAGING_PROJECT: ${{ vars.PAGES_STAGING_PROJECT }}
+          DEPLOYMENT: ${{ inputs.deployment_id }}
         run: |
           set -euo pipefail
-          # Pick the site explicitly; an unset id stops here instead of falling back to the other site.
-          if [ "$TARGET" = production ]; then SITE="$PROD_SITE"; else SITE="$STAGING_SITE"; fi
-          [ -n "$SITE" ] || { echo "::error::the site id variable for $TARGET is not set"; exit 1; }
-          [ -n "$NETLIFY_AUTH_TOKEN" ] || { echo "::error::NETLIFY_AUTH_TOKEN is not set on the $TARGET environment"; exit 1; }
-          [[ "$DEPLOY" =~ ^[0-9a-f]{24}$ ]] || { echo "::error::deploy_id must be a 24-character Netlify deploy id"; exit 1; }
-          npx --yes netlify-cli@17.38.1 api getDeploy --data "{\"deploy_id\":\"$DEPLOY\"}" > deploy.json
-          node -e 'const d=require("./deploy.json"); if(d.site_id!==process.env.SITE){console.error("::error::deploy "+process.env.DEPLOY+" does not belong to the "+process.env.TARGET+" site");process.exit(1)}'
-          npx --yes netlify-cli@17.38.1 api restoreSiteDeploy --data "{\"site_id\":\"$SITE\",\"deploy_id\":\"$DEPLOY\"}" > restored.json
-          node -e 'const d=require("./restored.json"); if(d.id!==process.env.DEPLOY){console.error("::error::Netlify did not confirm the restore");process.exit(1)} console.log("Netlify restored deploy "+d.id+" on "+process.env.TARGET+" ("+d.state+")")' | tee -a "$GITHUB_STEP_SUMMARY"
+          # Pick the project explicitly; an unset name stops here instead of falling back to the other project.
+          if [ "$TARGET" = production ]; then PROJECT="$PROD_PROJECT"; else PROJECT="$STAGING_PROJECT"; fi
+          [ -n "$PROJECT" ] || { echo "::error::the Pages project variable for $TARGET is not set"; exit 1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set on the $TARGET environment"; exit 1; }
+          # pages-guard checks the deployment belongs to this project, is a successful production deployment, then restores it
+          PAGES_PROJECT="$PROJECT" node tools/pages-guard.mjs rollback "$DEPLOYMENT" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Smoke check after rollback
         env:
           TARGET: ${{ inputs.target }}

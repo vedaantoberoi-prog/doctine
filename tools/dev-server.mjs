@@ -42,10 +42,18 @@ export function startDevServer(port = Number(process.env.PORT) || 8888) {
       if (fn) {
         const chunks = []; for await (const c of req) chunks.push(c);
         const body = chunks.length ? Buffer.concat(chunks) : undefined;
-        const request = new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : body });
+        // The browser leaving (Stop, a new chat, closing the tab) aborts the request, as Cloudflare does.
+        const gone = new AbortController();
+        res.on("close", () => { if (!res.writableEnded) gone.abort(); });
+        const request = new Request(url, { method: req.method, headers: req.headers, signal: gone.signal, body: ["GET", "HEAD"].includes(req.method) ? undefined : body });
         const out = await fn(request, { ip: req.socket.remoteAddress || "127.0.0.1" });
         res.writeHead(out.status, { ...headersFor(url.pathname), ...Object.fromEntries(out.headers) });
-        res.end(Buffer.from(await out.arrayBuffer()));
+        if (!out.body) { res.end(); return; }
+        // Streamed as it is produced (server-sent events must not be buffered here either).
+        const reader = out.body.getReader();
+        gone.signal.addEventListener("abort", () => reader.cancel().catch(() => {}), { once: true });
+        try { for (;;) { const { value, done } = await reader.read(); if (done) break; res.write(Buffer.from(value)); } } catch {}
+        res.end();
         return;
       }
       if (url.pathname.startsWith("/api/")) { res.writeHead(404, { "content-type": "application/json" }); res.end('{"error":"not_found"}'); return; }

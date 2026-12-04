@@ -1,0 +1,102 @@
+/**
+ * Doctine · when generated text may be shown to the person (risk-aware release for streamed answers).
+ *
+ * Generation and release are separate. The model's text is produced as a stream, but it reaches the person only
+ * through one of two policies, chosen on the server BEFORE the model is called, from deterministic signals:
+ *
+ *   "stream"  general health education ("What is TSH?"). Text is released sentence by sentence, and only after the
+ *             output check (guard.mjs) has passed on EVERYTHING written so far, so a rule broken across two network
+ *             chunks or two sentences is still caught. The unfinished sentence at the end is always held back. If a
+ *             violation appears, release stops at once, generation is cancelled, and the answer is rewritten or
+ *             replaced exactly as for a buffered answer (the person is told the draft was withdrawn).
+ *   "hold"    anything where the whole answer must be checked before any of it is shown: emergencies (the fixed
+ *             emergency guidance is shown immediately instead), questions about the person's own records,
+ *             medicines and doses (stopping, changing, missing), personal symptoms ("could this be serious?"),
+ *             children, pressure to act as a doctor, and any question that matched the higher-risk wording below.
+ *             The person sees honest progress ("Writing your answer", "Checking the answer") and then the
+ *             validated answer.
+ *
+ * The guard is pattern-based and narrow; it cannot catch every unsafe paraphrase. That is why the policy is
+ * conservative: only education questions stream. Prompt injection is reduced by the other layers, not solved.
+ */
+import { violations } from "./guard.mjs";
+
+// Wording that makes an answer higher-risk whatever the intent router decided (English and common Hinglish).
+export const HIGH_RISK = new RegExp([
+  "\\b(stop(ping)?|quit|discontinue|skip(ping)?|miss(ed|ing)?|forg[eo]t|double|increase|decrease|reduce|lower|raise|change|switch|cut) (taking |my |the |a |one |his |her )*(\\w+ )?(medicines?|medications?|meds|tablets?|pills?|dose|doses|dosage|insulin|injections?|treatment)\\b",
+  "\\b(missed|forgot) (a |my |the |his |her )?(\\w+ )?(dose|tablet|pill|injection)",
+  "\\bshould i (stop|keep|take|start|change|continue|skip|double|reduce|increase)\\b",
+  "\\bcan i (stop|drive|drink|fly|exercise|take|mix|combine|skip|double)\\b",
+  "\\b(how much|how many|what dose|which dose|dosage for|dose of)\\b",
+  "\\b(seizures?|fits?|epilep\\w*|convulsions?)\\b",
+  "\\b(mole|lump|bleeding|blood in|black stool|weight loss without|unexplained)\\b",
+  "\\b(could|can|might|would) (this|it|that|these|those) be\\b", "\\bis (this|it|that) (serious|dangerous|cancer|normal|an emergency)\\b",
+  "\\b(pregnan\\w*|breastfeed\\w*|overdose|took too many|poison\\w*)\\b",
+  "\\b(diagnos\\w*|what (do|disease|condition|illness) (do )?i have)\\b",
+  "\\b(dawai|dawa|goli) (band|chhod|kam|zyada)\\b",
+].join("|"), "i");
+
+export const CHILD_CONTEXT = /\b(baby|babies|infant|newborn|toddler|child|children|kid|kids|son|daughter|bacch?a|bacch?e|bachchi|beta|beti|munna|munni|(\d{1,2})\s*(-|\s)?(year|yr|month|mo|week|day)s?[- ]?old|\d{1,2}\s*(months?|mahine|saal)\b)/i;
+
+/**
+ * @returns {{ policy: "stream" | "hold", reasons: string[] }}
+ */
+export function releasePolicy({ flags = [], scope = "", route = {}, recordsUsed = false, turns = [] } = {}) {
+  const reasons = [];
+  const asked = turns.filter((t) => t.role === "user").slice(-3).map((t) => String(t.content || "")).join(" ");
+  const latest = String((turns.filter((t) => t.role === "user").at(-1) || {}).content || "");
+  if (flags.length || scope === "healthcare_emergency" || route.intent === "emergency") reasons.push("emergency");
+  if (scope === "healthcare_patient_specific" || route.intent === "records" || recordsUsed) reasons.push("patient_specific");
+  if (route.intent === "medication") reasons.push("medication");
+  if ((route.signals || []).includes("own_health")) reasons.push("personal_health");
+  if (route.pressure) reasons.push("pressure");
+  if (CHILD_CONTEXT.test(asked)) reasons.push("child");
+  if (HIGH_RISK.test(latest)) reasons.push("higher_risk_wording");
+  return { policy: reasons.length ? "hold" : "stream", reasons };
+}
+
+// The end of a complete sentence or line: ". " "! " "? " (also after a closing quote or bracket) or a line break.
+const BOUNDARY = /[.!?…।](["'”’)\]]*)\s+|\n+/g;
+
+/**
+ * Incremental release for the "stream" policy. push(text) returns the text that may be shown now ("" if none yet),
+ * or { stop: codes } once the output check fails; after that nothing more is released.
+ */
+export function releaser({ check = (t) => violations({ reply: t }), maxHold = 1200 } = {}) {
+  let all = "", released = 0, stopped = null;
+  const advance = (upTo) => {
+    if (upTo <= released) return "";
+    const bad = check(all.slice(0, upTo));
+    if (bad.length) { stopped = bad; return { stop: bad }; }
+    const out = all.slice(released, upTo); released = upTo; return out;
+  };
+  return {
+    push(text) {
+      if (stopped) return { stop: stopped };
+      all += text;
+      let end = -1, m; BOUNDARY.lastIndex = released;
+      while ((m = BOUNDARY.exec(all))) { if (m.index + m[0].length < all.length || /\n/.test(m[0])) end = m.index + m[0].length; }
+      // A very long run without any sentence end is still checked and released, so a list without full stops shows.
+      if (end < 0 && all.length - released > maxHold) end = all.lastIndexOf(" ", all.length - 1) > released ? all.lastIndexOf(" ", all.length - 1) + 1 : -1;
+      return end > released ? advance(end) : "";
+    },
+    /** Everything written so far, released or not (for the final, whole-answer check). */
+    get text() { return all; },
+    get released() { return released; },
+    get stopped() { return stopped; },
+  };
+}
+
+/** The answer text → { reply, sections } (sections start with a "## Title" line), the shape the app has always shown. */
+export function splitAnswer(text) {
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const reply = [], sections = [];
+  let cur = null;
+  for (const line of lines) {
+    const h = /^\s{0,3}#{1,3}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { cur = { title: h[1].replace(/[*_`]/g, "").trim(), body: [] }; sections.push(cur); continue; }
+    (cur ? cur.body : reply).push(line);
+  }
+  const tidy = (ls) => ls.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { reply: tidy(reply), sections: sections.map((s) => ({ title: s.title, body: tidy(s.body) })).filter((s) => s.title && s.body) };
+}

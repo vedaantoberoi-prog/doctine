@@ -71,6 +71,21 @@ await check("an emergency message gets 112 guidance", async () => {
   const j = await r.json(); must(r.ok, "HTTP " + r.status + " " + (j.error || "")); must(j.urgency === "emergency", "urgency " + j.urgency);
   must(/112/.test([j.reply, j.safety_note].join(" ")), "no 112"); return j.ai_unavailable ? "fixed guidance (AI unavailable: " + j.ai_unavailable + ")" : "AI answer with rule backstop";
 });
+if (expectEnv === "staging" && evalToken) await check("a general health question streams: checked text arrives before the answer is complete (one real AI request)", async () => {
+  const { sseReader } = await import("../netlify/lib/sse.mjs");
+  const t0 = Date.now();
+  const r = await get("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", "x-doctine-eval-token": evalToken },
+    body: JSON.stringify({ messages: [{ role: "user", content: "What does a TSH test measure?" }], stream: true }) });
+  must(/^text\/event-stream/.test(r.headers.get("content-type") || ""), "not a stream: " + r.headers.get("content-type"));
+  must(/no-transform/.test(r.headers.get("cache-control") || ""), "cache-control " + r.headers.get("cache-control"));
+  const rd = sseReader(), reader = r.body.getReader(); let first = null, deltas = 0, done = null, policy = null, err = null;
+  for (;;) { const { value, done: end } = await reader.read(); if (end) break;
+    for (const ev of rd.push(value)) { const d = JSON.parse(ev.data); if (ev.event === "start") policy = d.policy; if (ev.event === "delta") { deltas++; if (first == null) first = Date.now() - t0; }
+      if (ev.event === "done") done = { at: Date.now() - t0, d }; if (ev.event === "error" || ev.event === "interrupted") err = d.error; } }
+  must(!err, "stream error " + err); must(done && done.d.answer && done.d.answer.reply, "no complete answer");
+  must(policy === "stream", "release policy " + policy); must(deltas >= 2 && first != null && first < done.at, `deltas ${deltas}, first ${first} ms, done ${done && done.at} ms`);
+  return `first text ${first} ms, complete ${done.at} ms, ${deltas} releases, provider TTFT ${done.d.timing && done.d.timing.ttft_ms} ms`;
+});
 await check("unknown API methods are refused", async () => { const r = await get("/api/account", { method: "GET" }); must(r.status === 405, "HTTP " + r.status); });
 
 const failed = checks.filter((c) => c.status === "failed").length;

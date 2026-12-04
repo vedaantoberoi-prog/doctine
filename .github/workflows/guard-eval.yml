@@ -1,0 +1,27 @@
+# Doctine · live score of the output checks (tools/guard-eval-live.mjs) on the STAGING site, started by hand only.
+# Spends a little AI credit on the staging key: one small-model check per labelled synthetic answer (77).
+# (the tool refuses a site that doesn't report environment "staging" and refuses PRODUCTION_URL).
+name: Output check evaluation (staging)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: guard-eval, cancel-in-progress: false }
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Score the output checks (real small model on staging; synthetic answers)
+        env:
+          DOCTINE_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
+        run: node tools/guard-eval-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: guard-eval, path: reports/guard-eval.json, if-no-files-found: ignore }

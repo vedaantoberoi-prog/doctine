@@ -6,6 +6,7 @@
  * Fictional people and values only.
  */
 import "./hermetic-env.mjs";
+import { sseResponse, asTextAnswer } from "./anthropic-sse.mjs";
 import assert from "node:assert/strict";
 import { routeIntent } from "../netlify/lib/intent.mjs";
 import { violations } from "../netlify/lib/guard.mjs";
@@ -44,7 +45,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname === "/v1/messages") { const b = JSON.parse(init.body);
     if (b.tools && b.tools[0] && b.tools[0].name === "label") { labelCalls.push(b); const l = typeof nextLabel === "function" ? nextLabel(b) : nextLabel;
       return l === "fail" ? new Response('{"type":"error"}', { status: 500 }) : new Response(JSON.stringify({ content: [{ type: "tool_use", name: "label", input: l || { scope: "ambiguous", confidence: "low" } }], stop_reason: "tool_use" })); }
-    ai.push(b); return new Response(JSON.stringify(answer(replies.length ? replies.shift() : { reply: "Sure." }))); }
+    if (b.tools && b.tools[0] && b.tools[0].name === "assess") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: [] } }], stop_reason: "tool_use" }));
+    ai.push(b); const msg = answer(replies.length ? replies.shift() : { reply: "Sure." }); return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(msg)); }
   return new Response("{}", { status: 404 });
 };
 let ip = 0;

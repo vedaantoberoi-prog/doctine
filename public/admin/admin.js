@@ -564,8 +564,18 @@ function activitySection(a, dl) {
   <div class="grid cols-2">
     ${card("Healthcare scope", "What each message was, decided on the server before any answer: unrelated requests get a fixed reply with no AI answer and no records read.", dl(Object.entries(a.intents || {}).sort((x, y) => y[1] - x[1]).map(([k, x]) => [esc(SCOPE_LABEL[k] || k.replace(/_/g, " ")), n(x)])))}
     ${card("How scope was decided", "Rules decide clear cases; a small classifier model decides the rest; the fallback is used when it fails (a clarifying question, never an unrestricted answer).", dl(Object.keys(METHOD_LABEL).map((k) => [esc(METHOD_LABEL[k]), n((a.scope_methods || {})[k] || 0)])))}
-  </div>`;
+  </div>
+  ${a.streaming ? (() => { const st = a.streaming, ms = (v) => (v == null ? "—" : `${n(v)} ms`);
+    return `<div class="grid cols-2">
+    ${card("Response time", "Measured on the server, without any message text. First text: from the request arriving to the first checked answer text sent (streamed answers). Time to first token: from asking the AI to its first words.",
+      dl([["First text shown, median", ms(st.first_text_p50_ms)], ["First text shown, 95th percentile", ms(st.first_text_p95_ms)], ["Time to first token, median", ms(st.ttft_p50_ms)], ["Time to first token, 95th percentile", ms(st.ttft_p95_ms)],
+        ["Reading records, median", ms(st.context_p50_ms)], ["Deciding scope, median", ms(st.scope_p50_ms)], ["Average answer length", st.avg_output_tokens == null ? "—" : `${n(st.avg_output_tokens)} tokens`]]))}
+    ${card("How answers were delivered", "Streamed: education answers shown sentence by sentence after the safety check. Held: checked as a whole before showing (medicines, own records, symptoms, emergencies). Stopped by the safety check: a streamed draft was withdrawn and rewritten.",
+      dl([...Object.keys(DELIVERY_LABEL).map((k) => [esc(DELIVERY_LABEL[k]), n((st.delivery || {})[k] || 0)]), ...Object.keys(END_LABEL).map((k) => [esc(END_LABEL[k]), n((st.ends || {})[k] || 0)])]))}
+  </div>`; })() : ""}`;
 }
+const DELIVERY_LABEL = { stream: "streamed", hold: "held until checked", json: "whole answer at once (older app)" };
+const END_LABEL = { complete: "finished", interrupted: "interrupted (partial, marked incomplete)", cancelled: "stopped by the person", error: "failed before any text", stopped_by_guard: "stopped by the safety check" };
 const SCOPE_LABEL = { medical: "health questions", records: "about their own records", medication: "about medicines", emergency: "emergencies", nutrition: "nutrition for a health purpose",
   mixed: "health + unrelated (health part answered)", out_of_scope: "unrelated (declined)", ambiguous: "unclear (one question asked)", smalltalk: "greetings", unrecorded: "not recorded (older replies)",
   general: "general (before 5 Dec)", writing: "writing (before 5 Dec)", current_info: "current events (before 5 Dec)" };

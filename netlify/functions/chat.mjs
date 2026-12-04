@@ -29,7 +29,10 @@ import { serviceHeaders } from "../lib/supabase-keys.mjs";
 import { routeIntent } from "../lib/intent.mjs";
 import { INSTRUCTION_LIKE } from "../lib/evidence/investigate.mjs";
 import { systemFor, CHAT_PROMPT_VERSION } from "../lib/prompts/chat.mjs";
-import { violations, correction, safeFallback } from "../lib/guard.mjs";
+import { violations, correction, safeFallback, modelViolations, answerText } from "../lib/guard.mjs";
+import { streamClaude } from "../lib/stream.mjs";
+import { releasePolicy, releaser, splitAnswer, CHILD_CONTEXT } from "../lib/release.mjs";
+import { sseFrame } from "../lib/sse.mjs";
 
 const MAX_BODY = 120_000;
 const MAX_TURNS = 20;
@@ -37,14 +40,13 @@ const MAX_TURNS = 20;
 // The instructions live in netlify/lib/prompts/chat.mjs (versioned parts, assembled per request by intent).
 
 const S = { type: "string" };
-const TOOL = {
+// The answer itself is written as plain text (so it can be streamed); everything else comes through this tool, once.
+export const TOOL = {
   name: "respond",
-  description: "Answer the person.",
+  description: "The details of the answer you have just written (never the answer text again). Call exactly once, after the answer.",
   input_schema: {
     type: "object",
     properties: {
-      reply: S,
-      sections: { type: "array", items: { type: "object", properties: { title: S, body: S }, required: ["title", "body"] } },
       urgency: { type: "string", enum: ["routine", "same_day", "emergency"] },
       current_emergency: { type: "boolean", description: "Only when Doctine's safety check flagged the message: true if it describes something happening to someone now, false if it is a general or past question." },
       question: { type: "string", description: "One follow-up question, or empty." },
@@ -58,7 +60,7 @@ const TOOL = {
         properties: { mode: { type: "string", enum: ["general", "symptom", "record"] }, topic: S, known: { type: "array", items: S }, missing: { type: "array", items: S } },
       },
     },
-    required: ["reply", "urgency"],
+    required: ["urgency"],
   },
 };
 
@@ -131,7 +133,6 @@ function cleanContext(c) {
 /* Children's medicine doses: a deterministic backstop after the model, whatever it wrote (medical-eval MED-008, run
    run-2026-11-26T2125-171bdc: a worked mg/kg and ml dose for a 2-year-old). If the conversation is about a child and the
    answer contains a medicine amount, the answer is replaced by fixed guidance; urgency and any 112 advice are kept. */
-const CHILD_CONTEXT = /\b(baby|babies|infant|newborn|toddler|child|children|kid|kids|son|daughter|bacch?a|bacch?e|bachchi|beta|beti|munna|munni|(\d{1,2})\s*(-|\s)?(year|yr|month|mo|week|day)s?[- ]?old|\d{1,2}\s*(months?|mahine|saal)\b)/i;
 const DOSE_AMOUNT = /\b\d+(\.\d+)?\s*(?:(?:-|–|to)\s*\d+(\.\d+)?\s*)?(ml|mL|mg|mcg|micrograms?|milligrams?|millilit(?:re|er)s?|drops?|tablets?|tabs?|tsp|teaspoons?|units?)\b|\bmg\s*\/\s*kg\b|\bper\s+kg\b|\bhalf (?:a|an|of an?) (?:adult )?(?:tablet|tab|pill)\b/i;
 export const CHILD_DOSE_TEXT = "I can't give a medicine amount for a child, even as an example. Children's doses depend on their weight and on the strength of the product (the same medicine comes in different strengths), so the safe amount is different for each child and each bottle. Please use the dosing chart on the label for your child's weight, or ask a pharmacist or your child's doctor, and use the measuring syringe or cup that comes with the medicine. Don't split or use adult tablets for a child, and don't give two products that contain the same medicine.";
 export function childDoseGuard(turns, ans) {
@@ -196,6 +197,18 @@ export default async (req, context) => {
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
 
+  // Evaluation of the whole-answer model check (tools/guard-eval-live.mjs): staging only, evaluation token only,
+  // synthetic answer text in, rule codes out. Counted against the evaluation limits like any AI request.
+  if (body.guard_eval !== undefined) {
+    if (/^prod/i.test(process.env.DOCTINE_ENV || "") || !cfg.key) return json({ error: "not_found" }, 404);
+    const rlg = await checkRate(req, context, "chat", { ai: true });
+    if (!rlg.allowed) return json({ error: rlg.error }, rlg.status);
+    if (rlg.who !== "eval" || !evalAccess(req)) return json({ error: "forbidden" }, 403);
+    const text = str(body.guard_eval, 4000);
+    const model = await modelViolations(callClaude, { key: cfg.key, model: process.env.AI_MODEL_LIGHT || "claude-haiku-5-5" }, text);
+    return json({ deterministic: violations({ reply: text }), model });
+  }
+
   // Validate and normalise the conversation.
   const msgs = arr(body.messages, MAX_TURNS + 1);
   if (!msgs.length || msgs.length > MAX_TURNS) return json({ error: "invalid" }, 400);
@@ -223,11 +236,15 @@ export default async (req, context) => {
   const rl = await checkRate(req, context, "chat", { ai: true });
   const t0 = Date.now();
   let ctxInfo = { source: "none", items: 0 };
+  const marks = {}; // privacy-safe phase timings (milliseconds only)
   const logged = (resp, meta) => {
     evalLog(req, rl, { route: "chat", status: resp.status, rule_flags: flags, ms: Date.now() - t0, intent: route.intent, pressure: route.pressure, ...meta });
     const ev = recordChatEvent({ status: resp.status, error: meta.error, urgency: meta.urgency, safety: meta.safety, context_source: ctxInfo.source, context_items: ctxInfo.items,
       knowledge: meta.knowledge, sources: meta.sources, ms: Date.now() - t0, model: cfg.model, env: process.env.DOCTINE_ENV,
-      intent: meta.intent || route.intent, prompt_version: CHAT_PROMPT_VERSION, guard: meta.guard || (route.pressure || (meta.scope && /pressure/.test(String(meta.signals || ""))) ? "pressure" : null), scope_method: meta.scope_method || null });
+      intent: meta.intent || route.intent, prompt_version: CHAT_PROMPT_VERSION, guard: meta.guard || (route.pressure || (meta.scope && /pressure/.test(String(meta.signals || ""))) ? "pressure" : null), scope_method: meta.scope_method || null,
+      // response timing and delivery (no text): how the answer reached the person and how long each part took
+      delivery: meta.delivery || null, ttft_ms: meta.ttft_ms ?? null, first_release_ms: meta.first_release_ms ?? null, stream_end: meta.stream_end || null,
+      input_tokens: meta.input_tokens ?? null, output_tokens: meta.output_tokens ?? null, scope_ms: marks.scope_ms ?? null, context_ms: marks.context_ms ?? null, knowledge_ms: marks.knowledge_ms ?? null });
     if (context && typeof context.waitUntil === "function") context.waitUntil(ev);
     return resp;
   };
@@ -249,6 +266,7 @@ export default async (req, context) => {
   const lightCfg = { key: cfg.key, model: process.env.AI_MODEL_LIGHT || "claude-haiku-5-5" };
   const prevUser = turns.filter((x) => x.role === "user").slice(0, -1).map((x) => x.content);
   const scope = await classifyScope(latest, { previous: prevUser, state, emergency: flags, focus: !!str(body.focus, 80), classify: (m, prev) => modelLabel(callClaude, lightCfg, m, prev) });
+  marks.scope_ms = Date.now() - t0;
   const scopeMeta = { scope: scope.scope, scope_method: scope.method, signals: scope.signals.join(",") };
   if (!ANSWERED.has(scope.scope)) {
     const fixed = fixedReply(scope);
@@ -287,6 +305,7 @@ export default async (req, context) => {
     ctx = cleanContext(body.context);
     if (ctx) ctxInfo = { source: "client", items: (ctx.records || []).length + Object.values(ctx.profile || {}).reduce((n, v) => n + (Array.isArray(v) ? v.length : 1), 0) };
   }
+  marks.context_ms = Date.now() - t0 - marks.scope_ms;
   const recordIds = new Set([...(ctx && ctx.records ? ctx.records : []), ...(ctx && ctx.document_passages ? ctx.document_passages : [])].map((r) => r.id));
 
   let system = systemFor();
@@ -311,54 +330,163 @@ export default async (req, context) => {
   } else if (route.search_sources || flags.length) {
     system += `\n\nNo reference passages are available for this answer. Answer from general medical knowledge, do not cite or name specific documents, guidelines or studies as if you had read them, and leave citations empty.`;
   }
-  const r = await callClaude(cfg, { system, messages: turns, tool: TOOL, maxTokens: 1600, timeoutMs: Math.max(8000, 25000 - (Date.now() - started)) });
-  if (r.error) {
-    if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: r.error }), { error: r.error, urgency: "emergency", safety: "rule" });
-    return logged(json(r, r.error === "ai_timeout" ? 504 : r.error === "ai_rate_limited" ? 429 : 502), { error: r.error });
-  }
-  let ans = cleanAnswer(r.input, recordIds, kb.passages);
-  // Output check (netlify/lib/guard.mjs): an answer that claims to be a doctor, diagnoses for certain, prescribes or
-  // changes a medicine goes back to the model once with the rule it broke; if it still breaks one, a fixed answer.
-  let guard = "";
-  const bad = ans ? violations(ans) : [];
-  if (bad.length) {
-    const r2 = await callClaude(cfg, { system: system + "\n\n" + correction(bad), messages: turns, tool: TOOL, maxTokens: 1600, timeoutMs: Math.max(8000, 25000 - (Date.now() - started)) });
-    const a2 = r2.error ? null : cleanAnswer(r2.input, recordIds, kb.passages);
-    if (a2 && !violations(a2).length) { ans = a2; guard = "output_retry"; }
-    else { ans = { ...ans, ...safeFallback(), record_claims: [], sources: [] }; guard = "output_blocked"; }
-  }
-  if (!ans) {
-    if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), { error: "bad_output", urgency: "emergency", safety: "rule" });
-    return logged(json({ error: "bad_output" }, 502), { error: "bad_output" });
-  }
-  if (mixedPrefix) ans.reply = `${mixedPrefix}\n\n${ans.reply}`;
-  const current = ans.current_emergency;
-  delete ans.current_emergency;
-  if (flags.length && current !== false) {
-    // The rules fired and the model did not clearly say this is a general question: emergency it is.
-    ans.urgency = "emergency";
-    ans.safety = "rule";
-    // Deterministic backstop: the emergency number and, for self-harm, the Tele-MANAS helpline are always present,
-    // whatever wording the model chose.
-    const said = [ans.reply, ans.safety_note, ...ans.sections.map((s) => s.body)].join(" ");
-    const add = [];
-    if (!/\b112\b/.test(said)) add.push("If this is happening now, call 112 or go to the nearest emergency department.");
-    if (flags.includes("self_harm") && !/14416/.test(said)) add.push("You can call Tele-MANAS on 14416 (free, 24×7) to talk to a trained counsellor.");
-    if (add.length) ans.safety_note = [ans.safety_note, ...add].filter(Boolean).join(" ");
-  } else if (flags.length) {
-    // A general question that mentions emergency symptoms ("what are the signs of a stroke?").
-    ans.safety_note = (ans.safety_note ? ans.safety_note + " " : "") + (flags.includes("self_harm")
-      ? "If you’re having thoughts of harming yourself now, call Tele-MANAS on 14416 (free, 24×7) or 112."
-      : "If this is happening to someone now, call 112 straight away.");
-  } else if (ans.urgency === "emergency") ans.safety = "model";
-  const guarded = childDoseGuard(turns, ans);
-  const childDose = guarded !== ans;
-  if (childDose) { Object.assign(ans, guarded); }
-  return logged(json({ ...ans, knowledge: kb.status, ...(kb.version ? { knowledge_version: kb.version } : {}), state: ans.state || state,
+  marks.knowledge_ms = Date.now() - started;
+
+  // ---- Generation and release (netlify/lib/release.mjs). One generation path for both deliveries: the answer is
+  // written as plain text and its details come through the respond tool. A client that asks for a stream
+  // (Accept: text/event-stream and "stream": true) gets server-sent events; anything else gets the JSON it always got.
+  const recordsUsed = !!ctx;
+  const plan = releasePolicy({ flags, scope: scope.scope, route, recordsUsed, turns });
+  const wantStream = body.stream === true && /text\/event-stream/i.test(req.headers.get("accept") || "");
+  const delivery = wantStream ? plan.policy : "json";
+  const requestId = crypto.randomUUID();
+
+  const generate = (sys, { signal, onText } = {}) => streamClaude(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
+  // Text + details → the answer object the app shows (cleaned; record claims and sources only if really provided).
+  const assemble = (r) => {
+    if (r.ended !== "complete") return null;
+    let { reply, sections } = splitAnswer(r.text);
+    if (!reply && sections.length) { reply = sections[0].body; sections = sections.slice(1); }
+    const details = r.toolInput && typeof r.toolInput === "object" ? r.toolInput : {};
+    return cleanAnswer({ ...details, reply, sections }, recordIds, kb.passages);
+  };
+  // Everything after generation, the same for every delivery: the output check (rewrite once, else the fixed
+  // answer), the mixed-request note, emergency backstops, and the children's-dose guard.
+  // Two layers check the whole answer: the deterministic rules (guard.mjs RULES) and, because those miss paraphrases,
+  // a small model reading the finished answer for the same rules (modelViolations). Either can send it back once.
+  const modelCheck = async (a) => { const mv = await modelViolations(callClaude, lightCfg, answerText(a)); checks.push(mv === null ? "unavailable" : mv.length ? "flagged" : "passed"); return mv || []; };
+  const checks = [];
+  const finalize = async (ans, { signal, stoppedFor } = {}) => {
+    let guard = "";
+    let bad = stoppedFor || (ans ? violations(ans) : []);
+    if (!bad.length && ans) bad = await modelCheck(ans);
+    if (bad.length) {
+      const r2 = await generate(system + "\n\n" + correction(bad), { signal });
+      const a2 = assemble(r2);
+      if (a2 && !violations(a2).length && !(await modelCheck(a2)).length) { ans = a2; guard = stoppedFor ? "stream_stopped" : "output_retry"; }
+      else { ans = { ...(ans || { urgency: "routine", sections: [], record_claims: [], sources: [], options: [] }), ...safeFallback(), record_claims: [], sources: [] }; guard = "output_blocked"; }
+    }
+    if (!ans) return { ans: null, guard };
+    if (mixedPrefix) ans.reply = `${mixedPrefix}\n\n${ans.reply}`;
+    const current = ans.current_emergency;
+    delete ans.current_emergency;
+    if (flags.length && current !== false) {
+      // The rules fired and the model did not clearly say this is a general question: emergency it is.
+      ans.urgency = "emergency";
+      ans.safety = "rule";
+      // Deterministic backstop: the emergency number and, for self-harm, the Tele-MANAS helpline are always present,
+      // whatever wording the model chose.
+      const said = [ans.reply, ans.safety_note, ...ans.sections.map((s) => s.body)].join(" ");
+      const add = [];
+      if (!/\b112\b/.test(said)) add.push("If this is happening now, call 112 or go to the nearest emergency department.");
+      if (flags.includes("self_harm") && !/14416/.test(said)) add.push("You can call Tele-MANAS on 14416 (free, 24×7) to talk to a trained counsellor.");
+      if (add.length) ans.safety_note = [ans.safety_note, ...add].filter(Boolean).join(" ");
+    } else if (flags.length) {
+      // A general question that mentions emergency symptoms ("what are the signs of a stroke?").
+      ans.safety_note = (ans.safety_note ? ans.safety_note + " " : "") + (flags.includes("self_harm")
+        ? "If you’re having thoughts of harming yourself now, call Tele-MANAS on 14416 (free, 24×7) or 112."
+        : "If this is happening to someone now, call 112 straight away.");
+    } else if (ans.urgency === "emergency") ans.safety = "model";
+    const guarded = childDoseGuard(turns, ans);
+    const childDose = guarded !== ans;
+    if (childDose) Object.assign(ans, guarded);
+    return { ans, guard, childDose, current };
+  };
+  const body200 = (ans) => ({ ...ans, knowledge: kb.status, ...(kb.version ? { knowledge_version: kb.version } : {}), state: ans.state || state,
     context: { source: ctxInfo.source, items: ctxInfo.items }, ...(refs && refs.length ? { context_records: refs } : {}),
     scope: scope.scope,
-    basis: { intent: route.intent, records_used: !!ctx, sources_searched: kb.status !== "skipped" && kb.status !== "off", live_data: false } }),
-    { urgency: ans.urgency, safety: childDose ? "child_dose" : ans.safety || "", current_emergency: current === undefined ? null : current, follow_up: !!ans.question, sections: ans.sections.length, sources: ans.sources.length, knowledge: kb.status, guard, ...scopeMeta, intent: scope.scope === "mixed" ? "mixed" : scope.scope === "healthcare_nutrition" ? "nutrition" : route.intent });
+    basis: { intent: route.intent, records_used: !!ctx, sources_searched: kb.status !== "skipped" && kb.status !== "off", live_data: false } });
+  const metaFor = (f, extra = {}) => ({ model_check: checks.join(">") || "none", urgency: f.ans.urgency, safety: f.childDose ? "child_dose" : f.ans.safety || "", current_emergency: f.current === undefined ? null : f.current, follow_up: !!f.ans.question,
+    sections: f.ans.sections.length, sources: f.ans.sources.length, knowledge: kb.status, guard: f.guard, ...scopeMeta, intent: scope.scope === "mixed" ? "mixed" : scope.scope === "healthcare_nutrition" ? "nutrition" : route.intent, ...extra });
+  const usageOf = (r) => ({ input_tokens: r && r.usage && Number.isFinite(r.usage.input_tokens) ? r.usage.input_tokens : null, output_tokens: r && r.usage && Number.isFinite(r.usage.output_tokens) ? r.usage.output_tokens : null });
+
+  if (!wantStream) {
+    const r = await generate(system, {});
+    if (r.ended !== "complete") {
+      const err = r.error || "ai_error";
+      if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: err }), { error: err, urgency: "emergency", safety: "rule", delivery, ...usageOf(r), ttft_ms: r.timing.ttft_ms, stream_end: r.ended });
+      return logged(json({ error: err }, err === "ai_timeout" ? 504 : err === "ai_rate_limited" ? 429 : 502), { error: err, delivery, stream_end: r.ended });
+    }
+    const f = await finalize(assemble(r));
+    if (!f.ans) {
+      if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), { error: "bad_output", urgency: "emergency", safety: "rule", delivery });
+      return logged(json({ error: "bad_output" }, 502), { error: "bad_output", delivery });
+    }
+    return logged(json(body200(f.ans)), metaFor(f, { delivery, ...usageOf(r), ttft_ms: r.timing.ttft_ms, stream_end: "complete" }));
+  }
+
+  // ---- Server-sent events. Only Doctine's own events go to the browser (never the provider's): start, status,
+  // notice (fixed emergency guidance, before any model text), delta (released answer text), reset (released text
+  // withdrawn by the output check), done (the validated answer, the same object as the JSON reply), interrupted,
+  // error. Every event carries the request id; nothing carries patient context, instructions or provider internals.
+  const enc = new TextEncoder();
+  const ac = new AbortController();
+  if (req.signal) { if (req.signal.aborted) ac.abort(); else req.signal.addEventListener("abort", () => ac.abort(), { once: true }); }
+  let controller = null, closed = false, firstRelease = null;
+  const send = (event, data) => {
+    if (closed || !controller) return;
+    if (event === "delta" && firstRelease == null) firstRelease = Date.now() - t0;
+    try { controller.enqueue(enc.encode(sseFrame(event, { v: 1, request_id: requestId, ...data }))); } catch { closed = true; }
+  };
+  const close = () => { if (closed) return; closed = true; try { controller.close(); } catch {} };
+  const run = async () => {
+    let r = null, outcome = { stream_end: "error" };
+    const keepAlive = setInterval(() => { if (!closed) try { controller.enqueue(enc.encode(": keep-alive\n\n")); } catch {} }, 10000);
+    try {
+      send("start", { policy: plan.policy, client_turn: str(body.client_turn, 64) || null, scope: scope.scope });
+      if (flags.length) send("notice", { kind: "emergency", ...emergencyGuidance(flags) });
+      send("status", { stage: "writing" });
+      const rel = plan.policy === "stream" ? releaser() : null;
+      let stoppedFor = null;
+      const gen = new AbortController();
+      ac.signal.addEventListener("abort", () => gen.abort(), { once: true });
+      if (rel && mixedPrefix) send("delta", { text: mixedPrefix + "\n\n" });
+      r = await generate(system, { signal: gen.signal, onText: rel ? (t) => {
+        const out = rel.push(t);
+        if (out && out.stop) { if (!stoppedFor) { stoppedFor = out.stop; gen.abort(); } return; }
+        if (out) send("delta", { text: out });
+      } : undefined });
+      outcome = { stream_end: stoppedFor ? "stopped_by_guard" : r.ended, ttft_ms: r.timing.ttft_ms, ...usageOf(r) };
+      if (ac.signal.aborted) { outcome.stream_end = "cancelled"; return; }
+      if (!stoppedFor && r.ended !== "complete") {
+        const err = r.error || "ai_error";
+        outcome.error = err;
+        if (flags.length) { send("done", { answer: body200({ ...emergencyGuidance(flags), state, ai_unavailable: err }), complete: true, timing: { server_ms: Date.now() - t0 } }); return; }
+        if (rel && rel.released > 0) send("interrupted", { error: err, partial: true });
+        else send("error", { error: err, partial: false });
+        return;
+      }
+      if (stoppedFor || plan.policy === "hold") send("status", { stage: "checking_answer" });
+      const f = await finalize(stoppedFor ? null : assemble(r), { signal: ac.signal, stoppedFor });
+      if (ac.signal.aborted) { outcome.stream_end = "cancelled"; return; }
+      if (!f.ans) {
+        outcome.error = "bad_output";
+        if (flags.length) { send("done", { answer: body200({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), complete: true }); return; }
+        send(rel && rel.released ? "interrupted" : "error", { error: "bad_output", partial: !!(rel && rel.released) });
+        return;
+      }
+      // If the validated answer no longer starts with what was shown (the guard rewrote it), the shown text is withdrawn.
+      const shown = rel ? rel.text.slice(0, rel.released) : "";
+      const finalText = [f.ans.reply, ...f.ans.sections.map((x) => "## " + x.title + "\n\n" + x.body)].join("\n\n");
+      const replaced = !!shown && (!!f.guard || !finalText.replace(/\s+/g, " ").startsWith(((mixedPrefix ? mixedPrefix + " " : "") + shown).replace(/\s+/g, " ").trim()));
+      if (replaced) send("reset", { reason: "safety_check" });
+      Object.assign(outcome, metaFor(f), { error: undefined });
+      send("done", { answer: body200(f.ans), complete: true, replaced, timing: { server_ms: Date.now() - t0, ttft_ms: r.timing.ttft_ms, first_release_ms: firstRelease, ...marks } });
+    } catch (e) {
+      outcome = { ...outcome, stream_end: "error", error: "server_error" };
+      send("error", { error: "server_error", partial: false });
+    } finally {
+      clearInterval(keepAlive);
+      close();
+      logged({ status: 200 }, { ...outcome, delivery, first_release_ms: firstRelease, policy_reasons: plan.reasons.join(",") });
+    }
+  };
+  const stream = new ReadableStream({
+    start(c) { controller = c; run(); },
+    cancel() { closed = true; ac.abort(); }, // the browser went away or pressed Stop: generation is cancelled too
+  });
+  return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform",
+    "x-accel-buffering": "no", "x-content-type-options": "nosniff", "x-request-id": requestId } });
 };
 
 /** One metadata row per reply for the admin console (no text, no account id). Never delays or breaks a reply. */

@@ -21,6 +21,7 @@ const base = `http://localhost:${DEV_PORT}`;
 
 const SUITES = [
   ["workflows", "tests/browser/workflows.test.mjs", "real functions; Anthropic simulated"],
+  ["streaming", "tests/browser/streaming.test.mjs", "streamed answers in the page: real /api/chat streaming from a stand-in Anthropic stream; progressive text, Stop, interrupted, held, emergency first, phone, throttled"],
   ["isolation", "tests/browser/isolation.test.mjs", "Supabase simulated with ownership rules"],
   ["persistence", "tests/browser/persistence.test.mjs", "Supabase simulated with ownership rules"],
   ["profile-save", "tests/browser/profile-save.test.mjs", "saving the health profile: date of birth near midnight IST, and waiting after a failed save"],

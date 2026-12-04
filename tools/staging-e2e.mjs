@@ -40,7 +40,7 @@ const must = (c, m) => { if (!c) throw new Error(m); };
 const sb = async (path, { token, method = "GET", body, headers = {}, raw = false } = {}) => {
   const r = await fetch(SB + path, { method, signal: T(), headers: { apikey: ANON, authorization: `Bearer ${token || ANON}`, ...(body && !raw ? { "content-type": "application/json" } : {}), ...headers }, body: raw ? body : body ? JSON.stringify(body) : undefined });
   const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
-  return { status: r.status, ok: r.ok, json };
+  return { status: r.status, ok: r.ok, json, cache: r.headers.get("cf-cache-status") || r.headers.get("x-cache") || "" };
 };
 const rest = (table, q = "", o = {}) => sb(`/rest/v1/${table}${q}`, { ...o, headers: { prefer: "return=representation", ...(o.headers || {}) } });
 const people = {};
@@ -135,7 +135,13 @@ try {
     must(r.ok, "delete HTTP " + r.status); people.a.deleted = true;
     const s = await sb("/auth/v1/token?grant_type=password", { method: "POST", body: { email: people.a.email, password: people.a.password } }); must(!s.ok, "A can still sign in");
     for (const t of ["documents", "medicines", "dose_events", "conversations"]) { const q = await rest(t, "", { token: A() }); must(!q.ok || q.json.length === 0, `${t} rows remain after deletion`); }
-    const f = await sb(`/storage/v1/object/authenticated/${BUCKET}/${path}`, { token: A() }); must(!f.ok, "A's uploaded page is still in storage");
+    // the storage listing is not cached, so the object must be gone at once
+    const l = await sb(`/storage/v1/object/list/${BUCKET}`, { token: A(), method: "POST", body: { prefix: `${people.a.uid}/${docId}`, limit: 10 } });
+    must(l.ok && Array.isArray(l.json) && l.json.length === 0, `A's uploaded page is still listed in storage (HTTP ${l.status}, ${Array.isArray(l.json) ? l.json.length : "?"} entries)`);
+    // a download of the same URL was made earlier in this run, and Supabase's CDN may keep serving that copy until its
+    // invalidation lands (Supabase documents up to 60 seconds), so allow up to 90 seconds before failing
+    let f; for (let i = 0; i < 10; i++) { f = await sb(`/storage/v1/object/authenticated/${BUCKET}/${path}`, { token: A() }); if (!f.ok) break; await new Promise((r) => setTimeout(r, 10_000)); }
+    must(!f.ok, `A's uploaded page can still be downloaded 90 seconds after deletion (cache: ${f.cache || "none reported"})`);
   });
   await check("/api/account deletes B", async () => { const r = await fetch(base + "/api/account", { method: "DELETE", signal: T(60_000), headers: { authorization: `Bearer ${B()}` } }); must(r.ok, "HTTP " + r.status); people.b.deleted = true; });
   await check("the account route's rate limit is enforced (10 an hour per address)", async () => {

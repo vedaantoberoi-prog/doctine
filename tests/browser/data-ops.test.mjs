@@ -74,6 +74,21 @@ const rec = await pg.evaluate(() => { const r = S.reports.find((x) => x.id === 7
 check("after consent the page is sent once and the reading is saved", scanBodies.length === 1 && Object.keys(rec.fields).length > 0, JSON.stringify(rec).slice(0, 160));
 check("the reading is marked not yet checked (never shown as confirmed)", rec.checked === false && /Read automatically · not yet checked/.test(await card()));
 check("the missing date and provider are filled from the reading", rec.date === "2026-11-20" && rec.lab === "Asha Diagnostics");
+// A PDF saved with nothing read from it (the production case): shown as "Not read yet", never as "Checked by you";
+// "Read this document" keeps its own text layer (nothing is sent anywhere) and the record becomes searchable text
+const PDF_B64 = "JVBERi0xLjMKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCA1OTUuMjc1NiA4NDEuODg5OCBdIC9QYXJlbnQgNiAwIFIgL1Jlc291cmNlcyA8PAovRm9udCAxIDAgUiAvUHJvY1NldCBbIC9QREYgL1RleHQgL0ltYWdlQiAvSW1hZ2VDIC9JbWFnZUkgXQo+PiAvUm90YXRlIDAgL1RyYW5zIDw8Cgo+PiAKICAvVHlwZSAvUGFnZQo+PgplbmRvYmoKNCAwIG9iago8PAovUGFnZU1vZGUgL1VzZU5vbmUgL1BhZ2VzIDYgMCBSIC9UeXBlIC9DYXRhbG9nCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9BdXRob3IgKGFub255bW91cykgL0NyZWF0aW9uRGF0ZSAoRDoyMDI2MTIwNDE1MzM0OSswNScwMCcpIC9DcmVhdG9yIChhbm9ueW1vdXMpIC9LZXl3b3JkcyAoKSAvTW9kRGF0ZSAoRDoyMDI2MTIwNDE1MzM0OSswNScwMCcpIC9Qcm9kdWNlciAoUmVwb3J0TGFiIFBERiBMaWJyYXJ5IC0gXChvcGVuc291cmNlXCkpIAogIC9TdWJqZWN0ICh1bnNwZWNpZmllZCkgL1RpdGxlICh1bnRpdGxlZCkgL1RyYXBwZWQgL0ZhbHNlCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9Db3VudCAxIC9LaWRzIFsgMyAwIFIgXSAvVHlwZSAvUGFnZXMKPj4KZW5kb2JqCjcgMCBvYmoKPDwKL0ZpbHRlciBbIC9BU0NJSTg1RGVjb2RlIC9GbGF0ZURlY29kZSBdIC9MZW5ndGggMTg2Cj4+CnN0cmVhbQpHYXJwJDBhaVJ1Ki89Ij46W3NBXkdoc0gyXG5XWjgqI1xIZyNpKlJTXmtTTk4rL0RQK2I8JWpPP0B0Xlc1J3JsbychZk1iLzk4XWhqY0RfWjsnZWtHYT1bM2ssODUoVzJyX0dUKSRqZUJNUjk6cW8zOnA6ZkQmL2lhO25GXm44QHI/QlpaUCRqY0EoLyhoMFRlLjhLK05xMmFvYHJaIkdIQD9mbm9iOl4rUzgyNy4+bmpJRS9XXFNvfj5lbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDA2MSAwMDAwMCBuIAowMDAwMDAwMDkyIDAwMDAwIG4gCjAwMDAwMDAxOTkgMDAwMDAgbiAKMDAwMDAwMDQwMiAwMDAwMCBuIAowMDAwMDAwNDcwIDAwMDAwIG4gCjAwMDAwMDA3MzEgMDAwMDAgbiAKMDAwMDAwMDc5MCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9JRCAKWzw2NTVkMzkyNzIwMDE2YWE5NGVmZjg1MzE3MmNlOTA1Nz48NjU1ZDM5MjcyMDAxNmFhOTRlZmY4NTMxNzJjZTkwNTc+XQolIFJlcG9ydExhYiBnZW5lcmF0ZWQgUERGIGRvY3VtZW50IC0tIGRpZ2VzdCAob3BlbnNvdXJjZSkKCi9JbmZvIDUgMCBSCi9Sb290IDQgMCBSCi9TaXplIDgKPj4Kc3RhcnR4cmVmCjEwNjYKJSVFT0YK";
+await pg.evaluate(async (b64) => { const id = 777002, bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  await IMG.put(`orig:${id}:0`, new Blob([bin], { type: "application/pdf" }));
+  S.reports.unshift({ id, title: "Medical document", cat: "Lab report", date: "", lab: "", fields: {}, orig: "pdf" }); persist(); go("reports"); }, PDF_B64);
+await pg.waitForTimeout(500);
+const pcard = () => pg.textContent("#rx-777002");
+check("an empty PDF says Not read yet (not Checked by you)", /Not read yet/.test(await pcard()) && !/Checked by you/.test(await pcard()));
+check("…and offers Read this document", await pg.isVisible("[data-rread='777002']"));
+scanBodies = [];
+await pg.click("[data-rread='777002']"); await pg.waitForTimeout(2500);
+const prec = await pg.evaluate(async () => { const r = S.reports.find((x) => x.id === 777002); const pb = await IMG.get("pages:777002"); return { ptext: r.ptext, ptsrc: r.ptsrc, pages: pb ? JSON.parse(await pb.text()) : null }; });
+check("a text PDF is read on this device: its page text is kept, nothing is sent to the AI", scanBodies.length === 0 && prec.ptext === 1 && prec.ptsrc === "pdf_text" && /TSH 7\.2/.test((prec.pages || []).join(" ")), JSON.stringify(prec).slice(0, 160));
+check("the record now says its text is saved and can be searched", /Text saved/.test(await pcard()));
 check("no page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 await b.close();
 const failed = out.filter((l) => l.startsWith("FAIL")).length;

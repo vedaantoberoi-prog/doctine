@@ -36,7 +36,6 @@ export function limitsFor(route, who, env = process.env) {
     share: { user: [["10m", o("10M", 60), 600], ["1d", o("1D", 300), 86400]], ip: [["10m", o("10M", 20), 600]] },  // tight: lookups must not let anyone guess codes
     doctor: { user: [["10m", o("10M", 120), 600], ["1d", o("1D", 600), 86400]], ip: [["10m", o("10M", 30), 600]] },
     quality: { user: [["10m", o("10M", 30), 600]], ip: [["10m", o("10M", 10), 600]] },
-    websearch: { user: [["1d", o("1D", 20), 86400]], ip: [["1d", o("1D", 3), 86400]] },  // paid per search: a small daily cap each
     test: { user: [["10m", 10, 600]], ip: [["10m", 10, 600]] },
     eval: { eval: [["1h", o("1H", 300), 3600]] },
   };

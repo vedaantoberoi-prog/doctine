@@ -161,6 +161,9 @@ export async function investigate({ db }, { question, from, to, today, retriever
   return {
     question: plan.question, plan: { intent: plan.intent, strategy: plan.strategy, concepts: plan.concepts.map(({ key, label }) => ({ key, label })), tests: plan.tests, terms: plan.terms.slice(0, 12), dates: range },
     sufficiency, series: seriesOut, passages: text, conflicts, duplicates, missing, lines, evidence,
+    // why an answer may be empty: no documents, none readable, searched but not mentioned, or the search unavailable
+    record_status: { documents: docs.filter((d) => inRange(d.document_date, range)).length, unread: chunkRes.mode === "index_not_available" ? null : unsearchable.length,
+      search: chunkRes.mode === "index_not_available" ? "unavailable" : "ok" },
     scope: "the signed-in person's own records only (row security)",
     telemetry: { ...T, start: undefined, documents: docs.length, instruction_like_ignored: ignored.size, pieces_searched: pieces.length, index_mode: chunkRes.mode,
       lists: lists.map((l) => ({ name: l.name, candidates: l.items.length, note: l.note })), fused: fused.length, evidence_items: evidence.length, structured_series: seriesOut.length, duplicates: duplicates.length },

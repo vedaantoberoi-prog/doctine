@@ -279,8 +279,18 @@ const variant = (patch) => { const a = baseA(); patch(a); return a; };
 console.log("failure cases");
 await test("1 · no reports: says nothing was recorded (not 'normal'); no model call", async () => {
   const r = await ask(world({ docs: [], labs: [], pages: [] }), { message: Q, share_records: true });
-  assert.equal(r.body.answer.kind, "not_found"); assert.match(r.body.answer.text, /isn't a normal result/);
+  assert.equal(r.body.answer.kind, "not_found"); assert.match(r.body.answer.text, /You don't have any medical documents saved/);
+  assert.doesNotMatch(r.body.answer.text, /\b(is|are|looks?|seems?) normal\b|nothing to worry/i);
   assert.equal(r.provider.calls.length, 0); assert.equal(r.body.route.category, "A"); assert.equal(r.body.state, "COMPLETED");
+});
+await test("1b · why nothing was found is stated precisely: none readable · searched but not mentioned · search unavailable (never 'normal')", async () => {
+  const { notFound } = await import("../netlify/lib/orchestrator/orchestrate.mjs");
+  const inv = (record_status) => ({ plan: { dates: {}, tests: ["tsh"] }, record_status });
+  assert.match(notFound(inv({ documents: 2, unread: 2, search: "ok" })), /None of your 2 saved documents have been read yet.*This is not a result/);
+  assert.match(notFound(inv({ documents: 3, unread: 1, search: "ok" })), /I searched your 2 readable documents and found no TSH result\. That doesn't mean it is normal/);
+  assert.match(notFound(inv({ documents: 3, unread: null, search: "unavailable" })), /couldn't search the text of your documents just now.*this is not a result/);
+  for (const st of [{ documents: 0 }, { documents: 2, unread: 2, search: "ok" }, { documents: 3, unread: 1, search: "ok" }, { documents: 3, search: "unavailable" }])
+    assert.doesNotMatch(notFound(inv(st)), /(?<!mean it )\b(is|are|looks?|seems?) normal\b/);
 });
 await test("2 · unreadable report: listed as having no searchable text, never treated as normal", async () => {
   const r = await ask(world(variant((a) => a.docs.push({ id: nid(), title: "Blurry scan", date: "2025-09-01" }))), { message: Q, share_records: true });

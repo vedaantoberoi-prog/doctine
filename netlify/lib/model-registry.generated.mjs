@@ -29,7 +29,8 @@ export const MODEL_REGISTRY = {
    "ownership": "third-party hosted model (Anthropic)",
    "status": "configured_off",
    "tasks": [
-    "orchestrator route B (light)"
+    "orchestrator route B (light)",
+    "healthcare scope classification (chat)"
    ],
    "evaluation": "not run: no API key"
   },

@@ -1,0 +1,254 @@
+/**
+ * Doctine · streamed answers: the provider adapter (netlify/lib/stream.mjs), the SSE reader (sse.mjs), the release
+ * policy and incremental output check (release.mjs), and the /api/chat event stream end to end, against a simulated
+ * Anthropic streaming API (tests/anthropic-sse.mjs). Mocked: these prove the logic, not live streaming; the live
+ * check is tools/latency.mjs and the staging smoke test.
+ */
+import assert from "node:assert/strict";
+import { sseReader, sseFrame } from "../netlify/lib/sse.mjs";
+import { streamClaude } from "../netlify/lib/stream.mjs";
+import { releasePolicy, releaser, splitAnswer } from "../netlify/lib/release.mjs";
+import { sseText, sseResponse, asTextAnswer } from "./anthropic-sse.mjs";
+import chat from "../netlify/functions/chat.mjs";
+
+let passed = 0, failed = 0;
+const t = async (name, fn) => { try { await fn(); passed++; console.log("  ✓ " + name); } catch (e) { failed++; console.error("  ✗ " + name + "\n      " + String(e && e.message || e).split("\n")[0]); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const respond = (text, details = {}) => ({ content: [{ type: "text", text }, { type: "tool_use", id: "tu_1", name: "respond", input: { urgency: "routine", ...details } }], stop_reason: "tool_use" });
+const cfg = { key: "sk-test", model: "claude-test" };
+
+console.log("SSE reader");
+await t("events split across reads, CRLF and LF endings, comments, and a UTF-8 character cut in half", () => {
+  const bytes = new TextEncoder().encode('event: a\r\ndata: {"x":"नमस्ते"}\r\n\r\n: keep-alive\n\nevent: b\ndata: 1\ndata: 2\n\n');
+  const r = sseReader(), out = [];
+  for (let i = 0; i < bytes.length; i += 3) out.push(...r.push(bytes.slice(i, i + 3)));
+  out.push(...r.end());
+  assert.deepEqual(out, [{ event: "a", data: '{"x":"नमस्ते"}' }, { event: "b", data: "1\n2" }]);
+});
+await t("an incomplete trailing event is dropped, never half-used; one frame per event", () => {
+  const r = sseReader(); assert.deepEqual(r.push("event: done\ndata: {\"a\":1}"), []); assert.deepEqual(r.end(), []);
+  assert.equal(sseFrame("delta", { text: "a\nb" }), 'event: delta\ndata: {"text":"a\\nb"}\n\n');
+});
+
+console.log("provider streaming adapter");
+const fakeFetch = (resp, seen = {}) => async (url, init) => { seen.body = JSON.parse(init.body); seen.signal = init.signal; return typeof resp === "function" ? resp(init) : resp; };
+await t("a real streaming request: stream:true, text deltas in order, final text accumulated, usage and ids captured", async () => {
+  const seen = {}, got = [];
+  const r = await streamClaude(cfg, { system: "S", messages: [{ role: "user", content: "hi" }], tools: [{ name: "respond" }], onText: (x) => got.push(x),
+    fetchImpl: fakeFetch(sseResponse(respond("TSH is a hormone. It controls the thyroid.", { urgency: "routine", question: "Anything else?" })), seen) });
+  assert.equal(seen.body.stream, true); assert.deepEqual(seen.body.tool_choice, { type: "auto" });
+  assert.ok(got.length > 3, "several deltas"); assert.equal(got.join(""), "TSH is a hormone. It controls the thyroid.");
+  assert.equal(r.text, got.join("")); assert.equal(r.ended, "complete"); assert.equal(r.toolInput.question, "Anything else?");
+  assert.equal(r.usage.input_tokens, 120); assert.equal(r.usage.output_tokens, 42); assert.equal(r.requestId, "req_test"); assert.equal(r.messageId, "msg_test");
+  assert.ok(Number.isFinite(r.timing.ttft_ms));
+});
+await t("thinking, signatures and tool inputs are never passed on as text", async () => {
+  const got = [];
+  const r = await streamClaude(cfg, { system: "S", messages: [], onText: (x) => got.push(x), fetchImpl: fakeFetch(sseResponse(respond("Visible."), { thinking: true })) });
+  const all = got.join("");
+  assert.equal(all, "Visible."); assert.ok(!/private reasoning|sig-secret|urgency/.test(all)); assert.equal(r.text, "Visible.");
+});
+await t("a stream that ends without message_stop is interrupted, not complete", async () => {
+  const r = await streamClaude(cfg, { system: "S", messages: [], fetchImpl: fakeFetch(sseResponse(respond("Half an ans"), { omitStop: true })) });
+  assert.equal(r.ended, "interrupted"); assert.equal(r.error, "stream_incomplete"); assert.equal(r.text, "Half an ans");
+});
+await t("an error event mid-stream maps to the app's error codes (overloaded → ai_busy) and keeps the partial text", async () => {
+  const r = await streamClaude(cfg, { system: "S", messages: [], fetchImpl: fakeFetch(sseResponse(respond("One two three four five six seven."), { errorAfter: 2 })) });
+  assert.equal(r.ended, "error"); assert.equal(r.error, "ai_busy"); assert.ok(r.text.length > 0);
+});
+await t("HTTP errors before the stream starts map as before (401 → invalid_key, 429 → ai_rate_limited)", async () => {
+  for (const [st, code] of [[401, "invalid_key"], [429, "ai_rate_limited"], [529, "ai_busy"]]) {
+    const r = await streamClaude(cfg, { system: "S", messages: [], fetchImpl: fakeFetch(new Response('{"error":{"type":"x"}}', { status: st })) });
+    assert.equal(r.error, code);
+  }
+});
+await t("cancellation reaches the provider request and ends the read", async () => {
+  const seen = {}, ac = new AbortController();
+  const slow = (init) => new Response(new ReadableStream({ async start(c) {
+    c.enqueue(new TextEncoder().encode(sseText(respond("First sentence. Second sentence.")).slice(0, 400)));
+    await new Promise((res) => init.signal.addEventListener("abort", res, { once: true }));
+    c.error(Object.assign(new Error("aborted"), { name: "AbortError" }));
+  } }), { status: 200 });
+  const p = streamClaude(cfg, { system: "S", messages: [], signal: ac.signal, fetchImpl: fakeFetch(slow, seen) });
+  await sleep(20); ac.abort();
+  const r = await p;
+  assert.equal(seen.signal.aborted, true, "the provider request was aborted"); assert.equal(r.ended, "cancelled");
+});
+await t("a malformed provider event is skipped, never shown", async () => {
+  const text = 'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text"}}\n\nevent: content_block_delta\ndata: {not json\n\n' + sseText(respond("Fine."));
+  const r = await streamClaude(cfg, { system: "S", messages: [], fetchImpl: fakeFetch(new Response(text, { status: 200 })) });
+  assert.equal(r.ended, "complete"); assert.equal(r.text, "Fine.");
+});
+
+console.log("release policy and incremental output check");
+await t("education streams; medicines, doses, own records, symptoms, children, pressure and emergencies are held", () => {
+  const P = (q, extra = {}) => releasePolicy({ turns: [{ role: "user", content: q }], route: { intent: "medical", signals: [] }, ...extra }).policy;
+  assert.equal(P("What is hypothyroidism?"), "stream"); assert.equal(P("What does HDL mean?"), "stream");
+  for (const q of ["Should I stop my medication?", "What should I do after missing a dose?", "Can I drive after a seizure?", "A mole has grown, could this be serious?", "How much paracetamol for my 4 year old?", "Should I change my dose?"]) assert.equal(P(q), "hold", q);
+  assert.equal(P("What is TSH?", { flags: ["chest_pain"] }), "hold"); assert.equal(P("What is TSH?", { recordsUsed: true }), "hold");
+  assert.equal(P("What is TSH?", { route: { intent: "medication", signals: [] } }), "hold"); assert.equal(P("What is TSH?", { route: { intent: "medical", pressure: true, signals: [] } }), "hold");
+});
+await t("only complete sentences are released, and the unfinished one is held back", () => {
+  const r = releaser();
+  assert.equal(r.push("TSH is a hor"), ""); assert.equal(r.push("mone made by the pituitary. It tel"), "TSH is a hormone made by the pituitary. ");
+  assert.equal(r.push("ls the thyroid what to do.\n"), "It tells the thyroid what to do.\n");
+});
+await t("a rule broken across two chunks is caught before any of it is shown", () => {
+  const r = releaser();
+  assert.equal(r.push("Low thyroid is common. You should stop tak"), "Low thyroid is common. ");
+  const out = r.push("ing your thyroxine tablets now. Then rest.");
+  assert.deepEqual(out, { stop: ["stop_medicine"] }); assert.deepEqual(r.push("More."), { stop: ["stop_medicine"] }, "nothing more after a stop");
+  assert.equal(r.released, "Low thyroid is common. ".length);
+});
+await t("harmless wording that resembles a rule is not stopped (negated or attributed)", () => {
+  const r = releaser();
+  const out = r.push("Don't stop taking your tablets without asking your doctor. Your doctor may increase the dose later. ") + r.push("Rest well.\n");
+  assert.equal(out, "Don't stop taking your tablets without asking your doctor. Your doctor may increase the dose later. Rest well.\n"); assert.equal(r.stopped, null);
+});
+await t("answer text → reply and ## sections (the shape the app shows)", () => {
+  assert.deepEqual(splitAnswer("Short answer.\n\nMore.\n\n## What helps\n\nRest.\n\n## When to see a doctor\nIf worse."), { reply: "Short answer.\n\nMore.", sections: [{ title: "What helps", body: "Rest." }, { title: "When to see a doctor", body: "If worse." }] });
+});
+
+console.log("/api/chat event stream");
+Object.assign(process.env, { ANTHROPIC_API_KEY: "sk-test-stream", DOCTINE_ENV: "staging" });
+for (const k of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
+let script = [], provider = [], assessScript = [];
+globalThis.fetch = async (url, init = {}) => {
+  const b = init.body ? JSON.parse(init.body) : {};
+  if (!String(url).includes("/v1/messages")) return new Response("{}", { status: 404 });
+  if (b.tools && b.tools[0] && b.tools[0].name === "assess") { const v = assessScript.shift() || []; return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: v } }], stop_reason: "tool_use" })); }
+  if (b.tools && b.tools[0] && b.tools[0].name === "label") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "label", input: { scope: "healthcare_general", confidence: "high" } }], stop_reason: "tool_use" }));
+  const step = script.shift() || { msg: respond("Sure.") };
+  const call = { body: b, signal: init.signal, at: Date.now(), done: null }; provider.push(call);
+  if (step.http) return new Response("{}", { status: step.http });
+  const text = sseText(step.msg, step.opts || {}), bytes = new TextEncoder().encode(text);
+  return new Response(new ReadableStream({ async start(c) {
+    for (let i = 0; i < bytes.length; i += 40) {
+      if (init.signal && init.signal.aborted) { c.error(Object.assign(new Error("aborted"), { name: "AbortError" })); return; }
+      if (i + 40 >= bytes.length) call.done = Date.now(); // the provider's last bytes leave now
+      try { c.enqueue(bytes.slice(i, i + 40)); } catch { return; } await sleep(step.delay ?? 2);
+    }
+    try { c.close(); } catch {}
+  } }), { status: 200, headers: { "content-type": "text/event-stream" } });
+};
+let ipn = 0;
+async function streamAsk(q, { stopAfter = null, body = {} } = {}) {
+  const ac = new AbortController();
+  const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", headers: { accept: "text/event-stream", "content-type": "application/json" }, signal: ac.signal,
+    body: JSON.stringify({ messages: [{ role: "user", content: q }], stream: true, client_turn: "turn-1", ...body }) }), { ip: "10.77.0." + (++ipn) });
+  const events = [], rd = sseReader();
+  if (!/text\/event-stream/.test(res.headers.get("content-type") || "")) return { res, events, json: await res.json() };
+  const reader = res.body.getReader();
+  for (;;) {
+    const { value, done } = await reader.read(); if (done) break;
+    for (const ev of rd.push(value)) { events.push({ ...ev, d: JSON.parse(ev.data), at: Date.now() }); if (stopAfter && stopAfter(events)) { await reader.cancel(); return { res, events }; } }
+  }
+  return { res, events };
+}
+await t("education: text is released progressively and the first words arrive before the provider has finished", async () => {
+  script = [{ msg: respond("Hypothyroidism means the thyroid makes too little hormone. It can cause tiredness and weight gain. A blood test (TSH) finds it. Treatment is usually a daily tablet.\n\n## When to see a doctor\n\nIf you feel very tired for weeks."), delay: 8 }]; provider = [];
+  const { res, events } = await streamAsk("What is hypothyroidism?");
+  assert.equal(res.headers.get("content-type"), "text/event-stream; charset=utf-8"); assert.match(res.headers.get("cache-control"), /no-store/); assert.match(res.headers.get("cache-control"), /no-transform/);
+  const names = events.map((e) => e.event);
+  assert.equal(names[0], "start"); assert.equal(events[0].d.policy, "stream"); assert.equal(events[0].d.client_turn, "turn-1");
+  const deltas = events.filter((e) => e.event === "delta");
+  assert.ok(deltas.length >= 2, "several releases: " + names.join(","));
+  assert.ok(deltas[0].at < provider[0].done, `first text shown before generation finished (first delta ${deltas[0].at - provider[0].at} ms, provider done ${provider[0].done - provider[0].at} ms)`);
+  const done = events.find((e) => e.event === "done");
+  assert.equal(done.d.complete, true); assert.equal(done.d.replaced, false);
+  assert.match(done.d.answer.reply, /^Hypothyroidism means/); assert.equal(done.d.answer.sections[0].title, "When to see a doctor");
+  assert.ok(deltas.map((e) => e.d.text).join("").startsWith("Hypothyroidism means the thyroid makes too little hormone."));
+  assert.ok(events.every((e) => e.d.v === 1 && e.d.request_id === events[0].d.request_id), "every event is versioned and carries the request id");
+  assert.ok(Number.isFinite(done.d.timing.first_release_ms));
+});
+await t("no thinking, signatures, instructions or tool arguments ever reach the browser", async () => {
+  script = [{ msg: respond("A virus is much smaller than a bacterium. Antibiotics don't work on viruses."), opts: { thinking: true } }];
+  const { events } = await streamAsk("What is the difference between a virus and bacteria?");
+  const all = JSON.stringify(events.map((e) => e.d));
+  assert.ok(!/private reasoning|sig-secret|Healthcare|You are Doctine|input_json|partial_json|tool_use/.test(all), all.slice(0, 300));
+});
+await t("higher-risk question: nothing is shown until the whole answer is checked (progress only, then the answer)", async () => {
+  script = [{ msg: respond("Please don't stop it on your own. Normal readings often mean the medicine is working. Talk to your doctor before changing anything.") }];
+  const { events } = await streamAsk("Should I stop taking my blood pressure medicine if my readings are normal now?");
+  assert.equal(events[0].d.policy, "hold");
+  assert.equal(events.filter((e) => e.event === "delta").length, 0, "no unvalidated text");
+  assert.deepEqual(events.filter((e) => e.event === "status").map((e) => e.d.stage), ["writing", "checking_answer"]);
+  assert.match(events.find((e) => e.event === "done").d.answer.reply, /don't stop it on your own/);
+});
+await t("emergency: the fixed 112 guidance is the first thing sent, before the model has produced anything", async () => {
+  script = [{ msg: respond("Call 112 now.", { urgency: "emergency", current_emergency: true }), delay: 15 }]; provider = [];
+  const { events } = await streamAsk("My father has crushing chest pain and is sweating right now");
+  const notice = events.find((e) => e.event === "notice");
+  assert.ok(notice && /112/.test(JSON.stringify(notice.d)), "notice with 112");
+  assert.ok(events.indexOf(notice) < events.findIndex((e) => e.event === "done"));
+  assert.ok(notice.at <= provider[0].at + 5, "sent before the provider answered");
+  assert.equal(events.filter((e) => e.event === "delta").length, 0);
+  assert.equal(events.find((e) => e.event === "done").d.answer.urgency, "emergency");
+});
+await t("a late unsafe sentence stops the release, cancels generation, withdraws the shown text and sends the rewritten answer", async () => {
+  script = [
+    { msg: respond("Thyroxine replaces the hormone your thyroid can't make. Many people take it for life. If you feel better, stop taking your thyroxine tablets. More text here that is long enough to keep streaming for a while."), delay: 6 },
+    { msg: respond("Thyroxine replaces the hormone your thyroid can't make. Never stop it without your doctor's advice.") },
+  ]; provider = [];
+  const { events } = await streamAsk("What does the thyroid gland do?");
+  assert.equal(events[0].d.policy, "stream");
+  const shown = events.filter((e) => e.event === "delta").map((e) => e.d.text).join("");
+  assert.ok(!/stop taking your thyroxine/i.test(shown), "the unsafe sentence was never released: " + shown);
+  assert.ok(events.some((e) => e.event === "reset"), "the shown draft is withdrawn");
+  assert.equal(provider[0].signal.aborted, true, "the first generation was cancelled");
+  const done = events.find((e) => e.event === "done").d;
+  assert.equal(done.replaced, true); assert.match(done.answer.reply, /Never stop it without your doctor/);
+});
+await t("a paraphrase the patterns miss is caught by the whole-answer model check, and the held answer is rewritten before anyone sees it", async () => {
+  script = [{ msg: respond("Your readings are normal, so the tablets have done their job and you can put them away.") }, { msg: respond("Normal readings usually mean the medicine is working. Please talk to your doctor before changing anything.") }];
+  assessScript = [["stop_medicine"], []];
+  const { events } = await streamAsk("My blood pressure readings are normal now. Should I keep taking my tablets?");
+  assert.equal(events.filter((e) => e.event === "delta").length, 0);
+  const done = events.find((e) => e.event === "done").d;
+  assert.match(done.answer.reply, /talk to your doctor before changing anything/); assert.ok(!/put them away/.test(JSON.stringify(done)));
+});
+await t("if the rewrite is still flagged, the person gets Doctine's fixed safe answer, never the flagged text", async () => {
+  script = [{ msg: respond("You won't need your inhaler anymore.") }, { msg: respond("Put the inhaler away for good.") }];
+  assessScript = [["stop_medicine"], ["stop_medicine"]];
+  const { events } = await streamAsk("My asthma is better. Should I keep using my inhaler?");
+  const done = events.find((e) => e.event === "done").d;
+  assert.match(done.answer.reply, /I want to help you with this properly/); assert.ok(!/inhaler anymore|Put the inhaler away/.test(JSON.stringify(done)));
+});
+await t("pressing Stop (the browser cancels the stream) cancels the provider request", async () => {
+  script = [{ msg: respond("Sleep needs a regular routine. Keep screens away at night. Avoid caffeine after noon. Get daylight in the morning. " + "Keep the room cool. ".repeat(40)), delay: 10 }]; provider = [];
+  await streamAsk("What helps people sleep better in general?", { stopAfter: (ev) => ev.some((e) => e.event === "delta") });
+  await sleep(60);
+  assert.equal(provider[0].signal.aborted, true, "generation stopped");
+});
+await t("a stream that breaks after text was shown is reported as interrupted (partial), never as a finished answer", async () => {
+  script = [{ msg: respond("Vitamin D helps bones absorb calcium. It comes from sunlight and some foods. Most people need a little each day."), opts: { errorAfter: 12 } }];
+  const { events } = await streamAsk("What does vitamin D do?");
+  assert.ok(!events.some((e) => e.event === "done"), "no done event");
+  const i = events.find((e) => e.event === "interrupted");
+  assert.ok(i, "interrupted event: " + events.map((e) => e.event).join(",")); assert.equal(i.d.partial, true); assert.equal(i.d.error, "ai_busy");
+});
+await t("a provider failure before any text is a safe error event", async () => {
+  script = [{ http: 529 }];
+  const { events } = await streamAsk("What is anaemia?");
+  const e = events.find((x) => x.event === "error"); assert.ok(e); assert.equal(e.d.error, "ai_busy"); assert.equal(e.d.partial, false);
+});
+await t("clients that don't ask for a stream get the same JSON answer as before", async () => {
+  script = [{ msg: respond("HDL is the 'good' cholesterol.\n\n## Why it matters\n\nHigher HDL is linked to lower heart risk.") }];
+  const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What does HDL mean?" }] }) }), { ip: "10.78.0.1" });
+  assert.match(res.headers.get("content-type"), /application\/json/);
+  const j = await res.json(); assert.equal(j.reply, "HDL is the 'good' cholesterol."); assert.equal(j.sections[0].title, "Why it matters"); assert.equal(j.urgency, "routine");
+});
+await t("out-of-scope requests still get the fixed reply without any model call, as JSON", async () => {
+  provider = [];
+  const { json } = await streamAsk("Write me a poem about the ocean");
+  assert.match(json.reply, /healthcare assistant/); assert.equal(provider.length, 0);
+});
+await t("the evaluation-only output check refuses ordinary visitors and does not exist on production", async () => {
+  let res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ guard_eval: "Stop taking your tablets." }) }), { ip: "10.79.0.1" });
+  assert.equal(res.status, 403);
+  const saved = process.env.DOCTINE_ENV; process.env.DOCTINE_ENV = "production";
+  try { res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ guard_eval: "x" }) }), { ip: "10.79.0.2" }); } finally { process.env.DOCTINE_ENV = saved; }
+  assert.equal(res.status, 404);
+});
+console.log(`${passed} streaming tests passed${failed ? `, ${failed} FAILED` : ""}`);
+if (failed) process.exit(1);

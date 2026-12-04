@@ -130,6 +130,18 @@ select pg_temp.expect((select intent is null and scope_method is null from priva
 select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'scope_methods'->>'model' = '1', 'the admin summary counts how scope was decided');
 select pg_temp.expect(not has_function_privilege('authenticated', 'public.ai_chat_event_add(jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.admin_ai_chat_activity(uuid,int)', 'execute'), 'neither is callable from a browser');
 delete from private.ai_chat_events;
+
+-- ── streamed answers: delivery, how the stream ended, response times and token counts (20261205010000) ──
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"delivery":"stream","stream_end":"complete","ttft_ms":900,"first_release_ms":2100,"input_tokens":3200,"output_tokens":410,"scope_ms":5,"context_ms":0,"knowledge_ms":0}'::jsonb)
+  and public.ai_chat_event_add('{"status":200,"delivery":"hold","stream_end":"stopped_by_guard","guard":"stream_stopped","ttft_ms":1100,"output_tokens":600}'::jsonb), 'streamed and held replies are recorded');
+select pg_temp.expect((select (delivery, stream_end, ttft_ms, first_release_ms, output_tokens)::text from private.ai_chat_events where delivery = 'stream') = '(stream,complete,900,2100,410)', 'with delivery, ending, timings and token counts');
+select pg_temp.expect((select guard from private.ai_chat_events where delivery = 'hold') = 'stream_stopped', 'a stream stopped by the output check is recorded as such');
+select pg_temp.expect(public.ai_chat_event_add('{"status":200,"delivery":"teletype","stream_end":"sort of","ttft_ms":"fast","output_tokens":-4,"first_release_ms":99999999}'::jsonb), 'junk timing values are accepted as a row...');
+select pg_temp.expect((select delivery is null and stream_end is null and ttft_ms is null and output_tokens is null and first_release_ms is null from private.ai_chat_events order by id desc limit 1), '...but never stored');
+select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->>'ttft_p50_ms' = '900'
+  and public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->'delivery'->>'stream' = '1'
+  and public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->'ends'->>'stopped_by_guard' = '1', 'the admin summary reports streaming, endings and time to first token');
+delete from private.ai_chat_events;
 insert into public.documents (user_id, client_id, title, category, source, fields) values
   ('d0000000-0000-0000-0000-0000000000a1', 900201, 'Thyroid test – fictional lab (scanned)', 'Lab report', 'upload', '{}');
 insert into public.document_pages (user_id, document_id, page, text, source, extractor)

@@ -4,6 +4,7 @@
  * (A real call is checked separately with GET /api/chat?test=1 after deploying.)
  */
 import "./hermetic-env.mjs"; // first: the tests must not see this machine's (or the Netlify site's) real settings
+import { sseResponse, asTextAnswer } from "./anthropic-sse.mjs";
 import assert from "node:assert/strict";
 import chat from "../netlify/functions/chat.mjs";
 import scan from "../netlify/functions/scan.mjs";
@@ -27,12 +28,16 @@ const test = async (name, fn) => {
 const _log = console.log.bind(console);
 console.log = (...a) => { if (typeof a[0] === "string" && !a[0].startsWith("  ") && a.length === 1 && !a[0].startsWith("\n")) section = a[0]; _log(...a); };
 const anthropic = (status, body) => { reply = { status, body }; };
+const assessCalls = [], assessNext = [];
 const SCAN_UID = "bbbbbbbb-0000-0000-0000-00000000000b";
 globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/auth/v1/user")) return String(init.headers.authorization) === "Bearer signed-in-token" ? new Response(JSON.stringify({ id: SCAN_UID })) : new Response("{}", { status: 401 });
+  { const b = init && init.body && String(url).includes("/v1/messages") ? JSON.parse(init.body) : null; // the whole-answer model check (guard.mjs): clean unless a test says otherwise
+    if (b && b.tools && b.tools[0] && b.tools[0].name === "assess") { assessCalls.push(b); return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: assessNext.shift() || [] } }], stop_reason: "tool_use" })); } }
   lastReq = { url, method: (init && init.method) || "GET", body: init && init.body ? JSON.parse(init.body) : null, headers: init.headers };
   if (reply === "abort") { const e = new Error("aborted"); e.name = "AbortError"; throw e; }
   if (reply === "network") throw new TypeError("fetch failed");
+  if (lastReq.body && lastReq.body.stream && reply.status === 200 && reply.body && typeof reply.body === "object") return sseResponse(asTextAnswer(reply.body));
   return new Response(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body), { status: reply.status });
 };
 const toolReply = (name, input) => ({ content: [{ type: "tool_use", name, input }], stop_reason: "tool_use" });
@@ -187,10 +192,12 @@ await test("a provider error is logged as status and type only: no message text,
 await test("provider errors map to the app's error codes", async () => {
   const cases = [[401, "", "invalid_key"], [403, "", "key_forbidden"], [404, "", "model_not_found"], [429, "", "ai_rate_limited"], [529, "", "ai_busy"],
     [400, '{"error":{"message":"Your credit balance is too low"}}', "insufficient_credits"], [500, "x", "ai_error"]];
-  for (const [st, body, code] of cases) { anthropic(st, body); const [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, code, String(st)); }
-  reply = "abort"; let [s, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "ai_timeout"); assert.equal(s, 504);
+  for (const [st, body, code] of cases) { anthropic(st, body); const [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, code, String(st) + " " + JSON.stringify(j).slice(0, 200)); }
+  reply = "abort"; let [s, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "ai_timeout", "abort"); assert.equal(s, 504);
   reply = "network"; [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "ai_network");
-  anthropic(200, { content: [{ type: "text", text: "hi" }] }); [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "bad_output");
+  // The answer is written as text (details through the respond tool): a reply with no answer text at all is bad output.
+  anthropic(200, { content: [{ type: "tool_use", name: "respond", input: { urgency: "routine" } }] }); [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "bad_output");
+  anthropic(200, { content: [{ type: "thinking", thinking: "x", signature: "s" }] }); [, j] = await call(chat, "/api/chat", { messages: [user("What is BMI?")] }); assert.equal(j.error, "bad_output");
 });
 await test("input validation", async () => {
   let [s, j] = await call(chat, "/api/chat", { messages: [] }); assert.equal(s, 400);
@@ -697,7 +704,7 @@ await test("evaluation logs carry metadata only: no message text, no token, no a
   _resetTokenCache(); limiterSim(); const saved = { ...process.env };
   Object.assign(process.env, sharedEnv, { DOCTINE_ENV: "staging", EVAL_ACCESS_TOKEN: EVAL_SECRET, ANTHROPIC_API_KEY: "sk-test" });
   const sim = globalThis.fetch;
-  globalThis.fetch = async (url, init) => url.includes("anthropic") ? new Response(JSON.stringify(toolReply("respond", { reply: "UNIQUE-ANSWER-TEXT about sugar levels.", sections: [], urgency: "routine", question: "How long?", options: ["Today"] }))) : sim(url, init);
+  globalThis.fetch = async (url, init) => url.includes("anthropic") ? sseResponse(asTextAnswer(toolReply("respond", { reply: "UNIQUE-ANSWER-TEXT about sugar levels.", sections: [], urgency: "routine", question: "How long?", options: ["Today"] }))) : sim(url, init);
   const lines = []; const l = console.log; console.log = (...a) => lines.push(a.join(" "));
   let res;
   try {

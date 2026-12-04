@@ -3,6 +3,7 @@
  * Supabase (with row-level security per sign-in token) and Anthropic are simulated. All people and values are fictional.
  */
 import "./hermetic-env.mjs";
+import { sseResponse, asTextAnswer } from "./anthropic-sse.mjs";
 import assert from "node:assert/strict";
 import chat from "../netlify/functions/chat.mjs";
 import { _resetTokenCache } from "../netlify/lib/ratelimit.mjs";
@@ -84,9 +85,12 @@ globalThis.fetch = async (url, init = {}) => {
   const s = await supabase(String(url), init);
   if (s) return s;
   if (String(url).includes("anthropic") || String(url).includes("/v1/messages")) {
-    const b = JSON.parse(init.body); aiSystem.push(typeof b.system === "string" ? b.system : JSON.stringify(b.system));
-    return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "respond", input: { reply: "Here is some general information.", sections: [], urgency: "routine",
-      record_claims: [{ text: "Your HbA1c was 6.9%", source: "R1" }], citations: ["K1"] } }], stop_reason: "tool_use" }));
+    const b = JSON.parse(init.body);
+    if (b.tools && b.tools[0] && b.tools[0].name === "assess") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: [] } }], stop_reason: "tool_use" }));
+    aiSystem.push(typeof b.system === "string" ? b.system : JSON.stringify(b.system));
+    const msg = { content: [{ type: "tool_use", name: "respond", input: { reply: "Here is some general information.", sections: [], urgency: "routine",
+      record_claims: [{ text: "Your HbA1c was 6.9%", source: "R1" }], citations: ["K1"] } }], stop_reason: "tool_use" };
+    return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(msg));
   }
   return new Response("{}", { status: 404 });
 };
@@ -217,8 +221,12 @@ await test("each reply leaves one metadata row: no message, no answer, no accoun
   assert.equal(events.length, 1);
   const e = events[0], s = JSON.stringify(e);
   assert.equal(e.status, 200); assert.equal(e.context_source, "server"); assert.equal(e.env, "staging");
-  assert.ok(!/HbA1c|penicillin|Metformin|aaaaaaaa|token/i.test(s), s);
-  const allowed = ["context_items", "context_source", "env", "error", "guard", "intent", "knowledge", "ms", "model", "prompt_version", "safety", "scope_method", "sources", "status", "urgency"];
+  // values only: the field names input_tokens / output_tokens (provider usage counts) contain the word "token"
+  assert.ok(!/HbA1c|penicillin|Metformin|aaaaaaaa|token/i.test(JSON.stringify(Object.values(e))), s);
+  const allowed = ["context_items", "context_source", "env", "error", "guard", "intent", "knowledge", "ms", "model", "prompt_version", "safety", "scope_method", "sources", "status", "urgency",
+    "delivery", "ttft_ms", "first_release_ms", "stream_end", "input_tokens", "output_tokens", "scope_ms", "context_ms", "knowledge_ms"];
+  for (const k of ["ttft_ms", "first_release_ms", "input_tokens", "output_tokens", "scope_ms", "context_ms", "knowledge_ms"]) assert.ok(e[k] === null || Number.isInteger(e[k]), k + " is a number or null");
+  assert.ok(["json", "stream", "hold"].includes(e.delivery)); assert.ok(["complete", "interrupted", "cancelled", "error", "stopped_by_guard"].includes(e.stream_end));
   assert.equal(e.intent, "records"); assert.match(e.prompt_version, /^\d{4}-\d{2}-\d{2}\.\d+$/); assert.equal(e.guard, null);
   assert.deepEqual(Object.keys(e).filter((k) => !allowed.includes(k)), [], "only these fields are ever sent");
 });

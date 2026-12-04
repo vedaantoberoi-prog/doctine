@@ -64,7 +64,9 @@ async function route({ request, env, params, waitUntil }) {
     await reportServerError("/api/" + name, e);
     return new Response(JSON.stringify({ error: "server_error" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
-  const out = new Response(res.body, res); out.headers.set("cache-control", "no-store");
+  const out = new Response(res.body, res);
+  // A streamed answer (server-sent events) keeps "no-transform", so no proxy compresses or buffers it.
+  out.headers.set("cache-control", /^text\/event-stream/i.test(out.headers.get("content-type") || "") ? "no-store, no-transform" : "no-store");
   if (cors) for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
   return out;
 }

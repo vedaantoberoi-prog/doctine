@@ -1,0 +1,32 @@
+# Doctine · assistant response-time measurement (tools/latency.mjs) on the STAGING site, started by hand only.
+# Spends a little AI credit on the staging key: 10 synthetic prompts × modes × rounds. Never targets production
+# (the tool refuses a site that doesn't report environment "staging" and refuses PRODUCTION_URL).
+name: Latency (staging)
+on:
+  workflow_dispatch:
+    inputs:
+      modes: { description: "json, stream or json,stream", default: "json,stream", required: true }
+      rounds: { description: "Rounds (1-5)", default: "2", required: true }
+permissions:
+  contents: read
+concurrency: { group: latency, cancel-in-progress: false }
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Measure (real AI on staging; synthetic prompts)
+        env:
+          DOCTINE_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
+          MODES: ${{ inputs.modes }}
+          ROUNDS: ${{ inputs.rounds }}
+        run: node tools/latency.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: latency, path: reports/latency.json, if-no-files-found: ignore }

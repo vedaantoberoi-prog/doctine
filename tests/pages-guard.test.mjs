@@ -2,7 +2,7 @@
  * Doctine · tools/pages-guard.mjs against a simulated Cloudflare API (no network, fictional ids).
  */
 import assert from "node:assert/strict";
-import { settings, client, current, confirm, rollback, mask } from "../tools/pages-guard.mjs";
+import { settings, client, current, confirm, rollback, mask, checkSettings, REQUIRED } from "../tools/pages-guard.mjs";
 
 let passed = 0;
 const t = async (name, fn) => { await fn(); passed++; console.log("  ✓ " + name); };
@@ -12,14 +12,14 @@ const dep = (id, commit, { env = "production", status = "success" } = {}) => ({ 
   created_on: "2026-12-04T00:00:00Z", latest_stage: { name: "deploy", status }, deployment_trigger: { metadata: { commit_hash: commit, branch: "main" } } });
 const D1 = "11111111-1111-4111-8111-111111111111", D2 = "22222222-2222-4222-8222-222222222222", D3 = "33333333-3333-4333-8333-333333333333";
 
-function fakeCF({ live, deployments = {}, rollbackTo = (id) => id, failRollback = false }) {
+function fakeCF({ live, deployments = {}, rollbackTo = (id) => id, failRollback = false, vars = {} }) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, method: init.method || "GET", auth: init.headers.authorization });
     const ok = (result) => ({ ok: true, status: 200, json: async () => ({ success: true, result }) });
     const path = url.replace(`https://api.cloudflare.com/client/v4/accounts/${ACC}/pages/projects/doctine-staging`, "");
     if (path === url) return { ok: false, status: 404, json: async () => ({ success: false, errors: [{ message: "Project not found" }] }) };
-    if (path === "") return ok({ name: "doctine-staging", canonical_deployment: typeof live === "function" ? live() : live });
+    if (path === "") return ok({ name: "doctine-staging", deployment_configs: { production: { env_vars: vars } }, canonical_deployment: typeof live === "function" ? live() : live });
     const m = path.match(/^\/deployments\/([^/]+)(\/rollback)?$/);
     if (m && !m[2]) return deployments[m[1]] ? ok(deployments[m[1]]) : { ok: false, status: 404, json: async () => ({ success: false, errors: [{ message: "Deployment not found" }] }) };
     if (m && m[2]) { if (failRollback) return { ok: false, status: 400, json: async () => ({ success: false, errors: [{ message: "nope " + "x".repeat(40) }] }) }; live = deployments[rollbackTo(m[1])]; return ok(live); }
@@ -85,5 +85,17 @@ await t("Cloudflare errors are reported shortened, with long token-like strings 
   const { cf } = fakeCF({ live: dep(D2, SHA), deployments: { [D1]: dep(D1, OLD) }, failRollback: true });
   await assert.rejects(rollback(cf, D1), (e) => /Cloudflare 400: nope \[masked\]/.test(e.message));
   assert.equal(mask("token " + "Z".repeat(40)), "token [masked]");
+});
+const names = (list) => Object.fromEntries(list.map((k) => [k, { type: "plain_text", value: "fictional" }]));
+await t("settings: a project missing a required variable is refused before any deploy, naming only the missing names", async () => {
+  const partial = names(["ANTHROPIC_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "EVAL_ACCESS_TOKEN"]); // what wrangler left after replacing the dashboard settings
+  await assert.rejects(checkSettings(fakeCF({ live: dep(D1, SHA), vars: partial }).cf), (e) => /missing DOCTINE_ENV, SUPABASE_URL, SUPABASE_ANON_KEY/.test(e.message) && !/fictional/.test(e.message));
+  assert.equal((await checkSettings(fakeCF({ live: dep(D1, SHA), vars: names([...REQUIRED, "AUTH_GOOGLE"]) }).cf)).names.length, REQUIRED.length + 1);
+});
+await t("confirm: a live deployment of this commit that runs without its settings is not confirmed", async () => {
+  const bare = { ...dep(D2, SHA), env_vars: names(["ANTHROPIC_API_KEY"]) };
+  await assert.rejects(confirm(fakeCF({ live: bare }).cf, SHA, { ...fast, required: REQUIRED }), /runs without DOCTINE_ENV/);
+  const full = { ...dep(D2, SHA), env_vars: names(REQUIRED) };
+  assert.equal((await confirm(fakeCF({ live: full }).cf, SHA, { ...fast, required: REQUIRED })).id, D2);
 });
 console.log(`${passed} pages-guard tests passed`);

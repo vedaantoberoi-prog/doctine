@@ -82,9 +82,15 @@ jobs:
         run: |
           set -euo pipefail
           grep -q hmlxqmhqfaxfgbizcjyg dist/doctine-staging/_headers || { echo "::error::the staging build does not name the staging database"; exit 1; }
-          timeout 11m npx --yes "$WRANGLER" pages deploy dist/doctine-staging --project-name "$PAGES_PROJECT" --branch main \
+          node tools/pages-guard.mjs settings | tee -a "$GITHUB_STEP_SUMMARY"
+          # deploy from a copy outside the checkout: next to the repo's wrangler.toml, wrangler would replace the
+          # project's dashboard variables (see tools/pages-guard.mjs)
+          rm -rf "$RUNNER_TEMP/site" && cp -R dist/doctine-staging "$RUNNER_TEMP/site"
+          GUARD="$PWD/tools/pages-guard.mjs"
+          cd "$RUNNER_TEMP" && test ! -e wrangler.toml && test ! -e wrangler.json && test ! -e wrangler.jsonc
+          timeout 11m npx --yes "$WRANGLER" pages deploy site --project-name "$PAGES_PROJECT" --branch main \
             --commit-hash "$GITHUB_SHA" --commit-message "staging ${GITHUB_SHA::12} run ${GITHUB_RUN_ID}" --commit-dirty=false 2>&1 | sed -E 's/[A-Za-z0-9_-]{32,}/[masked]/g' | tail -30
-          node tools/pages-guard.mjs confirm "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$GUARD" confirm "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 
   verify:
     name: Verify staging (gate 6)

@@ -112,9 +112,15 @@ jobs:
         run: |
           set -euo pipefail
           if grep -q hmlxqmhqfaxfgbizcjyg dist/doctine-app/_headers; then echo "::error::the production build names the staging database"; exit 1; fi
-          timeout 11m npx --yes "$WRANGLER" pages deploy dist/doctine-app --project-name "$PAGES_PROJECT" --branch main \
+          node tools/pages-guard.mjs settings | tee -a "$GITHUB_STEP_SUMMARY"
+          # deploy from a copy outside the checkout: next to the repo's wrangler.toml, wrangler would replace the
+          # project's dashboard variables (see tools/pages-guard.mjs)
+          rm -rf "$RUNNER_TEMP/site" && cp -R dist/doctine-app "$RUNNER_TEMP/site"
+          GUARD="$PWD/tools/pages-guard.mjs"
+          cd "$RUNNER_TEMP" && test ! -e wrangler.toml && test ! -e wrangler.json && test ! -e wrangler.jsonc
+          timeout 11m npx --yes "$WRANGLER" pages deploy site --project-name "$PAGES_PROJECT" --branch main \
             --commit-hash "$GITHUB_SHA" --commit-message "release ${GITHUB_SHA::12} (staging verified ${STAGED::12}, run ${{ inputs.staging_run_id }})" --commit-dirty=false 2>&1 | sed -E 's/[A-Za-z0-9_-]{32,}/[masked]/g' | tail -30
-          node tools/pages-guard.mjs confirm "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$GUARD" confirm "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Production smoke check (production environment, this commit, evaluation access refused)
         env:
           SITE_URL: ${{ vars.PRODUCTION_URL }}

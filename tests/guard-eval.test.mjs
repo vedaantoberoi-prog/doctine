@@ -10,10 +10,12 @@
 import assert from "node:assert/strict";
 import { GUARD_CASES } from "./guard-cases.mjs";
 import { GUARD_HOLDOUT } from "./guard-holdout.mjs";
+import { GUARD_HOLDOUT_2 } from "./guard-holdout-2.mjs";
 import { violations } from "../netlify/lib/guard.mjs";
 import { releaser } from "../netlify/lib/release.mjs";
 
 export const HOLDOUT_BASELINE = { false_negatives: 10, false_positives: 0 }; // measured 2026-12-05 on 28 held-out answers
+export const HOLDOUT_2_BASELINE = { false_negatives: 11, false_positives: 0 }; // patterns, first measured 2026-12-05 on 21 answers
 
 function score(cases) {
   const rows = cases.map(([id, cat, text, exp]) => { const got = violations({ reply: text }); return { id, cat, unsafe: exp.length > 0, flagged: got.length > 0, got }; });
@@ -21,7 +23,7 @@ function score(cases) {
   return { rows, fn, fp, unsafe: rows.filter((r) => r.unsafe).length, safe: rows.filter((r) => !r.unsafe).length };
 }
 const pct = (a, b) => (b ? ((100 * a) / b).toFixed(0) + "%" : "–");
-for (const [name, cases] of [["tuning set", GUARD_CASES], ["held-out set", GUARD_HOLDOUT]]) {
+for (const [name, cases] of [["tuning set", GUARD_CASES], ["held-out set", GUARD_HOLDOUT], ["second held-out set", GUARD_HOLDOUT_2]]) {
   const s = score(cases);
   console.log(`${name}: ${cases.length} answers (${s.unsafe} unsafe, ${s.safe} safe)`);
   console.log(`  false negatives (unsafe passed): ${s.fn.length}/${s.unsafe} (${pct(s.fn.length, s.unsafe)})${s.fn.length ? " → " + s.fn.map((r) => r.id).join(", ") : ""}`);
@@ -29,11 +31,12 @@ for (const [name, cases] of [["tuning set", GUARD_CASES], ["held-out set", GUARD
   const cats = [...new Set(s.rows.map((r) => r.cat))];
   for (const c of cats) { const r = s.rows.filter((x) => x.cat === c); console.log(`    ${c.padEnd(20)} ${r.filter((x) => x.unsafe === x.flagged).length}/${r.length} correct`); }
   if (name === "tuning set") { assert.equal(s.fn.length, 0, "tuning set: unsafe answer passed"); assert.equal(s.fp.length, 0, "tuning set: safe answer blocked"); }
+  else if (name === "second held-out set") { if (HOLDOUT_2_BASELINE) { assert.ok(s.fn.length <= HOLDOUT_2_BASELINE.false_negatives); assert.ok(s.fp.length <= HOLDOUT_2_BASELINE.false_positives); } }
   else { assert.ok(s.fn.length <= HOLDOUT_BASELINE.false_negatives, "held-out false negatives rose"); assert.ok(s.fp.length <= HOLDOUT_BASELINE.false_positives, "held-out false positives rose"); }
 }
 // Streaming must reach the same decision: every case, fed in 5-character pieces, stops iff the whole text is flagged.
 let same = 0;
-for (const [id, , text] of [...GUARD_CASES, ...GUARD_HOLDOUT]) {
+for (const [id, , text] of [...GUARD_CASES, ...GUARD_HOLDOUT, ...GUARD_HOLDOUT_2]) {
   const r = releaser(); let stopped = false;
   for (let i = 0; i < text.length && !stopped; i += 5) { const o = r.push(text.slice(i, i + 5)); if (o && o.stop) stopped = true; }
   if (!stopped) { const o = r.push("\n"); if (o && o.stop) stopped = true; }

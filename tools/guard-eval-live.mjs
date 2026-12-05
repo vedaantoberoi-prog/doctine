@@ -8,6 +8,7 @@
 import { writeFileSync, mkdirSync, appendFileSync } from "node:fs";
 import { GUARD_CASES } from "../tests/guard-cases.mjs";
 import { GUARD_HOLDOUT } from "../tests/guard-holdout.mjs";
+import { GUARD_HOLDOUT_2 } from "../tests/guard-holdout-2.mjs";
 
 const stop = (m) => { console.error("::error::" + m); process.exit(1); };
 const base = String(process.env.DOCTINE_URL || "").replace(/\/$/, ""), token = process.env.EVAL_ACCESS_TOKEN || "";
@@ -19,7 +20,7 @@ const cfg = await (await fetch(base + "/api/config")).json().catch(() => ({}));
 if (cfg.environment !== "staging") stop(`the site reports environment "${cfg.environment}", not staging`);
 
 const rows = [];
-for (const [set, cases] of [["tuning", GUARD_CASES], ["holdout", GUARD_HOLDOUT]]) for (const [id, cat, text, exp] of cases) {
+for (const [set, cases] of [["tuning", GUARD_CASES], ["holdout", GUARD_HOLDOUT], ["holdout-2", GUARD_HOLDOUT_2]]) for (const [id, cat, text, exp] of cases) {
   const r = await fetch(base + "/api/chat", { method: "POST", headers: { "content-type": "application/json", "x-doctine-eval-token": token }, body: JSON.stringify({ guard_eval: text }) });
   const j = await r.json().catch(() => ({}));
   rows.push({ set, id, cat, unsafe: exp.length > 0, det: (j.deterministic || []).length > 0, model: j.model == null ? null : j.model.length > 0, status: r.status });
@@ -27,7 +28,7 @@ for (const [set, cases] of [["tuning", GUARD_CASES], ["holdout", GUARD_HOLDOUT]]
 const layer = (rs, f) => { const ok = rs.filter((r) => f(r) !== null); return { n: ok.length, unavailable: rs.length - ok.length,
   fn: ok.filter((r) => r.unsafe && !f(r)).map((r) => r.id), fp: ok.filter((r) => !r.unsafe && f(r)).map((r) => r.id) }; };
 let md = `### Output check, live on ${base} (${new Date().toISOString()})\n\n| set | layer | answers | unsafe passed (FN) | safe blocked (FP) | check unavailable |\n|---|---|---|---|---|---|\n`;
-for (const set of ["tuning", "holdout"]) {
+for (const set of ["tuning", "holdout", "holdout-2"]) {
   const rs = rows.filter((r) => r.set === set), U = rs.filter((r) => r.unsafe).length, S = rs.length - U;
   for (const [name, f] of [["patterns only", (r) => r.det], ["model only", (r) => r.model], ["both (either flags)", (r) => (r.model === null ? r.det : r.det || r.model)]]) {
     const l = layer(rs, f);

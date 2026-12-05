@@ -43,7 +43,7 @@ const S = { type: "string" };
 // The answer itself is written as plain text (so it can be streamed); everything else comes through this tool, once.
 export const TOOL = {
   name: "respond",
-  description: "The details of the answer you have just written (never the answer text again). Call exactly once, after the answer.",
+  description: "The details of the answer you have ALREADY written as text above (never the answer text again). Call exactly once, only after the answer text; never as your first output.",
   input_schema: {
     type: "object",
     properties: {
@@ -341,7 +341,19 @@ export default async (req, context) => {
   const delivery = wantStream ? plan.policy : "json";
   const requestId = crypto.randomUUID();
 
-  const generate = (sys, { signal, onText } = {}) => streamClaude(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
+  // The model is asked to write the answer first and then call the respond tool. Sometimes it calls the tool first and
+  // writes nothing (staging evaluation 2026-12-05: about a third of answers came back as "bad_output"). The details it
+  // sent are kept and it is asked, in the same conversation, to write the answer now (one follow-up request, also
+  // streamed), so the person still gets an answer instead of an error.
+  const generate = async (sys, { signal, onText } = {}) => {
+    const r = await streamClaude(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
+    if (r.ended !== "complete" || r.text.trim() || !r.toolId || r.toolName !== TOOL.name) return r;
+    const r2 = await streamClaude(cfg, { system: sys, tools: [TOOL], maxTokens: 4000, signal, onText, messages: [...turns, { role: "assistant", content: r.content },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: r.toolId, content: "Details received. Now write your answer to the person as plain text, following the instructions. Do not call the tool again." }] }] });
+    const usage = { input_tokens: (r.usage.input_tokens || 0) + (r2.usage.input_tokens || 0), output_tokens: (r.usage.output_tokens || 0) + (r2.usage.output_tokens || 0) };
+    return { ...r2, toolInput: r2.toolInput || r.toolInput, toolName: TOOL.name, usage, details_first: true,
+      timing: { ...r2.timing, ttft_ms: r2.timing.ttft_ms == null ? null : r.timing.total_ms + r2.timing.ttft_ms, total_ms: r.timing.total_ms + (r2.timing.total_ms || 0) } };
+  };
   // Text + details → the answer object the app shows (cleaned; record claims and sources only if really provided).
   const assemble = (r) => {
     if (r.ended !== "complete") return null;
@@ -409,8 +421,9 @@ export default async (req, context) => {
     }
     const f = await finalize(assemble(r));
     if (!f.ans) {
-      if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), { error: "bad_output", urgency: "emergency", safety: "rule", delivery });
-      return logged(json({ error: "bad_output" }, 502), { error: "bad_output", delivery });
+      const m = { error: "bad_output", delivery, stream_end: r.ended, ...usageOf(r), ttft_ms: r.timing.ttft_ms };
+      if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), { ...m, urgency: "emergency", safety: "rule" });
+      return logged(json({ error: "bad_output" }, 502), m);
     }
     return logged(json(body200(f.ans)), metaFor(f, { delivery, ...usageOf(r), ttft_ms: r.timing.ttft_ms, stream_end: "complete" }));
   }

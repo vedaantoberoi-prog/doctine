@@ -13,7 +13,9 @@
  * Cancellation: `signal` (the person pressed Stop, left, or the safety check stopped the answer) aborts the provider
  * request, which ends generation on Anthropic's side; the reader is released in every case.
  *
- * Returns (never throws): { text, toolInput, toolName, stop, usage, messageId, requestId, ended, error?, timing }
+ * Returns (never throws): { text, toolInput, toolName, toolId, content, stop, usage, messageId, requestId, ended, error?, timing }
+ *   content: the assistant's blocks as the API needs them echoed back in a follow-up request (thinking with its
+ *   signature, redacted thinking, text, tool use) — kept on the server, never sent to the browser.
  *   ended: "complete" | "interrupted" | "cancelled" | "error"
  *   timing: { headers_ms, ttft_ms (provider request → first text delta), total_ms }
  */
@@ -24,7 +26,7 @@ const STREAM_ERRORS = { overloaded_error: "ai_busy", rate_limit_error: "ai_rate_
 
 export async function streamClaude({ key, model }, { system, messages, tools, maxTokens = 4000, signal, onText, idleMs = 20000, totalMs = 90000, fetchImpl = fetch, now = () => Date.now() }) {
   const t0 = now();
-  const out = { text: "", toolInput: null, toolName: null, stop: null, usage: {}, messageId: null, requestId: null, ended: "error", timing: { headers_ms: null, ttft_ms: null, total_ms: null } };
+  const out = { text: "", toolInput: null, toolName: null, toolId: null, content: [], stop: null, usage: {}, messageId: null, requestId: null, ended: "error", timing: { headers_ms: null, ttft_ms: null, total_ms: null } };
   const ac = new AbortController();
   let why = null; // "cancelled" | "idle" | "total"
   const abort = (reason) => { if (!why) why = reason; ac.abort(); };
@@ -61,18 +63,25 @@ export async function streamClaude({ key, model }, { system, messages, tools, ma
     let d; try { d = JSON.parse(ev.data); } catch { return; } // a malformed event is skipped, never shown
     const type = d && d.type || ev.event;
     if (type === "message_start") { out.messageId = d.message && d.message.id || null; Object.assign(out.usage, d.message && d.message.usage || {}); }
-    else if (type === "content_block_start") { const b = d.content_block || {}; blocks.set(d.index, { type: b.type, name: b.name || null, json: "" }); }
+    else if (type === "content_block_start") { const b = d.content_block || {}; blocks.set(d.index, { type: b.type, name: b.name || null, id: b.id || null, json: "", text: "", thinking: "", signature: "", data: b.data || null }); }
     else if (type === "content_block_delta") {
       const b = blocks.get(d.index) || { type: "text" }, delta = d.delta || {};
       if (delta.type === "text_delta" && b.type === "text" && typeof delta.text === "string" && delta.text) {
         if (out.timing.ttft_ms == null) out.timing.ttft_ms = now() - t0;
-        out.text += delta.text;
+        out.text += delta.text; b.text += delta.text;
         if (onText) onText(delta.text);
       } else if (delta.type === "input_json_delta" && b.type === "tool_use" && typeof delta.partial_json === "string") b.json += delta.partial_json;
+      else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") b.thinking += delta.thinking;
+      else if (delta.type === "signature_delta" && typeof delta.signature === "string") b.signature += delta.signature;
       // thinking_delta, signature_delta, citations_delta and anything new: kept on the server, never forwarded
     } else if (type === "content_block_stop") {
       const b = blocks.get(d.index);
-      if (b && b.type === "tool_use" && !out.toolInput) { try { out.toolInput = b.json ? JSON.parse(b.json) : {}; out.toolName = b.name; } catch { out.toolInput = null; } }
+      if (b && b.type === "tool_use") { let input = null; try { input = b.json ? JSON.parse(b.json) : {}; } catch {}
+        if (input && !out.toolInput) { out.toolInput = input; out.toolName = b.name; out.toolId = b.id; }
+        if (input) out.content.push({ type: "tool_use", id: b.id, name: b.name, input }); }
+      else if (b && b.type === "thinking") out.content.push({ type: "thinking", thinking: b.thinking, signature: b.signature });
+      else if (b && b.type === "redacted_thinking") out.content.push({ type: "redacted_thinking", data: b.data });
+      else if (b && b.type === "text" && b.text) out.content.push({ type: "text", text: b.text });
     } else if (type === "message_delta") { if (d.delta && d.delta.stop_reason) out.stop = d.delta.stop_reason; Object.assign(out.usage, d.usage || {}); }
     else if (type === "message_stop") stopped = true;
     else if (type === "error") failure = STREAM_ERRORS[d.error && d.error.type] || "ai_error";

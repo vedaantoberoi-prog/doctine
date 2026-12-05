@@ -214,6 +214,25 @@ await t("if the rewrite is still flagged, the person gets Doctine's fixed safe a
   const done = events.find((e) => e.event === "done").d;
   assert.match(done.answer.reply, /I want to help you with this properly/); assert.ok(!/inhaler anymore|Put the inhaler away/.test(JSON.stringify(done)));
 });
+await t("when the model calls the details tool before writing anything, it is asked to write the answer (thinking and tool call echoed back), and the person gets it", async () => {
+  script = [{ msg: { content: [{ type: "tool_use", id: "tu_first", name: "respond", input: { urgency: "routine", question: "Anything else?" } }], stop_reason: "tool_use" }, opts: { thinking: true } },
+    { msg: { content: [{ type: "text", text: "Iron helps your blood carry oxygen. Low iron can make you tired." }], stop_reason: "end_turn" } }]; provider = [];
+  const { events } = await streamAsk("What does iron do in the body?");
+  const done = events.find((e) => e.event === "done");
+  assert.ok(done, "answered: " + events.map((e) => e.event).join(","));
+  assert.match(done.d.answer.reply, /Iron helps your blood/); assert.equal(done.d.answer.question, "Anything else?", "the details from the first call are kept");
+  const second = provider[1].body.messages;
+  const asst = second.at(-2), res = second.at(-1);
+  assert.equal(asst.role, "assistant"); assert.deepEqual(asst.content.map((b) => b.type), ["thinking", "tool_use"]); assert.equal(asst.content[0].signature, "sig-secret");
+  assert.equal(res.content[0].type, "tool_result"); assert.equal(res.content[0].tool_use_id, "tu_first");
+  assert.ok(!/private reasoning|sig-secret/.test(JSON.stringify(events.map((e) => e.d))), "thinking never reaches the browser");
+});
+await t("the same recovery works for clients that get JSON", async () => {
+  script = [{ msg: { content: [{ type: "tool_use", id: "tu_x", name: "respond", input: { urgency: "same_day" } }], stop_reason: "tool_use" } },
+    { msg: { content: [{ type: "text", text: "A fever over three days should be seen by a doctor today." }], stop_reason: "end_turn" } }];
+  const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What is a normal body temperature range?" }] }) }), { ip: "10.78.0.9" });
+  const j = await res.json(); assert.equal(res.status, 200, JSON.stringify(j)); assert.match(j.reply, /fever over three days/); assert.equal(j.urgency, "same_day");
+});
 await t("pressing Stop (the browser cancels the stream) cancels the provider request", async () => {
   script = [{ msg: respond("Sleep needs a regular routine. Keep screens away at night. Avoid caffeine after noon. Get daylight in the morning. " + "Keep the room cool. ".repeat(40)), delay: 10 }]; provider = [];
   await streamAsk("What helps people sleep better in general?", { stopAfter: (ev) => ev.some((e) => e.event === "delta") });

@@ -64,9 +64,14 @@ const BOUNDARY = /[.!?…।](["'”’)\]]*)\s+|\n+/g;
  */
 export function releaser({ check = (t) => violations({ reply: t }), maxHold = 1200 } = {}) {
   let all = "", released = 0, stopped = null;
+  // Each check reads all the text not yet released, which always starts after a sentence or line end. Every rule
+  // matches inside one sentence and its negation look-back never crosses a sentence end, so a rule split across network
+  // chunks is still seen whole, and the cost stays flat instead of re-reading the whole answer each time (CPU budget,
+  // see stream.mjs). The one difference from the whole-answer check errs towards stopping: a negation on the previous
+  // line without a full stop ("Don't" / "stop taking …") is not seen.
   const advance = (upTo) => {
     if (upTo <= released) return "";
-    const bad = check(all.slice(0, upTo));
+    const bad = check(all.slice(released, upTo));
     if (bad.length) { stopped = bad; return { stop: bad }; }
     const out = all.slice(released, upTo); released = upTo; return out;
   };

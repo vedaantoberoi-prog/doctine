@@ -121,6 +121,7 @@ globalThis.fetch = async (url, init = {}) => {
   const step = script.shift() || { msg: respond("Sure.") };
   const call = { body: b, signal: init.signal, at: Date.now(), done: null }; provider.push(call);
   if (step.http) return new Response("{}", { status: step.http });
+  if (!b.stream) { call.done = Date.now(); return new Response(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", ...step.msg, usage: { input_tokens: 120, output_tokens: 42 } }), { status: 200 }); }
   const text = sseText(step.msg, step.opts || {}), bytes = new TextEncoder().encode(text);
   return new Response(new ReadableStream({ async start(c) {
     for (let i = 0; i < bytes.length; i += 40) {
@@ -214,17 +215,16 @@ await t("if the rewrite is still flagged, the person gets Doctine's fixed safe a
   const done = events.find((e) => e.event === "done").d;
   assert.match(done.answer.reply, /I want to help you with this properly/); assert.ok(!/inhaler anymore|Put the inhaler away/.test(JSON.stringify(done)));
 });
-await t("when the model calls the details tool before writing anything, it is asked to write the answer (thinking and tool call echoed back), and the person gets it", async () => {
+await t("when the model calls the details tool before writing anything, it is asked again without the tool, and the person gets the answer with the first call's details", async () => {
   script = [{ msg: { content: [{ type: "tool_use", id: "tu_first", name: "respond", input: { urgency: "routine", question: "Anything else?" } }], stop_reason: "tool_use" }, opts: { thinking: true } },
     { msg: { content: [{ type: "text", text: "Iron helps your blood carry oxygen. Low iron can make you tired." }], stop_reason: "end_turn" } }]; provider = [];
   const { events } = await streamAsk("What does iron do in the body?");
   const done = events.find((e) => e.event === "done");
   assert.ok(done, "answered: " + events.map((e) => e.event).join(","));
   assert.match(done.d.answer.reply, /Iron helps your blood/); assert.equal(done.d.answer.question, "Anything else?", "the details from the first call are kept");
-  const second = provider[1].body.messages;
-  const asst = second.at(-2), res = second.at(-1);
-  assert.equal(asst.role, "assistant"); assert.deepEqual(asst.content.map((b) => b.type), ["thinking", "tool_use"]); assert.equal(asst.content[0].signature, "sig-secret");
-  assert.equal(res.content[0].type, "tool_result"); assert.equal(res.content[0].tool_use_id, "tu_first");
+  assert.equal(provider.length, 2); assert.ok(!provider[1].body.tools, "the second request offers no tool, so it can only write the answer");
+  assert.deepEqual(provider[1].body.messages, provider[0].body.messages, "nothing from the first output (thinking, tool call) is sent back");
+  assert.match(provider[1].body.system, /Write only the answer to the person now/);
   assert.ok(!/private reasoning|sig-secret/.test(JSON.stringify(events.map((e) => e.d))), "thinking never reaches the browser");
 });
 await t("the same recovery works for clients that get JSON", async () => {
@@ -232,6 +232,17 @@ await t("the same recovery works for clients that get JSON", async () => {
     { msg: { content: [{ type: "text", text: "A fever over three days should be seen by a doctor today." }], stop_reason: "end_turn" } }];
   const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What is a normal body temperature range?" }] }) }), { ip: "10.78.0.9" });
   const j = await res.json(); assert.equal(res.status, 200, JSON.stringify(j)); assert.match(j.reply, /fever over three days/); assert.equal(j.urgency, "same_day");
+});
+await t("the provider streams only when text is released as it arrives; held answers and JSON clients use one plain request (CPU budget)", async () => {
+  script = [{ msg: respond("A virus is much smaller than a bacterium.") }]; provider = [];
+  await streamAsk("What is the difference between a virus and bacteria?");
+  assert.equal(provider[0].body.stream, true);
+  script = [{ msg: respond("Please don't change your dose on your own.") }]; provider = [];
+  await streamAsk("Should I change my insulin dose?");
+  assert.ok(!provider[0].body.stream, "held answer: no provider stream");
+  script = [{ msg: respond("HDL is the good cholesterol.") }]; provider = [];
+  await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What does HDL mean?" }] }) }), { ip: "10.78.0.20" });
+  assert.ok(!provider[0].body.stream, "JSON client: no provider stream");
 });
 await t("pressing Stop (the browser cancels the stream) cancels the provider request", async () => {
   script = [{ msg: respond("Sleep needs a regular routine. Keep screens away at night. Avoid caffeine after noon. Get daylight in the morning. " + "Keep the room cool. ".repeat(40)), delay: 10 }]; provider = [];

@@ -62,7 +62,9 @@ export function startMockAnthropic(port = 8790) {
       for (let i = 0; i < text.length; i += 400) { if (res.destroyed) return; res.write(text.slice(i, i + 400)); await new Promise((r) => setTimeout(r, streamCfg.delay)); }
       res.end(); return;
     }
-    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(msg));
+    // a whole (not streamed) answer takes as long to generate as a streamed one: wait about as long before replying
+    if (t === "respond") await new Promise((r) => setTimeout(r, Math.min(3000, streamCfg.delay * 8)));
+    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(t === "respond" ? asTextAnswer(msg) : msg));
   });
   return new Promise((ok) => server.listen(port, "127.0.0.1", () => ok(server)));
 }

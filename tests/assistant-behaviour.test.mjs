@@ -46,7 +46,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (b.tools && b.tools[0] && b.tools[0].name === "label") { labelCalls.push(b); const l = typeof nextLabel === "function" ? nextLabel(b) : nextLabel;
       return l === "fail" ? new Response('{"type":"error"}', { status: 500 }) : new Response(JSON.stringify({ content: [{ type: "tool_use", name: "label", input: l || { scope: "ambiguous", confidence: "low" } }], stop_reason: "tool_use" })); }
     if (b.tools && b.tools[0] && b.tools[0].name === "assess") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: [] } }], stop_reason: "tool_use" }));
-    ai.push(b); const msg = answer(replies.length ? replies.shift() : { reply: "Sure." }); return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(msg)); }
+    ai.push(b); const msg = answer(replies.length ? replies.shift() : { reply: "Sure." }); return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(asTextAnswer(msg))); }
   return new Response("{}", { status: 404 });
 };
 let ip = 0;

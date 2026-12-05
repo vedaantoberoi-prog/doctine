@@ -30,7 +30,7 @@ import { routeIntent } from "../lib/intent.mjs";
 import { INSTRUCTION_LIKE } from "../lib/evidence/investigate.mjs";
 import { systemFor, CHAT_PROMPT_VERSION } from "../lib/prompts/chat.mjs";
 import { violations, correction, safeFallback, modelViolations, answerText } from "../lib/guard.mjs";
-import { streamClaude } from "../lib/stream.mjs";
+import { streamClaude, messageOnce } from "../lib/stream.mjs";
 import { releasePolicy, releaser, splitAnswer, CHILD_CONTEXT } from "../lib/release.mjs";
 import { sseFrame } from "../lib/sse.mjs";
 
@@ -343,15 +343,18 @@ export default async (req, context) => {
 
   // The model is asked to write the answer first and then call the respond tool. Sometimes it calls the tool first and
   // writes nothing (staging evaluation 2026-12-05: about a third of answers came back as "bad_output"). The details it
-  // sent are kept and it is asked, in the same conversation, to write the answer now (one follow-up request, also
-  // streamed), so the person still gets an answer instead of an error.
+  // sent are kept and it is asked again WITHOUT the tool, so the only thing it can write is the answer text (also
+  // streamed). Its first output is not echoed back, so its thinking never needs to be kept.
+  // Provider streaming is used only when text will be released as it arrives (the "stream" policy). Answers shown only
+  // once complete (held, JSON clients, rewrites) use one plain request: far less CPU per request on Cloudflare's free
+  // plan (staging 2026-12-05: parsing every event of held answers pushed requests over the limit, "exceededResources").
   const generate = async (sys, { signal, onText } = {}) => {
-    const r = await streamClaude(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
-    if (r.ended !== "complete" || r.text.trim() || !r.toolId || r.toolName !== TOOL.name) return r;
-    const r2 = await streamClaude(cfg, { system: sys, tools: [TOOL], maxTokens: 4000, signal, onText, messages: [...turns, { role: "assistant", content: r.content },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: r.toolId, content: "Details received. Now write your answer to the person as plain text, following the instructions. Do not call the tool again." }] }] });
+    const call = onText ? streamClaude : messageOnce;
+    const r = await call(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
+    if (r.ended !== "complete" || r.text.trim() || !r.toolInput || r.toolName !== TOOL.name) return r;
+    const r2 = await call(cfg, { system: sys + "\n\nThe details of this answer are already recorded. Write only the answer to the person now, as plain text, following the style above.", messages: turns, maxTokens: 4000, signal, onText });
     const usage = { input_tokens: (r.usage.input_tokens || 0) + (r2.usage.input_tokens || 0), output_tokens: (r.usage.output_tokens || 0) + (r2.usage.output_tokens || 0) };
-    return { ...r2, toolInput: r2.toolInput || r.toolInput, toolName: TOOL.name, usage, details_first: true,
+    return { ...r2, toolInput: r.toolInput, toolName: TOOL.name, usage, details_first: true,
       timing: { ...r2.timing, ttft_ms: r2.timing.ttft_ms == null ? null : r.timing.total_ms + r2.timing.ttft_ms, total_ms: r.timing.total_ms + (r2.timing.total_ms || 0) } };
   };
   // Text + details → the answer object the app shows (cleaned; record claims and sources only if really provided).

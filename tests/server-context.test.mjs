@@ -90,7 +90,7 @@ globalThis.fetch = async (url, init = {}) => {
     aiSystem.push(typeof b.system === "string" ? b.system : JSON.stringify(b.system));
     const msg = { content: [{ type: "tool_use", name: "respond", input: { reply: "Here is some general information.", sections: [], urgency: "routine",
       record_claims: [{ text: "Your HbA1c was 6.9%", source: "R1" }], citations: ["K1"] } }], stop_reason: "tool_use" };
-    return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(msg));
+    return b.stream ? sseResponse(asTextAnswer(msg)) : new Response(JSON.stringify(asTextAnswer(msg)));
   }
   return new Response("{}", { status: 404 });
 };

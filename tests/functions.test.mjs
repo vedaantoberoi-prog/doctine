@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init) => {
   lastReq = { url, method: (init && init.method) || "GET", body: init && init.body ? JSON.parse(init.body) : null, headers: init.headers };
   if (reply === "abort") { const e = new Error("aborted"); e.name = "AbortError"; throw e; }
   if (reply === "network") throw new TypeError("fetch failed");
-  if (lastReq.body && lastReq.body.stream && reply.status === 200 && reply.body && typeof reply.body === "object") return sseResponse(asTextAnswer(reply.body));
+  if (String(url).includes("/v1/messages") && lastReq.body && lastReq.body.system && reply.status === 200 && reply.body && typeof reply.body === "object") return lastReq.body.stream ? sseResponse(asTextAnswer(reply.body)) : new Response(JSON.stringify(asTextAnswer(reply.body)), { status: 200 });
   return new Response(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body), { status: reply.status });
 };
 const toolReply = (name, input) => ({ content: [{ type: "tool_use", name, input }], stop_reason: "tool_use" });
@@ -704,7 +704,10 @@ await test("evaluation logs carry metadata only: no message text, no token, no a
   _resetTokenCache(); limiterSim(); const saved = { ...process.env };
   Object.assign(process.env, sharedEnv, { DOCTINE_ENV: "staging", EVAL_ACCESS_TOKEN: EVAL_SECRET, ANTHROPIC_API_KEY: "sk-test" });
   const sim = globalThis.fetch;
-  globalThis.fetch = async (url, init) => url.includes("anthropic") ? sseResponse(asTextAnswer(toolReply("respond", { reply: "UNIQUE-ANSWER-TEXT about sugar levels.", sections: [], urgency: "routine", question: "How long?", options: ["Today"] }))) : sim(url, init);
+  globalThis.fetch = async (url, init) => { if (!url.includes("anthropic")) return sim(url, init); const b = JSON.parse(init.body);
+    if (b.tools && b.tools[0] && b.tools[0].name === "assess") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: [] } }], stop_reason: "tool_use" }));
+    const m = asTextAnswer(toolReply("respond", { reply: "UNIQUE-ANSWER-TEXT about sugar levels.", sections: [], urgency: "routine", question: "How long?", options: ["Today"] }));
+    return b.stream ? sseResponse(m) : new Response(JSON.stringify(m)); };
   const lines = []; const l = console.log; console.log = (...a) => lines.push(a.join(" "));
   let res;
   try {

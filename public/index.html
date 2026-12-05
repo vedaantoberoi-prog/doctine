@@ -1496,7 +1496,7 @@ async function readAnswerStream(r,q,turnId,ac){
  // No answer text was shown: remove the placeholder and the question (as before streaming), keep the question in the box.
  const drop=(err)=>{const i=S.msgs.indexOf(m);if(i<0){end();return}S.msgs.splice(i,1);const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u'&&u.t===q)S.msgs.pop();S.cinfo={};end(err);const c=$('#ci');if(c&&!c.value&&err!=='cancelled')c.value=q};
  const handle=(ev)=>{let d={};try{d=JSON.parse(ev.data)}catch{return}
-  if(d.v!==1)return;if(ev.event==='start'){reqId=d.request_id;if(d.client_turn&&d.client_turn!==turnId)return;m.live.policy=d.policy;return}
+  if(d.v!==1)return;if(ev.event==='start'){if(d.client_turn&&d.client_turn!==turnId){reqId='other';return}reqId=d.request_id;m.live.policy=d.policy;return}
   if(reqId&&d.request_id!==reqId)return; // events of another request are never mixed into this answer
   if(ev.event==='status'){m.live.stage=d.stage;render();return}
   if(ev.event==='notice'){m.p={...m.p,reply:d.reply||'',sections:d.sections||[],urgency:'emergency',safety:'rule',safety_note:d.safety_note||'',_notice:true};render();return}

@@ -227,6 +227,13 @@ await t("when the model calls the details tool before writing anything, it is as
   assert.match(provider[1].body.system, /Write only the answer to the person now/);
   assert.ok(!/private reasoning|sig-secret/.test(JSON.stringify(events.map((e) => e.d))), "thinking never reaches the browser");
 });
+await t("an answer written without the details tool gets its details (urgency) in one follow-up request, instead of defaulting to routine", async () => {
+  script = [{ msg: { content: [{ type: "text", text: "A spreading rash with fever needs a doctor today." }], stop_reason: "end_turn" } },
+    { msg: { content: [{ type: "tool_use", id: "tu_d", name: "respond", input: { urgency: "same_day" } }], stop_reason: "tool_use" } }]; provider = [];
+  const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What does a rash with fever usually mean?" }] }) }), { ip: "10.78.0.30" });
+  const j = await res.json(); assert.equal(j.urgency, "same_day"); assert.match(j.reply, /spreading rash/);
+  const second = provider[1].body; assert.equal(second.messages.at(-2).role, "assistant"); assert.equal(second.messages.at(-2).content, "A spreading rash with fever needs a doctor today."); assert.equal(second.tools[0].name, "respond");
+});
 await t("the same recovery works for clients that get JSON", async () => {
   script = [{ msg: { content: [{ type: "tool_use", id: "tu_x", name: "respond", input: { urgency: "same_day" } }], stop_reason: "tool_use" } },
     { msg: { content: [{ type: "text", text: "A fever over three days should be seen by a doctor today." }], stop_reason: "end_turn" } }];

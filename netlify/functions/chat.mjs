@@ -348,7 +348,18 @@ export default async (req, context) => {
   // Provider streaming is used only when text will be released as it arrives (the "stream" policy). Answers shown only
   // once complete (held, JSON clients, rewrites) use one plain request: far less CPU per request on Cloudflare's free
   // plan (staging 2026-12-05: parsing every event of held answers pushed requests over the limit, "exceededResources").
-  const generate = async (sys, { signal, onText } = {}) => {
+  // The other way round: an answer written without the respond tool has no urgency, so it would default to "routine"
+  // (staging evaluation run-2026-12-05T0154: under-triage on MED-004/005/013). The written answer is sent back and the
+  // model is asked for the details only, in one plain request.
+  const withDetails = async (r, sys, signal) => {
+    if (r.ended !== "complete" || !r.text.trim() || r.toolInput) return r;
+    const d = await messageOnce(cfg, { system: sys, tools: [TOOL], maxTokens: 1500, signal, messages: [...turns, { role: "assistant", content: r.text },
+      { role: "user", content: "Now call the respond tool once with the details of the answer you just wrote (urgency and the other fields). Do not write anything else." }] });
+    return { ...r, toolInput: d.toolInput, toolName: d.toolName, details_missing: true,
+      usage: { input_tokens: (r.usage.input_tokens || 0) + (d.usage.input_tokens || 0), output_tokens: (r.usage.output_tokens || 0) + (d.usage.output_tokens || 0) } };
+  };
+  const generate = async (sys, { signal, onText } = {}) => withDetails(await generateText(sys, { signal, onText }), sys, signal);
+  const generateText = async (sys, { signal, onText } = {}) => {
     const call = onText ? streamClaude : messageOnce;
     const r = await call(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
     if (r.ended !== "complete" || r.text.trim() || !r.toolInput || r.toolName !== TOOL.name) return r;

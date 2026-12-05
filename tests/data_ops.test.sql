@@ -141,6 +141,25 @@ select pg_temp.expect((select delivery is null and stream_end is null and ttft_m
 select pg_temp.expect(public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->>'ttft_p50_ms' = '900'
   and public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->'delivery'->>'stream' = '1'
   and public.admin_ai_chat_activity('d0000000-0000-0000-0000-0000000000f1', 24)->'streaming'->'ends'->>'stopped_by_guard' = '1', 'the admin summary reports streaming, endings and time to first token');
+
+-- ── alerts from real answers (20261206000000): an empty Anthropic balance must not go unnoticed ──
+delete from private.ai_chat_events; delete from private.admin_alerts where rule like 'ai\_answer%';
+select private.evaluate_alerts();
+select pg_temp.expect(not exists (select 1 from private.admin_alerts where rule like 'ai\_answer%'), 'no AI answer alert without failed answers');
+select public.ai_chat_event_add('{"status":502,"error":"insufficient_credits"}'::jsonb);
+select private.evaluate_alerts();
+select pg_temp.expect((select severity = 'critical' and message like '%out of credit%Claude Console%' and measured->>'error' = 'insufficient_credits' from private.admin_alerts where rule = 'ai_answers_blocked' and status <> 'resolved'),
+  'one answer refused for credit opens a critical alert that names the fix');
+select private.evaluate_alerts();
+select pg_temp.expect((select count(*) from private.admin_alerts where rule = 'ai_answers_blocked' and status <> 'resolved') = 1, 're-checking does not duplicate it');
+delete from private.ai_chat_events; delete from private.admin_alerts where rule like 'ai\_answer%';
+select public.ai_chat_event_add('{"status":200}'::jsonb), public.ai_chat_event_add('{"status":200}'::jsonb), public.ai_chat_event_add('{"status":200}'::jsonb),
+       public.ai_chat_event_add('{"status":502,"error":"ai_busy"}'::jsonb), public.ai_chat_event_add('{"status":502,"error":"bad_output"}'::jsonb);
+select private.evaluate_alerts();
+select pg_temp.expect((select severity = 'warning' and message = '2 of 5 assistant answers failed in the last hour' from private.admin_alerts where rule = 'ai_answer_failures'), '40% of answers failing raises a warning');
+select pg_temp.expect(not exists (select 1 from private.admin_alerts where rule = 'ai_answers_blocked'), 'busy or malformed answers are not reported as a billing or key problem');
+select pg_temp.expect((select string_agg(measured::text, '') from private.admin_alerts where rule like 'ai\_answer%') !~ '[a-z]{12,} [a-z]', 'alerts hold codes and counts only');
+delete from private.admin_alerts where rule like 'ai\_answer%';
 delete from private.ai_chat_events;
 insert into public.documents (user_id, client_id, title, category, source, fields) values
   ('d0000000-0000-0000-0000-0000000000a1', 900201, 'Thyroid test – fictional lab (scanned)', 'Lab report', 'upload', '{}');

@@ -184,4 +184,8 @@ do $$ begin
 end $$;
 select pg_temp.expect(not has_function_privilege('anon', 'private.schedule_jobs(text)', 'execute') and not has_function_privilege('authenticated', 'private.schedule_jobs(text)', 'execute')
   and not has_function_privilege('service_role', 'private.schedule_jobs(text)', 'execute'), 'no API role can change the schedule');
+-- row-security rules read the signed-in user once per query (20261211010000)
+select pg_temp.expect(not exists (select 1 from pg_policies where schemaname in ('public','private','storage')
+  and (coalesce(qual,'') || coalesce(with_check,'')) ~ '(?<!SELECT )auth\.(uid|jwt|role)\(\)'), 'every owner rule reads the user once per query');
+select pg_temp.expect((select count(*) from pg_policies where schemaname = 'public' and (coalesce(qual,'') || coalesce(with_check,'')) ~ 'SELECT auth\.uid\(\)') >= 40, 'and the owner rules are all still there');
 \echo 'data_ops tests: all passed'

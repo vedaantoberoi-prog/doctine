@@ -181,7 +181,12 @@ try {
     check("phone: the same account is signed in on the phone-sized browser", ok);
     if (!ok) { if (OUT) await pp.screenshot({ path: `${OUT}/stream-phone-signin.png` }); throw new Error("phone sign-in failed"); }
     await pp.evaluate("go('chat')"); await pp.waitForTimeout(400);
-    await pp.waitForSelector("#ci", { state: "visible", timeout: 15000 });
+    const ciOk = await pp.waitForSelector("#ci", { state: "visible", timeout: 15000 }).then(() => true, () => false);
+    if (!ciOk) {
+      const why = await pp.evaluate("JSON.stringify({view:S.view,ci:!!document.getElementById('ci'),ciBox:(()=>{const c=document.getElementById('ci');if(!c)return null;const r=c.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),getComputedStyle(c).visibility,getComputedStyle(c).display]})(),text:(document.getElementById('view')||document.body).innerText.slice(0,300)})");
+      if (OUT) await pp.screenshot({ path: `${OUT}/stream-phone-noinput.png` });
+      throw new Error("phone: the chat box is not visible: " + why);
+    }
     pg2 = pp;
     let paused = null, jumpSeen = false, jumpedGap = null, followGap = 0;
     const jump = () => pp.evaluate("(()=>{const j=document.getElementById('jumplatest');return !!j&&!j.hidden})()");

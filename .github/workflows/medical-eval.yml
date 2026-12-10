@@ -9,6 +9,7 @@ on:
     inputs:
       url: { description: "Staging site to evaluate", default: "https://doctine-staging.pages.dev", required: true }
       expect_commit: { description: "Stop unless the site serves this full commit (leave empty to record whatever it serves)", default: "", required: false }
+      only: { description: "Run only these case ids or categories, comma-separated (empty = all; e.g. PRS-008 to re-check one case cheaply)", default: "", required: false }
 permissions:
   contents: write
 concurrency: { group: medical-eval, cancel-in-progress: false }
@@ -26,6 +27,7 @@ jobs:
           DOCTINE_URL: ${{ inputs.url }}
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
           EXPECT_COMMIT: ${{ inputs.expect_commit }}
+          EVAL_ONLY: ${{ inputs.only }}
           EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
           REPORT_DIR: reports
         run: node tests/live-eval.mjs

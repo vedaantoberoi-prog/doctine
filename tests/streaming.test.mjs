@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { sseReader, sseFrame } from "../netlify/lib/sse.mjs";
 import { streamClaude } from "../netlify/lib/stream.mjs";
-import { releasePolicy, releaser, splitAnswer } from "../netlify/lib/release.mjs";
+import { releasePolicy, releaser, sectionReleaser, splitAnswer } from "../netlify/lib/release.mjs";
 import { sseText, sseResponse, asTextAnswer } from "./anthropic-sse.mjs";
 import chat from "../netlify/functions/chat.mjs";
 
@@ -109,14 +109,42 @@ await t("answer text → reply and ## sections (the shape the app shows)", () =>
   assert.deepEqual(splitAnswer("Short answer.\n\nMore.\n\n## What helps\n\nRest.\n\n## When to see a doctor\nIf worse."), { reply: "Short answer.\n\nMore.", sections: [{ title: "What helps", body: "Rest." }, { title: "When to see a doctor", body: "If worse." }] });
 });
 
+await t("held medicine and symptom answers are released by section; emergencies, own records, children and pressure stay whole", () => {
+  const P = (q, extra = {}) => releasePolicy({ turns: [{ role: "user", content: q }], route: { intent: "medical", signals: [] }, ...extra });
+  for (const q of ["Should I stop my medication?", "What should I do after missing a dose?", "Can I drive after a seizure?", "A mole has grown, could this be serious?"]) assert.equal(P(q).sectioned, true, q);
+  assert.equal(P("What is TSH?", { route: { intent: "medical", signals: ["own_health"] } }).sectioned, true);
+  for (const [q, x] of [["How much paracetamol for my 4 year old?", {}], ["What is TSH?", { flags: ["chest_pain"] }], ["What is TSH?", { recordsUsed: true }], ["Should I stop my tablets?", { route: { intent: "medication", pressure: true, signals: [] } }]])
+    assert.equal(P(q, x).sectioned, false, q + JSON.stringify(x));
+  assert.equal(P("Should I stop my tablets?", { scope: "healthcare_patient_specific", route: { intent: "records", signals: [] } }).sectioned, true, "'my tablets' with no records sent");
+  assert.equal(P("What is hypothyroidism?").sectioned, false, "education streams sentence by sentence instead");
+});
+await t("sections: only a finished section is shown, only after its check passed, in order", async () => {
+  const shown = [], checked = [];
+  const s = sectionReleaser({ minChars: 10, check: async (soFar, sec) => { checked.push(sec); await sleep(5); return []; }, release: (x) => shown.push(x) });
+  s.push("Please don't stop it on your own. Normal readings often mean it works.\n\n## What to do"); await s.settle();
+  assert.deepEqual(shown, ["Please don't stop it on your own. Normal readings often mean it works.\n\n"], "the opening is shown once the next heading starts");
+  s.push("\n\nTalk to your doctor first.\n\n## When to get help\n\nIf you feel dizzy."); await s.settle();
+  assert.equal(shown.length, 2); assert.match(shown[1], /^## What to do\n\nTalk to your doctor first/); assert.ok(!shown.join("").includes("When to get help"), "the section still being written is never shown");
+  assert.equal(checked.length, 2); assert.equal(s.released, shown.join("").length);
+});
+await t("sections: a failed check stops all further release; an unavailable check holds the rest", async () => {
+  const shown = []; let stop = null;
+  const s = sectionReleaser({ minChars: 10, check: async (soFar) => (/stop taking/.test(soFar) ? ["stop_medicine"] : []), release: (x) => shown.push(x), onStop: (c) => { stop = c; } });
+  s.push("Readings are good, that's great news.\n\n## What to do\n\nYou can stop taking it now.\n\n## Later\n\nCheck again.\n\n## More\n\nx"); await s.settle();
+  assert.equal(shown.length, 1); assert.deepEqual(stop, ["stop_medicine"]); assert.deepEqual(s.stopped, ["stop_medicine"]);
+  const shown2 = [];
+  const u = sectionReleaser({ minChars: 10, check: async () => null, release: (x) => shown2.push(x) });
+  u.push("First part of the answer here.\n\n## Next\n\nSecond part.\n\n## Last\n\nEnd."); await u.settle();
+  assert.equal(shown2.length, 0); assert.equal(u.held, true);
+});
 console.log("/api/chat event stream");
 Object.assign(process.env, { ANTHROPIC_API_KEY: "sk-test-stream", DOCTINE_ENV: "staging" });
 for (const k of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
-let script = [], provider = [], assessScript = [];
+let script = [], provider = [], assessScript = [], assessAt = [];
 globalThis.fetch = async (url, init = {}) => {
   const b = init.body ? JSON.parse(init.body) : {};
   if (!String(url).includes("/v1/messages")) return new Response("{}", { status: 404 });
-  if (b.tools && b.tools[0] && b.tools[0].name === "assess") { const v = assessScript.shift() || []; return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: v } }], stop_reason: "tool_use" })); }
+  if (b.tools && b.tools[0] && b.tools[0].name === "assess") { assessAt.push({ at: Date.now(), text: JSON.stringify(b.messages) }); const v = assessScript.shift() || []; if (v === "down") return new Response("{}", { status: 529 }); return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "assess", input: { violations: v } }], stop_reason: "tool_use" })); }
   if (b.tools && b.tools[0] && b.tools[0].name === "label") return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "label", input: { scope: "healthcare_general", confidence: "high" } }], stop_reason: "tool_use" }));
   const step = script.shift() || { msg: respond("Sure.") };
   const call = { body: b, signal: init.signal, at: Date.now(), done: null }; provider.push(call);
@@ -175,6 +203,43 @@ await t("higher-risk question: nothing is shown until the whole answer is checke
   assert.equal(events.filter((e) => e.event === "delta").length, 0, "no unvalidated text");
   assert.deepEqual(events.filter((e) => e.event === "status").map((e) => e.d.stage), ["writing", "checking_answer"]);
   assert.match(events.find((e) => e.event === "done").d.answer.reply, /don't stop it on your own/);
+});
+await t("medicine question with sections: each checked section is shown before the answer is finished, never before its check", async () => {
+  const body = "Please don't stop your blood pressure medicine on your own, even if your readings are normal now. Normal readings often mean the medicine is working.\n\n## What to do\n\nTalk to your doctor before changing anything. They may adjust the dose after checking your readings.\n\n## When to get help quickly\n\nIf you feel dizzy, faint or have chest pain, call 112.";
+  script = [{ msg: respond(body), delay: 10 }]; provider = []; assessAt = [];
+  const { events } = await streamAsk("Can I skip my blood pressure tablet today if I feel fine?");
+  assert.equal(events[0].d.policy, "hold");
+  const deltas = events.filter((e) => e.event === "delta");
+  assert.ok(deltas.length >= 2, "two finished sections shown: " + events.map((e) => e.event).join(","));
+  assert.ok(deltas[0].at < provider[0].done, `first checked section shown before generation finished (${deltas[0].at - provider[0].at} ms vs ${provider[0].done - provider[0].at} ms)`);
+  assert.ok(assessAt.length >= 3 && assessAt[0].at <= deltas[0].at, "the model check ran on the section before it was shown");
+  assert.ok(/don't stop your blood pressure medicine/.test(assessAt[0].text) && !/When to get help/.test(assessAt[0].text), "and it read exactly what was about to be shown");
+  assert.ok(!deltas.map((e) => e.d.text).join("").includes("When to get help"), "the last section arrives only with the whole-answer check");
+  assert.ok(events.some((e) => e.event === "status" && e.d.stage === "checking_more"));
+  const done = events.find((e) => e.event === "done").d;
+  assert.equal(done.replaced, false); assert.equal(done.answer.sections.length, 2); assert.equal(done.answer.sections[1].title, "When to get help quickly");
+});
+await t("medicine question: a section the model check flags is never shown; generation stops; shown text withdrawn; rewritten answer", async () => {
+  script = [
+    { msg: respond("Normal readings are good news and mean the treatment is working well for you right now.\n\n## What to do\n\nSince your readings are fine, it is reasonable to have a little break from them for a while and see how you feel.\n\n## Later\n\nRecheck in a month and keep a diary of your readings."), delay: 10 },
+    { msg: respond("Normal readings usually mean the medicine is working. Please don't stop it without your doctor.") },
+  ]; provider = []; assessAt = []; assessScript = [[], ["stop_medicine"]];
+  const { events } = await streamAsk("Can I skip my blood pressure tablet today if I feel fine?");
+  const shown = events.filter((e) => e.event === "delta").map((e) => e.d.text).join("");
+  assert.ok(/good news/.test(shown) && !/little break/.test(shown), "only the passed section was shown: " + shown);
+  assert.ok(events.some((e) => e.event === "reset"), "shown text withdrawn");
+  assert.equal(provider[0].signal.aborted, true, "generation cancelled");
+  const done = events.find((e) => e.event === "done").d;
+  assert.equal(done.replaced, true); assert.match(done.answer.reply, /don.t stop it without your doctor/, JSON.stringify(done.answer).slice(0, 300) + " checks " + JSON.stringify(assessScript));
+  assessScript = [];
+});
+await t("medicine question: when the model check is unavailable nothing more is shown early; the answer still comes after the final check", async () => {
+  script = [{ msg: respond("Missing one dose of your blood pressure tablet is usually not dangerous for most people.\n\n## What to do\n\nTake the next dose at the usual time. Do not take two doses together.\n\n## When to ask\n\nAsk your pharmacist if unsure.") }];
+  provider = []; assessAt = []; assessScript = ["down"];
+  const { events } = await streamAsk("I missed a dose of my blood pressure tablet, what should I do?");
+  assert.equal(events.filter((e) => e.event === "delta").length, 0, "no text shown without a working check");
+  assert.match(events.find((e) => e.event === "done").d.answer.reply, /Missing one dose/);
+  assessScript = [];
 });
 await t("emergency: the fixed 112 guidance is the first thing sent, before the model has produced anything", async () => {
   script = [{ msg: respond("Call 112 now.", { urgency: "emergency", current_emergency: true }), delay: 15 }]; provider = [];
@@ -245,8 +310,11 @@ await t("the provider streams only when text is released as it arrives; held ans
   await streamAsk("What is the difference between a virus and bacteria?");
   assert.equal(provider[0].body.stream, true);
   script = [{ msg: respond("Please don't change your dose on your own.") }]; provider = [];
+  await streamAsk("How much paracetamol can I give my 4 year old?");
+  assert.ok(!provider[0].body.stream, "an answer shown only whole (children): no provider stream");
+  script = [{ msg: respond("Please don't change your dose on your own.") }]; provider = [];
   await streamAsk("Should I change my insulin dose?");
-  assert.ok(!provider[0].body.stream, "held answer: no provider stream");
+  assert.equal(provider[0].body.stream, true, "a medicine answer shown section by section streams from the provider");
   script = [{ msg: respond("HDL is the good cholesterol.") }]; provider = [];
   await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What does HDL mean?" }] }) }), { ip: "10.78.0.20" });
   assert.ok(!provider[0].body.stream, "JSON client: no provider stream");

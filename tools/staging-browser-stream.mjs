@@ -6,7 +6,7 @@
  * answer area every ~50 ms and the network events for /api/chat, so it can show that:
  *   1. an education answer's first safe words are on screen BEFORE the server has finished sending the response,
  *      and the text grows in several steps (not one final paint);
- *   2. a medicine question shows progress only, and its text appears only once the whole answer was checked;
+ *   2. a medicine question shows progress first, then each section once it was checked, before the answer finishes;
  *   3. an emergency shows the 112 guidance before the answer finishes;
  *   4. each finished answer is one message, not marked incomplete, with its "##" sections rendered.
  * Refuses to run against production. Writes reports/staging-browser-stream.json and screenshots when REPORT_DIR is set.
@@ -116,14 +116,18 @@ try {
     !(await isLive()) && !/This answer is incomplete/.test(v1) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === 1 && (await pg.$$("#view section h3")).length >= 1);
 
   // 2 · medicine question: held until checked
-  let heldText = false, sawStatus = false;
+  let sawStatus = false;
   const qb = await ask("Can I stop taking my blood pressure tablets now that my readings are normal?", {
-    watch: (s) => { if (s.live && s.len > 0) heldText = true; if (s.live && /Checking the answer|preparing your answer|Preparing/i.test(s.v)) sawStatus = true; },
+    watch: (s) => { if (s.live && /Checking the|preparing your answer|Preparing/i.test(s.v)) sawStatus = true; },
   });
   const v2 = await view();
   const li = qb.samples.findIndex((s) => s.live), shown = li >= 0 ? qb.samples.slice(li).find((s) => !s.live) : null;
   measures.medicine = qb.net.req ? { answer_shown_ms: shown ? shown.t - qb.net.req : null, response_finished_ms: qb.net.end - qb.net.req } : null;
-  check("a medicine question showed progress only, with no answer text before it was checked", !heldText && sawStatus, `text before check: ${heldText}, progress shown: ${sawStatus}`);
+  const firstMed = qb.samples.find((x) => x.live && x.len > 0), statusFirst = qb.samples.findIndex((x) => x.live && /Checking|preparing/i.test(x.v));
+  measures.medicine.first_visible_ms = firstMed && qb.net.req ? firstMed.t - qb.net.req : null;
+  check("a medicine question showed progress first, then checked sections before the answer finished",
+    sawStatus && statusFirst >= 0 && (!firstMed || qb.samples.indexOf(firstMed) > statusFirst) && !!(firstMed && qb.net.end && firstMed.t < qb.net.end - 500),
+    `progress shown: ${sawStatus}, first checked text at ${measures.medicine.first_visible_ms} ms, response finished at ${measures.medicine.response_finished_ms} ms`);
   check("the checked medicine answer then appeared complete", !/This answer is incomplete/.test(v2) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === 2);
 
   // 3 · emergency: 112 first

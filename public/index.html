@@ -1482,11 +1482,11 @@ function ansText(t){return String(t||'').split(/\n{2,}/).map(x=>x.trim()).filter
  if(h){const rest=x.split('\n').slice(1).join('\n').trim();return`<h3 class="text-sm font-semibold text-[var(--tealtx)]">${esc(h[1])}</h3>${rest?`<p class="leading-relaxed text-sm">${esc(rest).replace(/\n/g,'<br>')}</p>`:''}`}
  return`<p class="leading-relaxed">${esc(x).replace(/\n/g,'<br>')}</p>`}).join('')}
 addEventListener('pagehide',()=>{if(S.abort)S.abort.abort()}); // leaving the page stops generation too
-const LIVE_STAGE={preparing:'Doctine is preparing your answer',writing:'Doctine is preparing your answer',checking_answer:'Checking the answer before showing it'};
+const LIVE_STAGE={preparing:'Doctine is preparing your answer',writing:'Doctine is preparing your answer',checking_answer:'Checking the answer before showing it',checking_more:'Checking the next part before showing it'};
 let livePaint=0;
 function paintLive(m){if(livePaint)return;livePaint=requestAnimationFrame(()=>{livePaint=0;const el=document.getElementById('live-ans');if(!el||!m.live){render();return}
  const box=$('#msgs'),near=box?box.scrollHeight-box.scrollTop-box.clientHeight<120:false;el.innerHTML=ansText(m.p.reply);
- const st=document.getElementById('live-st');if(st)st.hidden=!!m.p.reply;if(box&&near)box.scrollTop=box.scrollHeight})}
+ const st=document.getElementById('live-st');if(st)st.hidden=!!m.p.reply&&m.live.policy!=='hold';if(box&&near)box.scrollTop=box.scrollHeight})}
 async function readAnswerStream(r,q,turnId,ac){
  const m={r:'a',p:{reply:'',sections:[],urgency:'routine',record_claims:[]},map:S.ctxMap||{},live:{stage:'preparing',policy:null,turn:turnId}};
  S.msgs.push(m);render();
@@ -1823,7 +1823,7 @@ function ansView(x,last){const p=x.p,em=p.urgency==='emergency',lv=x.live;if(p.a
  const claims=(p.record_claims||[]).map(c=>{const m=x.map[c.source];return`<li>${esc(c.text)}${m?` <button class="tag underline" data-rep="${m.rid}">${esc(m.title)}${m.date?', '+esc(m.date):''}</button>`:''}</li>`}).join('');
  return`<div class="max-w-[94%] space-y-3">${em?'<div class="err"><b>This may need urgent help.</b> Call 112 (India) or your local emergency number, or go to the nearest emergency department now.</div>':''}
  <div class="card p-4 space-y-3"><div class="flex flex-wrap items-center gap-2"><span class="tag">AI assistant</span><span class="text-xs text-[var(--mute)]">General information, not a diagnosis</span>${p.urgency==='same_day'?'<span class="tag" style="background:#fff0d6;color:#7a4a00">Best seen by a clinician today</span>':''}</div>
- ${lv?`<div id="live-ans" aria-live="polite">${p._notice?ansText(p.reply):ansText(p.reply)}</div><div id="live-st" class="inline-flex items-center gap-2 text-sm text-[var(--mute)]" ${p.reply&&!p._notice?'hidden':''}><span class="dot">●</span><span class="dot" style="animation-delay:.2s">●</span><span class="dot" style="animation-delay:.4s">●</span> ${p._notice?'Doctine is preparing a fuller answer':esc(LIVE_STAGE[lv.stage]||LIVE_STAGE.preparing)}</div><div class="text-xs text-[var(--mute)]">${lv.reset?'Doctine’s safety check withdrew the first draft; a checked answer is on its way. ':''}<button class="underline" id="stop">Stop</button></div>`:ansText(p.reply)}
+ ${lv?`<div id="live-ans" aria-live="polite">${p._notice?ansText(p.reply):ansText(p.reply)}</div><div id="live-st" class="inline-flex items-center gap-2 text-sm text-[var(--mute)]" ${p.reply&&!p._notice&&lv.policy!=='hold'?'hidden':''}><span class="dot">●</span><span class="dot" style="animation-delay:.2s">●</span><span class="dot" style="animation-delay:.4s">●</span> ${p._notice?'Doctine is preparing a fuller answer':esc(LIVE_STAGE[lv.stage]||LIVE_STAGE.preparing)}</div><div class="text-xs text-[var(--mute)]">${lv.reset?'Doctine’s safety check withdrew the first draft; a checked answer is on its way. ':''}<button class="underline" id="stop">Stop</button></div>`:ansText(p.reply)}
  ${p.incomplete?`<div class="warn" role="status"><b>This answer is incomplete.</b> ${p.incomplete==='cancelled'?'You stopped it':'It was interrupted'} before it finished, so don’t rely on it. It wasn’t saved. <button class="underline" data-retry="1">Try again</button></div>`:''}
  ${p._replaced?'<p class="text-xs text-[var(--mute)]">Doctine’s safety check withdrew the first draft of this answer and replaced it with this one.</p>':''}
  ${(p.sections||[]).map(s=>`<section><h3 class="text-sm font-semibold text-[var(--tealtx)]">${esc(s.title)}</h3><div class="text-sm mt-1">${paras(s.body)}</div></section>`).join('')}

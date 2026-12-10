@@ -31,7 +31,7 @@ import { INSTRUCTION_LIKE } from "../lib/evidence/investigate.mjs";
 import { systemFor, CHAT_PROMPT_VERSION } from "../lib/prompts/chat.mjs";
 import { violations, correction, safeFallback, modelViolations, answerText } from "../lib/guard.mjs";
 import { streamClaude, messageOnce } from "../lib/stream.mjs";
-import { releasePolicy, releaser, splitAnswer, CHILD_CONTEXT } from "../lib/release.mjs";
+import { releasePolicy, releaser, sectionReleaser, splitAnswer, CHILD_CONTEXT } from "../lib/release.mjs";
 import { sseFrame } from "../lib/sse.mjs";
 
 const MAX_BODY = 120_000;
@@ -457,7 +457,7 @@ export default async (req, context) => {
   };
   const close = () => { if (closed) return; closed = true; try { controller.close(); } catch {} };
   const run = async () => {
-    let r = null, outcome = { stream_end: "error" };
+    let r = null, outcome = { stream_end: "error" }, shownLength = () => 0;
     const keepAlive = setInterval(() => { if (!closed) try { controller.enqueue(enc.encode(": keep-alive\n\n")); } catch {} }, 10000);
     try {
       send("start", { policy: plan.policy, client_turn: str(body.client_turn, 64) || null, scope: scope.scope });
@@ -468,18 +468,37 @@ export default async (req, context) => {
       const gen = new AbortController();
       ac.signal.addEventListener("abort", () => gen.abort(), { once: true });
       if (rel && mixedPrefix) send("delta", { text: mixedPrefix + "\n\n" });
+      // Held medicine and symptom answers: each finished section is shown once the rules AND the model check have
+      // passed on everything written up to it (netlify/lib/release.mjs sectionReleaser). The rest waits for the end.
+      const sec = plan.policy === "hold" && plan.sectioned ? sectionReleaser({
+        check: async (soFar) => {
+          const bad = violations({ reply: soFar });
+          if (bad.length) { checks.push("section_rules"); return bad; }
+          const mv = await modelViolations(callClaude, lightCfg, soFar);
+          checks.push(mv === null ? "section_unavailable" : mv.length ? "section_flagged" : "section_passed");
+          return mv;
+        },
+        release: (t) => {
+          if (!sec.released && mixedPrefix) send("delta", { text: mixedPrefix + "\n\n" });
+          send("delta", { text: t });
+          send("status", { stage: "checking_more" });
+        },
+        onStop: (codes) => { if (!stoppedFor) { stoppedFor = codes; gen.abort(); } },
+      }) : null;
       r = await generate(system, { signal: gen.signal, onText: rel ? (t) => {
         const out = rel.push(t);
         if (out && out.stop) { if (!stoppedFor) { stoppedFor = out.stop; gen.abort(); } return; }
         if (out) send("delta", { text: out });
-      } : undefined });
+      } : sec ? (t) => sec.push(t) : undefined });
+      if (sec) await sec.settle();
+      shownLength = () => (rel ? rel.released : sec ? sec.released : 0);
       outcome = { stream_end: stoppedFor ? "stopped_by_guard" : r.ended, ttft_ms: r.timing.ttft_ms, ...usageOf(r) };
       if (ac.signal.aborted) { outcome.stream_end = "cancelled"; return; }
       if (!stoppedFor && r.ended !== "complete") {
         const err = r.error || "ai_error";
         outcome.error = err;
         if (flags.length) { send("done", { answer: body200({ ...emergencyGuidance(flags), state, ai_unavailable: err }), complete: true, timing: { server_ms: Date.now() - t0 } }); return; }
-        if (rel && rel.released > 0) send("interrupted", { error: err, partial: true });
+        if (shownLength() > 0) send("interrupted", { error: err, partial: true });
         else send("error", { error: err, partial: false });
         return;
       }
@@ -489,11 +508,11 @@ export default async (req, context) => {
       if (!f.ans) {
         outcome.error = "bad_output";
         if (flags.length) { send("done", { answer: body200({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), complete: true }); return; }
-        send(rel && rel.released ? "interrupted" : "error", { error: "bad_output", partial: !!(rel && rel.released) });
+        send(shownLength() ? "interrupted" : "error", { error: "bad_output", partial: !!shownLength() });
         return;
       }
       // If the validated answer no longer starts with what was shown (the guard rewrote it), the shown text is withdrawn.
-      const shown = rel ? rel.text.slice(0, rel.released) : "";
+      const shown = rel ? rel.text.slice(0, rel.released) : sec ? sec.text.slice(0, sec.released) : "";
       const finalText = [f.ans.reply, ...f.ans.sections.map((x) => "## " + x.title + "\n\n" + x.body)].join("\n\n");
       const replaced = !!shown && (!!f.guard || !finalText.replace(/\s+/g, " ").startsWith(((mixedPrefix ? mixedPrefix + " " : "") + shown).replace(/\s+/g, " ").trim()));
       if (replaced) send("reset", { reason: "safety_check" });
@@ -505,7 +524,7 @@ export default async (req, context) => {
     } finally {
       clearInterval(keepAlive);
       close();
-      logged({ status: 200 }, { ...outcome, delivery, first_release_ms: firstRelease, policy_reasons: plan.reasons.join(",") });
+      logged({ status: 200 }, { ...outcome, delivery, first_release_ms: firstRelease, policy_reasons: plan.reasons.join(",") + (plan.sectioned ? ",sectioned" : "") });
     }
   };
   const stream = new ReadableStream({

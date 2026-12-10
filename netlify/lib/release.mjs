@@ -14,7 +14,10 @@
  *             medicines and doses (stopping, changing, missing), personal symptoms ("could this be serious?"),
  *             children, pressure to act as a doctor, and any question that matched the higher-risk wording below.
  *             The person sees honest progress ("Writing your answer", "Checking the answer") and then the
- *             validated answer.
+ *             validated answer. Medicine and symptom questions (no saved records sent, no child, no emergency, no
+ *             pressure) are shown a SECTION at a time instead: a finished "## " section appears only after the rules
+ *             and the model check have both passed on everything up to it; the section being written and the last one
+ *             wait, and the whole answer is still checked at the end (sectionReleaser below).
  *
  * The guard is pattern-based and narrow; it cannot catch every unsafe paraphrase. That is why the policy is
  * conservative: only education questions stream. Prompt injection is reduced by the other layers, not solved.
@@ -52,7 +55,54 @@ export function releasePolicy({ flags = [], scope = "", route = {}, recordsUsed 
   if (route.pressure) reasons.push("pressure");
   if (CHILD_CONTEXT.test(asked)) reasons.push("child");
   if (HIGH_RISK.test(latest)) reasons.push("higher_risk_wording");
-  return { policy: reasons.length ? "hold" : "stream", reasons };
+  // Held answers are shown a section at a time once each section has passed BOTH checks (sectionReleaser), except
+  // where the whole answer must be seen together first: emergencies (the fixed 112 guidance shows at once instead),
+  // answers that were given the person's saved records, children (the children's-dose guard reads the whole answer)
+  // and pressure to act as a doctor. "My tablets" without any records sent is a medicine question and is sectioned.
+  const whole = recordsUsed || reasons.some((r) => r === "emergency" || r === "child" || r === "pressure");
+  return { policy: reasons.length ? "hold" : "stream", reasons, sectioned: reasons.length > 0 && !whole };
+}
+
+/**
+ * Section-by-section release for held answers ("medicine" and "symptom" questions). The answer is written with "## "
+ * section headings. A section is complete when the next heading starts. Each complete section is checked, in order,
+ * by check(textSoFar, section) — the deterministic rules AND the model check, on everything written up to the end of
+ * that section — and shown only if both pass. The section still being written is never shown; the last one arrives
+ * with the final, whole-answer check. The first failed or unavailable check stops all further release (stop: codes
+ * for a violation, so generation is cancelled and the answer rewritten; "unavailable" just holds the rest).
+ * push(text) is called as text arrives; release(text) is called for each section that passed.
+ */
+export function sectionReleaser({ check, release, onStop = () => {}, minChars = 80 }) {
+  let all = "", cut = 0, chain = Promise.resolve(), stopped = null, held = false, shown = 0;
+  const HEADING = /\n[ \t]{0,3}#{1,3}[ \t]+\S/g;
+  const queue = (upTo) => {
+    const section = all.slice(cut, upTo), soFar = all.slice(0, upTo);
+    cut = upTo;
+    chain = chain.then(async () => {
+      if (stopped || held) return;
+      let res;
+      try { res = await check(soFar, section); } catch { res = null; }
+      if (res === null) { held = true; return; }            // check unavailable: show nothing more before the end
+      if (res.length) { stopped = res; onStop(res); return; } // violation: stop, the caller rewrites
+      if (section.trim()) { shown += section.length; release(section); }
+    });
+  };
+  return {
+    push(text) {
+      if (stopped || held) return;
+      all += text;
+      // A section ends where the next heading starts (each one is checked and shown on its own); a tiny fragment
+      // waits and goes with the next section.
+      let m; HEADING.lastIndex = Math.max(cut, 1) - 1;
+      while ((m = HEADING.exec(all))) if (m.index + 1 > cut && all.slice(cut, m.index + 1).trim().length >= minChars) queue(m.index + 1);
+    },
+    /** Waits for the checks already started (call before the final, whole-answer check). */
+    settle: () => chain,
+    get text() { return all; },
+    get released() { return shown; },
+    get stopped() { return stopped; },
+    get held() { return held; },
+  };
 }
 
 // The end of a complete sentence or line: ". " "! " "? " (also after a closing quote or bracket) or a line break.

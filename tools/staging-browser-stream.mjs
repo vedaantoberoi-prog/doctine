@@ -172,14 +172,16 @@ try {
   }
   // 5 · phone: follows while writing; scrolling up pauses it and offers Jump to latest; Jump resumes it
   {
-    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    // The same signed-in session (copied from the desktop browser), so the phone doesn't sign in a second time.
+    const pctx = await browser.newContext({ storageState: await ctx.storageState(), viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await pctx.addInitScript(timing);
     const pp = await pctx.newPage(); pp.on("pageerror", (e) => errs.push(e.message)); listen(pp);
-    await pp.goto(base + "/", { waitUntil: "load" }); await pp.waitForTimeout(800);
-    if (await pp.$("[data-auth=login]")) { await pp.click("[data-auth=login]"); await pp.waitForTimeout(200); }
-    await pp.fill("#lf [name=email]", email); await pp.fill("#lf [name=pw]", password); await pp.click("#lf button.pri");
+    await pp.goto(base + "/", { waitUntil: "load" });
     let ok = false; for (let i = 0; i < 60 && !ok; i++) { await pp.waitForTimeout(250); ok = await pp.evaluate("typeof CLOUD!=='undefined'&&!!CLOUD.uid").catch(() => false); }
-    await pp.evaluate("go('chat')"); await pp.waitForTimeout(300);
+    check("phone: the same account is signed in on the phone-sized browser", ok);
+    if (!ok) { if (OUT) await pp.screenshot({ path: `${OUT}/stream-phone-signin.png` }); throw new Error("phone sign-in failed"); }
+    await pp.evaluate("go('chat')"); await pp.waitForTimeout(400);
+    await pp.waitForSelector("#ci", { state: "visible", timeout: 15000 });
     pg2 = pp;
     let paused = null, jumpSeen = false, jumpedGap = null, followGap = 0;
     const jump = () => pp.evaluate("(()=>{const j=document.getElementById('jumplatest');return !!j&&!j.hidden})()");

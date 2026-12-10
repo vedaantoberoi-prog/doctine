@@ -233,7 +233,9 @@ export default async (req, context) => {
 
   // Safety first: emergency wording gets fixed guidance even if the AI can't be reached.
   if (!cfg.key) return flags.length ? json({ ...emergencyGuidance(flags), state, ai_unavailable: "not_configured" }) : json({ error: "not_configured", missing: ["ANTHROPIC_API_KEY"] }, 503);
-  const rl = await checkRate(req, context, "chat", { ai: true });
+  // The rate limit (which also identifies the signed-in person) and the admin switch are read at the same time, so the
+  // answer can start one database round trip sooner. Their results are applied in the same order as before.
+  const [rl, switchedOff] = await Promise.all([checkRate(req, context, "chat", { ai: true }), aiSwitchedOff()]);
   const t0 = Date.now();
   let ctxInfo = { source: "none", items: 0 };
   const marks = {}; // privacy-safe phase timings (milliseconds only)
@@ -259,7 +261,7 @@ export default async (req, context) => {
   if (accountsOn && rl.who !== "user" && rl.who !== "eval") return flags.length ? json({ ...emergencyGuidance(flags), state, ai_unavailable: "sign_in_required" }) : json({ error: "sign_in_required", message: "Please sign in to use the assistant." }, 401);
 
   // Switched off in the admin console (or maintenance mode): enforced here on the server. Emergency guidance still works.
-  if (await aiSwitchedOff()) return refusal(flags.length ? json({ ...emergencyGuidance(flags), state, ai_unavailable: "ai_paused" }) : json({ error: "ai_paused", message: "The assistant is paused at the moment." }, 503), "ai_paused");
+  if (switchedOff) return refusal(flags.length ? json({ ...emergencyGuidance(flags), state, ai_unavailable: "ai_paused" }) : json({ error: "ai_paused", message: "The assistant is paused at the moment." }, 503), "ai_paused");
 
   // ---- Server-sent events. A client that asks for a stream (Accept: text/event-stream and "stream": true) gets the
   // event stream at once, before the question is classified, records are read or sources searched, so it sees honest

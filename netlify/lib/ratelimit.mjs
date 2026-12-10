@@ -115,14 +115,13 @@ export async function checkRate(req, context, route, { ai = false, env = process
   if (shared) {
     try {
       const subject = hashSubject(subjectRaw, env);
-      for (const [suffix, max, win] of rules) {
-        const r = await sharedHit(`${route}-${who}-${suffix}`, subject, max, win, env, fetchImpl);
-        if (!r.allowed) return { allowed: false, error: "rate_limited", status: 429, retryAfter: Math.max(1, Math.ceil((Date.parse(r.resetAt) - Date.now()) / 1000)), mode: "shared", who };
-      }
-      if (ai) {
-        const r = await sharedHit("ai-all-1d", "all", cap, 86400, env, fetchImpl);
-        if (!r.allowed) return { allowed: false, error: "capacity", status: 503, retryAfter: Math.max(1, Math.ceil((Date.parse(r.resetAt) - Date.now()) / 1000)), mode: "shared", who };
-      }
+      // All windows are counted at once (one round trip instead of one per window, before the answer can start). The
+      // result is the same: the first window that is full, in the order of the rules, decides; the daily AI cap last.
+      const hits = await Promise.all([...rules.map(([suffix, max, win]) => sharedHit(`${route}-${who}-${suffix}`, subject, max, win, env, fetchImpl)),
+        ...(ai ? [sharedHit("ai-all-1d", "all", cap, 86400, env, fetchImpl)] : [])]);
+      const after = (r) => Math.max(1, Math.ceil((Date.parse(r.resetAt) - Date.now()) / 1000));
+      for (let i = 0; i < rules.length; i++) if (!hits[i].allowed) return { allowed: false, error: "rate_limited", status: 429, retryAfter: after(hits[i]), mode: "shared", who };
+      if (ai && !hits[rules.length].allowed) return { allowed: false, error: "capacity", status: 503, retryAfter: after(hits[rules.length]), mode: "shared", who };
       return { allowed: true, mode: "shared", who };
     } catch (e) {
       console.error("[ratelimit] shared limiter unavailable:", e && e.message);

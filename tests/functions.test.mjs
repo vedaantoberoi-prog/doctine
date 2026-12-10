@@ -10,7 +10,7 @@ import chat from "../netlify/functions/chat.mjs";
 import scan from "../netlify/functions/scan.mjs";
 import { emergencyCheck } from "../netlify/lib/safety.mjs";
 import config from "../netlify/functions/config.mjs";
-import { checkRate, _resetTokenCache } from "../netlify/lib/ratelimit.mjs";
+import { checkRate, _resetTokenCache, limitsFor } from "../netlify/lib/ratelimit.mjs";
 import { _resetSettingsCache } from "../netlify/lib/settings.mjs";
 import { CASES, KNOWN_GAPS } from "./safety-cases.mjs";
 import { readFileSync } from "node:fs";
@@ -636,14 +636,17 @@ await test("a network error on the limiter is retried once", async () => {
 });
 await test("a refusal from the database (4xx) is not retried", async () => {
   _resetTokenCache(); limiterSim(); const inner = globalThis.fetch; let hits = 0;
-  globalThis.fetch = async (url, init) => { if (url.endsWith("/rest/v1/rpc/rate_limit_hit")) { hits++; return new Response("{}", { status: 401 }); } return inner(url, init); };
+  const keys = [];
+  globalThis.fetch = async (url, init) => { if (url.endsWith("/rest/v1/rpc/rate_limit_hit")) { hits++; keys.push(JSON.parse(init.body).p_bucket); return new Response("{}", { status: 401 }); } return inner(url, init); };
   const r = await checkRate(rq(null, "4.4.4.8"), { ip: "4.4.4.8" }, "chat", { env: { ...sharedEnv, RATE_LIMIT_REQUIRE_SHARED: "true" } });
-  assert.equal(r.allowed, false); assert.equal(r.error, "limiter_unavailable"); assert.equal(hits, 1);
+  assert.equal(r.allowed, false); assert.equal(r.error, "limiter_unavailable"); assert.ok(hits >= 1); assert.equal(new Set(keys).size, hits, "no window was asked twice");
 });
 await test("a limiter that stays down is tried exactly twice, then refused when shared limiting is required", async () => {
   _resetTokenCache(); const sim = limiterSim({ down: true });
   const r = await checkRate(rq(null, "4.4.4.9"), { ip: "4.4.4.9" }, "chat", { env: { ...sharedEnv, RATE_LIMIT_REQUIRE_SHARED: "true" } });
-  assert.equal(r.allowed, false); assert.equal(r.error, "limiter_unavailable"); assert.equal(sim.calls, 2);
+  assert.equal(r.allowed, false); assert.equal(r.error, "limiter_unavailable");
+  const windows = limitsFor("chat", "ip", { ...sharedEnv }).length; // counted at once: each window is tried twice
+  assert.equal(sim.calls, 2 * windows);
 });
 await test("without Supabase settings, limits are local-only and reported as such", async () => {
   const r = await checkRate(rq(null, "6.6.6.6"), { ip: "6.6.6.6" }, "chat", { env: {} }); assert.equal(r.mode, "local");

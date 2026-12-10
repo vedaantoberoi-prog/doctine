@@ -176,4 +176,12 @@ do $$ begin
   exception when check_violation then null; end;
 end $$;
 delete from public.documents where client_id = 900201;
+-- scheduled jobs (20261211000000): without pg_cron nothing is scheduled; bad addresses are refused; no API role may run it
+select pg_temp.expect((select private.schedule_jobs('https://app.example.test')->>'cron') = 'false', 'without pg_cron, schedule_jobs schedules nothing and says so');
+do $$ begin
+  begin perform private.schedule_jobs('http://example.test/api'); raise exception 'FAILED: a non-https address with a path was accepted';
+  exception when raise_exception then if sqlerrm like 'FAILED%' then raise; end if; end;
+end $$;
+select pg_temp.expect(not has_function_privilege('anon', 'private.schedule_jobs(text)', 'execute') and not has_function_privilege('authenticated', 'private.schedule_jobs(text)', 'execute')
+  and not has_function_privilege('service_role', 'private.schedule_jobs(text)', 'execute'), 'no API role can change the schedule');
 \echo 'data_ops tests: all passed'

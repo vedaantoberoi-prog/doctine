@@ -50,7 +50,20 @@ try {
   let net = null;
   pg.on("request", (q) => { if (q.url().endsWith("/api/chat") && q.method() === "POST") net = { req: Date.now(), accept: q.headers().accept || "" }; });
   pg.on("response", (s) => { if (net && s.url().endsWith("/api/chat")) { net.hdr = Date.now(); net.status = s.status(); net.type = s.headers()["content-type"] || ""; } });
-  pg.on("requestfinished", (q) => { if (net && q.url().endsWith("/api/chat")) net.end = Date.now(); });
+  // Playwright does not report the end of a streamed fetch body, so the page records when the last byte of the
+  // /api/chat response arrived, by reading a copy of the response (Date.now(): same machine clock as above).
+  await ctx.addInitScript(() => {
+    const f = window.fetch;
+    window.fetch = async (...a) => {
+      const res = await f(...a);
+      if (String(a[0]).endsWith("/api/chat") && res.body) {
+        window.__chatEnd = null;
+        const r = res.clone().body.getReader();
+        (async () => { try { for (;;) { const { done } = await r.read(); if (done) break; } } catch {} window.__chatEnd = Date.now(); })();
+      }
+      return res;
+    };
+  });
 
   await pg.goto(base + "/", { waitUntil: "load" }); await pg.waitForTimeout(800);
   if (await pg.$("[data-auth=login]")) { await pg.click("[data-auth=login]"); await pg.waitForTimeout(200); }
@@ -80,7 +93,7 @@ try {
       if (!live && !(await busy()) && samples.length > 3) break;
       await pg.waitForTimeout(50);
     }
-    for (let i = 0; i < 40 && !(net && net.end); i++) await pg.waitForTimeout(100);
+    for (let i = 0; i < 100; i++) { const e = await pg.evaluate("window.__chatEnd||0"); if (e && net) { net.end = e; break; } await pg.waitForTimeout(100); }
     if (OUT) await pg.screenshot({ path: `${OUT}/stream-${q.length}-final.png`, fullPage: false });
     return { samples, net: net || {} };
   }

@@ -109,21 +109,39 @@ export function sectionReleaser({ check, release, onStop = () => {}, minChars = 
 const BOUNDARY = /[.!?…।](["'”’)\]]*)\s+|\n+/g;
 
 /**
+ * Words that can be part of an output-check violation (guard.mjs RULES). Every way a rule can match contains at least
+ * one of them (tests/streaming.test.mjs checks this against every labelled unsafe answer). Inside a sentence that is
+ * still being written, text is released word by word only up to the first of these words; from there on the rest of
+ * the sentence waits until the whole sentence has been written and checked. So a sentence that turns out to break a
+ * rule never has its rule-breaking part on screen, while "Hypothyroidism means the thyroid…" shows word by word.
+ */
+export const RISKY = new RegExp("^(" + [
+  "doctors?", "physicians?", "clinicians?", "gps?", "specialists?", "\\w+ologists?", "diagnos\\w*", "confirm\\w*", "definitely", "certainly",
+  "clearly", "surely", "obviously", "nothing", "prescri\\w*", "stop\\w*", "discontinu\\w*", "quit\\w*", "skip\\w*", "off", "need\\w*",
+  "drop\\w*", "leave", "out", "increase\\w*", "decrease\\w*", "double\\w*", "halve\\w*", "reduce\\w*", "raise\\w*", "lower\\w*", "cut\\w*",
+  "mg", "ml", "instead", "miss\\w*", "remember\\w*", "medicines?", "medications?", "meds", "tablets?", "pills?", "capsules?", "units?",
+  "insulin", "injections?", "doses?", "dosage", "treatments?", "steroids?", "antidepressants?", "\\w+(ine|ol|pril|sartan|statin|pine|zole|mab)",
+].join("|") + ")$", "i");
+const WORD = /\S+\s+/g;
+
+/**
  * Incremental release for the "stream" policy. push(text) returns the text that may be shown now ("" if none yet),
  * or { stop: codes } once the output check fails; after that nothing more is released.
+ * Complete sentences are released once checked. Inside the sentence still being written, finished words are released
+ * as they arrive, up to the first RISKY word (never a word that may still be growing).
  */
-export function releaser({ check = (t) => violations({ reply: t }), maxHold = 1200 } = {}) {
-  let all = "", released = 0, stopped = null;
-  // Each check reads all the text not yet released, which always starts after a sentence or line end. Every rule
-  // matches inside one sentence and its negation look-back never crosses a sentence end, so a rule split across network
-  // chunks is still seen whole, and the cost stays flat instead of re-reading the whole answer each time (CPU budget,
-  // see stream.mjs). The one difference from the whole-answer check errs towards stopping: a negation on the previous
-  // line without a full stop ("Don't" / "stop taking …") is not seen.
-  const advance = (upTo) => {
+export function releaser({ check = (t) => violations({ reply: t }), maxHold = 1200, words = true } = {}) {
+  let all = "", released = 0, sentence = 0, stopped = null;
+  // Each check reads the current sentence from its start (including words of it already shown) plus everything not yet
+  // released, which always starts after a sentence or line end. Every rule matches inside one sentence and its negation
+  // look-back never crosses a sentence end, so a rule split across network chunks is still seen whole, and the cost
+  // stays flat instead of re-reading the whole answer each time (CPU budget, see stream.mjs). The one difference from
+  // the whole-answer check errs towards stopping: a negation on the previous line without a full stop is not seen.
+  const advance = (upTo, sentenceEnd) => {
     if (upTo <= released) return "";
-    const bad = check(all.slice(released, upTo));
+    const bad = check(all.slice(sentence, upTo));
     if (bad.length) { stopped = bad; return { stop: bad }; }
-    const out = all.slice(released, upTo); released = upTo; return out;
+    const out = all.slice(released, upTo); released = upTo; if (sentenceEnd) sentence = upTo; return out;
   };
   return {
     push(text) {
@@ -131,9 +149,22 @@ export function releaser({ check = (t) => violations({ reply: t }), maxHold = 12
       all += text;
       let end = -1, m; BOUNDARY.lastIndex = released;
       while ((m = BOUNDARY.exec(all))) { if (m.index + m[0].length < all.length || /\n/.test(m[0])) end = m.index + m[0].length; }
+      let out = "";
+      if (end > released) { out = advance(end, true); if (typeof out !== "string") return out; }
       // A very long run without any sentence end is still checked and released, so a list without full stops shows.
-      if (end < 0 && all.length - released > maxHold) end = all.lastIndexOf(" ", all.length - 1) > released ? all.lastIndexOf(" ", all.length - 1) + 1 : -1;
-      return end > released ? advance(end) : "";
+      if (all.length - released > maxHold) {
+        const sp = all.lastIndexOf(" ", all.length - 1);
+        if (sp + 1 > released) { const more = advance(sp + 1, true); if (typeof more !== "string") return more; out += more; }
+      }
+      if (!words) return out;
+      // Inside the sentence still being written: finished words, up to the first one that could be part of a rule.
+      WORD.lastIndex = released; let upTo = released;
+      while ((m = WORD.exec(all))) {
+        if (RISKY.test(m[0].trim().replace(/^[^\w]+|[^\w]+$/g, ""))) break;
+        upTo = m.index + m[0].length;
+      }
+      if (upTo > released) { const more = advance(upTo, false); if (typeof more !== "string") return more; out += more; }
+      return out;
     },
     /** Everything written so far, released or not (for the final, whole-answer check). */
     get text() { return all; },

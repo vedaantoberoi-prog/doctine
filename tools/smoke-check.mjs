@@ -80,7 +80,7 @@ if (expectEnv === "staging" && evalToken) await check("a general health question
   must(/no-transform/.test(r.headers.get("cache-control") || ""), "cache-control " + r.headers.get("cache-control"));
   const rd = sseReader(), reader = r.body.getReader(); let first = null, deltas = 0, done = null, policy = null, err = null;
   for (;;) { const { value, done: end } = await reader.read(); if (end) break;
-    for (const ev of rd.push(value)) { const d = JSON.parse(ev.data); if (ev.event === "start") policy = d.policy; if (ev.event === "delta") { deltas++; if (first == null) first = Date.now() - t0; }
+    for (const ev of rd.push(value)) { const d = JSON.parse(ev.data); if (ev.event === "plan" || (ev.event === "start" && d.policy)) policy = d.policy; if (ev.event === "delta") { deltas++; if (first == null) first = Date.now() - t0; }
       if (ev.event === "done") done = { at: Date.now() - t0, d }; if (ev.event === "error" || ev.event === "interrupted") err = d.error; } }
   must(!err, "stream error " + err); must(done && done.d.answer && done.d.answer.reply, "no complete answer");
   must(policy === "stream", "release policy " + policy); must(deltas >= 2 && first != null && first < done.at, `deltas ${deltas}, first ${first} ms, done ${done && done.at} ms`);

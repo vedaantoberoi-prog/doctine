@@ -50,7 +50,9 @@ export async function measure(base, token, prompt, mode, fetchImpl = fetch) {
   let deltas = 0, policy = null, done = null, err = null;
   const take = (ev) => {
     let d = {}; try { d = JSON.parse(ev.data); } catch {}
-    if (ev.event === "start") policy = d.policy;
+    if (row.first_event_ms == null) row.first_event_ms = Math.round(performance.now() - t0); // first byte of Doctine's own events
+    if (ev.event === "delta" && d.text && row.first_words == null) row.first_words = String(d.text).trim().split(/\s+/).length; // how much the first release held
+    if (ev.event === "plan" || (ev.event === "start" && d.policy)) policy = d.policy;
     if ((ev.event === "delta" && d.text) || (ev.event === "notice")) { if (row.ttfvr_ms == null) row.ttfvr_ms = Math.round(performance.now() - t0); if (ev.event === "delta") deltas++; }
     if (ev.event === "done") { done = d; if (row.ttfvr_ms == null && d.answer && d.answer.reply) row.ttfvr_ms = Math.round(performance.now() - t0); }
     if (ev.event === "error" || ev.event === "interrupted") err = d.error || ev.event;

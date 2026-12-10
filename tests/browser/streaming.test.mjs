@@ -40,9 +40,13 @@ if (await pg.$("#aiallow")) { await stream({ delay: 120 }); await pg.click("#aia
 // 1 · progressive text
 await pg.waitForTimeout(250);
 check("the question appears at once and an answer area opens before any text arrives", await pg.evaluate("S.msgs.some(m=>m.r==='u'&&/improve my sleep/.test(m.t))") && await isLive(pg));
+const stl = () => pg.evaluate("(document.getElementById('live-stl')||{}).textContent||''");
+
 const samples = [];
-for (let i = 0; i < 60 && (await isLive(pg)); i++) { samples.push((await liveText(pg)).length); await pg.waitForTimeout(100); }
+let sawWriting = false, sawThinking = false;
+for (let i = 0; i < 60 && (await isLive(pg)); i++) { samples.push((await liveText(pg)).length); const l = await stl(); if (samples.at(-1) > 0 && /Writing/.test(l)) sawWriting = true; if (samples.at(-1) === 0 && /Thinking/.test(l)) sawThinking = true; await pg.waitForTimeout(100); }
 const firstText = samples.findIndex((n) => n > 0);
+check("once text is arriving, the indicator says Writing (same message, no second bubble)", sawWriting && (await pg.evaluate("S.msgs.filter(m=>m.live).length")) <= 1);
 check("the first answer words appear while the answer is still being generated", firstText >= 0 && samples.slice(firstText).some((n, i, a) => i > 0 && n > a[0]), samples.join(","));
 check("the text grows in several steps (real streaming, not one final paint)", new Set(samples.filter((n) => n > 0)).size >= 3, samples.join(","));
 await waitDone(pg);
@@ -68,7 +72,7 @@ check("Try again replaces the incomplete answer with a complete one, without dup
 await stream({ delay: 120 });
 await ask(pg, "Should I stop taking my blood pressure medicine?"); await waitLive(pg);
 let heldEmpty = true, sawStatus = false;
-for (let i = 0; i < 80 && (await isLive(pg)); i++) { if ((await liveText(pg)).trim()) heldEmpty = false; if (/preparing your answer|Checking the answer/.test(await pg.textContent("#view"))) sawStatus = true; await pg.waitForTimeout(50); }
+for (let i = 0; i < 80 && (await isLive(pg)); i++) { if ((await liveText(pg)).trim()) heldEmpty = false; if (/Thinking|Checking the answer|Checking the next part/.test(await pg.textContent("#view"))) sawStatus = true; await pg.waitForTimeout(50); }
 await waitDone(pg);
 check("a medicine question shows progress only, then the checked answer (no unvalidated text)", heldEmpty && sawStatus && /general health information/.test(await pg.textContent("#view")), `held empty ${heldEmpty}, status shown ${sawStatus}`);
 
@@ -89,6 +93,32 @@ await stream({ delay: 15 });
 check("no page errors", errs.length === 0, errs.join(" | "));
 await ctx.close();
 
+// 5b · auto-follow, manual scroll pauses it, Jump to latest resumes it (short viewport so the answer overflows)
+{
+  const { ctx: c3, pg: p3 } = await open({ width: 1000, height: 420 });
+  const gap = () => p3.evaluate("(()=>{const b=document.getElementById('msgs');return b.scrollHeight-b.scrollTop-b.clientHeight})()");
+  const jump = () => p3.evaluate("!!document.getElementById('jumplatest')&&!document.getElementById('jumplatest').hidden");
+  for (const q of ["What causes headaches?", "Tell me about headaches again"]) { await stream({ delay: 2 }); await p3.fill("#ci", q); await p3.click("#cf button.pri"); await p3.waitForTimeout(150); if (await p3.$("#aiallow")) await p3.click("#aiallow"); for (let i = 0; i < 100 && (await p3.evaluate("S.typing")); i++) await p3.waitForTimeout(50); }
+  await stream({ delay: 220 });
+  await p3.fill("#ci", "How can I improve my sleep at night?"); await p3.click("#cf button.pri");
+  let follow = true, maxGap = 0, thinking = false;
+  for (let i = 0; i < 30 && !(await liveText(p3)); i++) { if (/Thinking/.test(await p3.evaluate("(document.getElementById('live-stl')||{}).textContent||''"))) thinking = true; await p3.waitForTimeout(20); }
+  check("before any answer text, the indicator says Thinking", thinking);
+  for (let i = 0; i < 20; i++) { await p3.waitForTimeout(80); if ((await liveText(p3)).length > 0) { const g = await gap(); maxGap = Math.max(maxGap, g); if (g > 120) follow = false; } }
+  check("while the answer is written, the chat follows the newest words", follow && (await liveText(p3)).length > 0, "largest distance from the bottom " + maxGap + " px");
+  const dims = await p3.evaluate("(()=>{const b=document.getElementById('msgs');return b.scrollHeight+'/'+b.clientHeight})()");
+  await p3.mouse.move(500, 200); await p3.mouse.wheel(0, -5000); await p3.waitForTimeout(400);
+  const top1 = await p3.evaluate("document.getElementById('msgs').scrollTop");
+  await p3.waitForTimeout(600);
+  const top2 = await p3.evaluate("document.getElementById('msgs').scrollTop");
+  const stillLive = await isLive(p3), shownJump = await jump();
+  check("scrolling up pauses following: the reader stays where they are and sees Jump to latest", top1 < 30 && top2 < 30 && stillLive && shownJump, `scrollTop ${top1} → ${top2}, height ${dims}, still writing ${stillLive}, jump shown ${shownJump}`);
+  if (shownJump) { await p3.click("#jumplatest"); await p3.waitForTimeout(700); }
+  check("Jump to latest goes back to the newest text and follows again", (await gap()) < 80 && !(await jump()));
+  await waitDone(p3, 20000);
+  check("the finished answer is rendered in full", /When to see a doctor/.test(await p3.textContent("#view")) && !(await jump()));
+  await c3.close();
+}
 // 6 · phone width + throttled connection
 {
   const { ctx: c2, pg: p2, errs: e2 } = await open({ width: 390, height: 844 });

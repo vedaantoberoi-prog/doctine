@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 20
     services:
       pg:
-        image: postgres:17
+        image: pgvector/pgvector:pg17 # Supabase has pgvector (knowledge_chunks.embedding); plain postgres:17 cannot restore that column
         env: { POSTGRES_PASSWORD: drill-only-local, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10

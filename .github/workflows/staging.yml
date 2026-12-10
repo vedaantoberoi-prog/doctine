@@ -10,7 +10,7 @@ on:
     # Only changes that can affect the deployed app redeploy staging: the website (hosted separately), the docs and
     # clinician sign-offs don't trigger one.
     # Keep this list identical to the one the Release workflow accepts on top of the staging-verified commit.
-    paths-ignore: ["docs/medical-review/**", "website/**", "README.md", "DEPLOY.md"]
+    paths-ignore: ["docs/medical-review/**", "website/**", "bolt-3d/**", "README.md", "DEPLOY.md"]
   workflow_dispatch:
 
 permissions:

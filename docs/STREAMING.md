@@ -8,7 +8,8 @@ Browser (`fetch` POST with `Accept: text/event-stream`, `stream: true`)
 → `/api/chat` (Cloudflare Pages Function, `functions/api/[[path]].js` → `netlify/functions/chat.mjs`)
 → sign-in, validation, rate limit, AI switch
 → emergency rules (`safety.mjs`)
-→ healthcare scope (`scope.mjs`), with fixed replies for out-of-scope messages sent as plain JSON
+→ **the event stream opens here** (`start`, the fixed 112 `notice` if flagged, `status: thinking`), before any classification or retrieval (since 2026-12-11)
+→ healthcare scope (`scope.mjs`), with fixed replies for out-of-scope messages sent as the stream's `done` event
 → the person's records, when allowed and needed (`context/patient.mjs`)
 → the release policy (`release.mjs`)
 → the Anthropic Messages API with `"stream": true` (`stream.mjs`, one request; no SDK, no second integration)
@@ -20,7 +21,7 @@ Browser (`fetch` POST with `Accept: text/event-stream`, `stream: true`)
 
 | Policy | Used for | What the person sees |
 |---|---|---|
-| `stream` | General health education ("What is TSH?") | Each complete sentence, once the pattern check has passed on everything written so far. The unfinished sentence is always held back. |
+| `stream` | General health education ("What is TSH?") | Finished words as they arrive (since 2026-12-11), up to the first word in the sentence being written that could be part of a rule (`RISKY` in `release.mjs`); from there the rest of that sentence waits until the whole sentence is written and the pattern check has passed on it. A word still being written is never shown. Every way a rule can match contains a `RISKY` word (checked by `tests/streaming.test.mjs` against every labelled unsafe answer), so rule-breaking words are never on screen before their sentence is checked. |
 | `hold` | Emergencies, the person's own records, medicines and doses, personal symptoms, children, pressure to act as a doctor, higher-risk wording (`HIGH_RISK` in `release.mjs`) | Progress only ("Doctine is preparing your answer", "Checking the answer before showing it"), then the checked answer. |
 | `hold`, by section | Medicines, doses and personal symptoms when no saved records were sent and there is no child, emergency or pressure (`sectioned` in `releasePolicy`) | Progress first; each finished `## ` section appears once the rules AND the model check passed on everything up to it ("Checking the next part before showing it"); the last section comes with the final whole-answer check. A flagged section is never shown: generation stops, anything shown is withdrawn, and the answer is rewritten. |
 | emergency | Any message the emergency rules flag | Doctine's fixed 112 guidance first (a `notice` event, before the model is called), then the held answer. |
@@ -33,8 +34,9 @@ Every event carries `v` and `request_id`. Nothing carries patient context, instr
 
 | Event | Data |
 |---|---|
-| `start` | `policy`, `client_turn` (echo of the page's id for this answer), `scope` |
-| `status` | `stage`: `writing` / `checking_answer` |
+| `start` | `client_turn` (echo of the page's id for this answer); `policy` is null (decided later) |
+| `status` | `stage`: `thinking` / `reviewing_records` (only when records are being read) / `checking_sources` (only when approved sources are searched) / `writing` / `checking_answer` / `checking_more` |
+| `plan` | `policy` (`stream`, `hold` or `fixed`), `scope` |
 | `notice` | fixed emergency guidance (`reply`, `safety_note`, …) |
 | `delta` | `text`: released answer text |
 | `reset` | `reason`: the shown text was withdrawn by the output check |
@@ -60,3 +62,9 @@ Keep-alive comments (`: keep-alive`) are sent every 10 s. Headers: `Content-Type
 ## What does not stream (yet)
 
 The document explanation ("Ask about this document", `/api/scan` explain) and the orchestrated records path (`/api/assist`) still return whole answers as JSON.
+
+## In the page (since 2026-12-11)
+
+- The question shows at once and the answer bubble opens with "Thinking" (or "Reviewing your health information" / "Checking medical sources" when that is really happening). Once released text arrives the indicator says "Writing"; held answers say "Checking the answer before showing it" / "Checking the next part before showing it".
+- Text is appended to the same message and repainted at most once per animation frame (no typewriter effect: only text the server released is shown, as soon as it arrives).
+- Auto-follow: while an answer is being written the chat keeps the newest words in view. Scrolling up stops following (the reader stays where they are) and shows "Jump to latest"; tapping it, or scrolling back to the bottom, follows again. Growing text never fires a scroll event, so only the person's own scrolling switches following off. A finished answer doesn't pull a reader who scrolled up back down.

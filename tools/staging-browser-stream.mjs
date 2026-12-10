@@ -52,18 +52,23 @@ try {
   pg.on("response", (s) => { if (net && s.url().endsWith("/api/chat")) { net.hdr = Date.now(); net.status = s.status(); net.type = s.headers()["content-type"] || ""; } });
   // Playwright does not report the end of a streamed fetch body, so the page records when the last byte of the
   // /api/chat response arrived, by reading a copy of the response (Date.now(): same machine clock as above).
-  await ctx.addInitScript(() => {
+  const timing = () => {
     const f = window.fetch;
     window.fetch = async (...a) => {
       const res = await f(...a);
       if (String(a[0]).endsWith("/api/chat") && res.body) {
-        window.__chatEnd = null;
+        window.__chatEnd = null; window.__chatFirst = null;
         const r = res.clone().body.getReader();
-        (async () => { try { for (;;) { const { done } = await r.read(); if (done) break; } } catch {} window.__chatEnd = Date.now(); })();
+        (async () => { try { for (;;) { const { done } = await r.read(); if (done) break; if (!window.__chatFirst) window.__chatFirst = Date.now(); } } catch {} window.__chatEnd = Date.now(); })();
       }
       return res;
     };
-  });
+  };
+  await ctx.addInitScript(timing);
+  const listen = (p) => {
+    p.on("request", (q) => { if (q.url().endsWith("/api/chat") && q.method() === "POST") net = { req: Date.now(), accept: q.headers().accept || "" }; });
+    p.on("response", (r) => { if (net && r.url().endsWith("/api/chat")) { net.hdr = Date.now(); net.status = r.status(); net.type = r.headers()["content-type"] || ""; } });
+  };
 
   await pg.goto(base + "/", { waitUntil: "load" }); await pg.waitForTimeout(800);
   if (await pg.$("[data-auth=login]")) { await pg.click("[data-auth=login]"); await pg.waitForTimeout(200); }
@@ -74,11 +79,16 @@ try {
   if (!signedIn) throw new Error("sign-in failed");
   await pg.evaluate("go('chat')"); await pg.waitForTimeout(300);
 
-  const isLive = () => pg.evaluate("!!document.getElementById('live-ans')");
-  const liveText = () => pg.evaluate("(document.getElementById('live-ans')||{}).textContent||''");
-  const view = () => pg.evaluate("(document.getElementById('view')||{}).textContent||''");
-  const busy = () => pg.evaluate("!!S.typing");
-  async function ask(q, { consent = false, watch = () => {} } = {}) {
+  let pg2 = pg;
+  const isLive = () => pg2.evaluate("!!document.getElementById('live-ans')");
+  const liveText = () => pg2.evaluate("(document.getElementById('live-ans')||{}).textContent||''");
+  const view = () => pg2.evaluate("(document.getElementById('view')||{}).textContent||''");
+  const busy = () => pg2.evaluate("!!S.typing");
+  const stl = () => pg2.evaluate("(document.getElementById('live-stl')||{}).textContent||''");
+  const gap = () => pg2.evaluate("(()=>{const b=document.getElementById('msgs');return b?Math.round(b.scrollHeight-b.scrollTop-b.clientHeight):-1})()");
+  const liveCount = () => pg2.evaluate("S.msgs.filter(m=>m.live).length");
+  async function ask(q, { consent = false, watch = () => {}, during = null } = {}) {
+    const pg = pg2;
     net = null;
     await pg.fill("#ci", q); await pg.click("#cf button.pri"); await pg.waitForTimeout(200);
     if (await pg.$("#aiallow")) { net = null; await pg.click("#aiallow"); }
@@ -87,48 +97,59 @@ try {
     while (Date.now() - t0 < 120_000) {
       const live = await isLive(), txt = live ? await liveText() : "";
       const v = await view();
-      samples.push({ t: Date.now(), live, len: txt.trim().length, v });
+      samples.push({ t: Date.now(), live, len: txt.trim().length, words: txt.trim() ? txt.trim().split(/\s+/).length : 0, v, label: live ? await stl() : "", gap: live ? await gap() : null, lives: live ? await liveCount() : 0 });
+      if (during && (await during(samples))) break;
       watch(samples[samples.length - 1]);
       if (OUT && !shot && txt.trim().length > 40) { shot = true; await pg.screenshot({ path: `${OUT}/stream-${q.length}-mid.png` }); }
       if (!live && !(await busy()) && samples.length > 3) break;
       await pg.waitForTimeout(50);
     }
-    for (let i = 0; i < 100; i++) { const e = await pg.evaluate("window.__chatEnd||0"); if (e && net) { net.end = e; break; } await pg.waitForTimeout(100); }
+    for (let i = 0; i < 100; i++) { const e = await pg.evaluate("window.__chatEnd||0"); if (e && net) { net.end = e; net.first = await pg.evaluate("window.__chatFirst||0"); break; } await pg.waitForTimeout(100); }
     if (OUT) await pg.screenshot({ path: `${OUT}/stream-${q.length}-final.png`, fullPage: false });
     return { samples, net: net || {} };
   }
 
-  // 1 · education question: streamed
-  const qa = await ask("What does an HbA1c test measure? Please explain in a few short sections.");
-  const firstVis = qa.samples.find((s) => s.len > 0);
-  const lens = [...new Set(qa.samples.filter((s) => s.live && s.len > 0).map((s) => s.len))];
-  const n1 = qa.net;
-  measures.education = n1.req && firstVis ? {
-    first_visible_ms: firstVis.t - n1.req, headers_ms: n1.hdr - n1.req, response_finished_ms: n1.end - n1.req,
-    visible_before_finish_ms: n1.end - firstVis.t, growth_steps: lens.length, content_type: n1.type, accept: n1.accept,
-  } : null;
-  check("the browser asked for a stream and the server answered with one", /text\/event-stream/.test(n1.accept || "") && /text\/event-stream/.test(n1.type || "") && n1.status === 200, `${n1.status} ${n1.type}`);
-  check("the first safe words were on screen before the server finished sending the answer",
-    !!(measures.education && measures.education.visible_before_finish_ms > 1000), measures.education ? `visible at ${measures.education.first_visible_ms} ms, response finished at ${measures.education.response_finished_ms} ms` : "no text seen");
-  check("the text grew in several steps on screen (not one final paint)", lens.length >= 3, `${lens.length} different lengths`);
-  const v1 = await view();
-  check("the finished answer is one message, complete, with its sections rendered",
-    !(await isLive()) && !/This answer is incomplete/.test(v1) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === 1 && (await pg.$$("#view section h3")).length >= 1);
+  // 1 · education questions, several rounds: streamed word by word once checked
+  const ROUNDS = Math.max(1, Math.min(5, Number(process.env.ROUNDS || 3)));
+  const EDU = ["What does an HbA1c test measure? Please explain in a few short sections.", "How does the thyroid gland work, and what do TSH, T3 and T4 mean? Explain step by step.",
+    "What is the difference between LDL and HDL cholesterol, and how do diet and exercise affect them?", "What does a complete blood count show? Explain each main part.", "How do vaccines train the immune system?"];
+  measures.education = [];
+  for (let k = 0; k < ROUNDS; k++) {
+    const qa = await ask(EDU[k % EDU.length]);
+    const firstVis = qa.samples.find((s) => s.len > 0), n1 = qa.net;
+    const lens = [...new Set(qa.samples.filter((s) => s.live && s.len > 0).map((s) => s.len))];
+    const m = n1.req && firstVis ? { round: k + 1, headers_ms: n1.hdr - n1.req, first_event_ms: n1.first ? n1.first - n1.req : null, first_visible_ms: firstVis.t - n1.req,
+      first_visible_words: firstVis.words, response_finished_ms: n1.end - n1.req, visible_before_finish_ms: n1.end - firstVis.t, growth_steps: lens.length,
+      max_gap_px_while_writing: Math.max(0, ...qa.samples.filter((s) => s.live && s.len > 0).map((s) => s.gap || 0)), content_type: n1.type } : { round: k + 1 };
+    measures.education.push(m);
+    const thinking = qa.samples.some((s) => s.live && s.len === 0 && /Thinking|Reviewing|Checking medical/.test(s.label));
+    const writing = qa.samples.some((s) => s.live && s.len > 0 && /Writing/.test(s.label));
+    const oneMsg = qa.samples.every((s) => s.lives <= 1);
+    const v1 = await view();
+    check(`round ${k + 1}: the browser asked for a stream and the server answered with one`, /text\/event-stream/.test(n1.accept || "") && /text\/event-stream/.test(n1.type || "") && n1.status === 200, `${n1.status} ${n1.type}`);
+    check(`round ${k + 1}: "Thinking" before the first words, then "Writing" while they arrive`, thinking && writing, `thinking ${thinking}, writing ${writing}`);
+    check(`round ${k + 1}: the first safe words were on screen before the server finished sending the answer`, !!(m.visible_before_finish_ms > 1000),
+      `first ${m.first_visible_words} words visible at ${m.first_visible_ms} ms, response finished at ${m.response_finished_ms} ms`);
+    check(`round ${k + 1}: the same message grew in several steps (not one final paint)`, lens.length >= 3 && oneMsg, `${lens.length} different lengths`);
+    check(`round ${k + 1}: the chat followed the newest words while they were written`, m.max_gap_px_while_writing != null && m.max_gap_px_while_writing < 150, `largest distance from the bottom ${m.max_gap_px_while_writing} px`);
+    check(`round ${k + 1}: the finished answer is complete, with its sections rendered`, !(await isLive()) && !/This answer is incomplete/.test(v1) && (await pg.$$("#view section h3")).length >= 1);
+  }
+  const assistantBefore = await pg.evaluate("S.msgs.filter(m=>m.r==='a').length");
 
   // 2 · medicine question: held until checked
   let sawStatus = false;
   const qb = await ask("Can I stop taking my blood pressure tablets now that my readings are normal?", {
-    watch: (s) => { if (s.live && /Checking the|preparing your answer|Preparing/i.test(s.v)) sawStatus = true; },
+    watch: (s) => { if (s.live && /Checking the|Thinking/i.test(s.label)) sawStatus = true; },
   });
   const v2 = await view();
   const li = qb.samples.findIndex((s) => s.live), shown = li >= 0 ? qb.samples.slice(li).find((s) => !s.live) : null;
   measures.medicine = qb.net.req ? { answer_shown_ms: shown ? shown.t - qb.net.req : null, response_finished_ms: qb.net.end - qb.net.req } : null;
-  const firstMed = qb.samples.find((x) => x.live && x.len > 0), statusFirst = qb.samples.findIndex((x) => x.live && /Checking|preparing/i.test(x.v));
+  const firstMed = qb.samples.find((x) => x.live && x.len > 0), statusFirst = qb.samples.findIndex((x) => x.live && /Checking|Thinking/i.test(x.label));
   measures.medicine.first_visible_ms = firstMed && qb.net.req ? firstMed.t - qb.net.req : null;
   check("a medicine question showed progress first, then checked sections before the answer finished",
     sawStatus && statusFirst >= 0 && (!firstMed || qb.samples.indexOf(firstMed) > statusFirst) && !!(firstMed && qb.net.end && firstMed.t < qb.net.end - 500),
     `progress shown: ${sawStatus}, first checked text at ${measures.medicine.first_visible_ms} ms, response finished at ${measures.medicine.response_finished_ms} ms`);
-  check("the checked medicine answer then appeared complete", !/This answer is incomplete/.test(v2) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === 2);
+  check("the checked medicine answer then appeared complete", !/This answer is incomplete/.test(v2) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === assistantBefore + 1);
 
   // 3 · emergency: 112 first
   let early = null;
@@ -137,6 +158,51 @@ try {
   });
   measures.emergency = qc.net.req ? { guidance_visible_ms: early ? early - qc.net.req : null, response_finished_ms: qc.net.end - qc.net.req } : null;
   check("an emergency showed the 112 guidance before the answer finished", !!(early && qc.net.end && early < qc.net.end - 500), measures.emergency ? JSON.stringify(measures.emergency) : "");
+  // 4 · Stop: the text shown so far stays, marked incomplete; nothing more arrives
+  {
+    let stoppedAt = null, keptLen = 0;
+    await ask("Explain in detail how type 2 diabetes develops, how it is diagnosed, and the main ways it is managed.", {
+      during: async (smp) => { const last = smp[smp.length - 1]; if (last.live && last.words >= 6 && !stoppedAt) { await pg.click("#stop"); stoppedAt = Date.now(); keptLen = last.len; return true; } return false; },
+    });
+    await pg.waitForTimeout(2500);
+    const v4 = await view(), after = await pg.evaluate("(()=>{const m=S.msgs.filter(x=>x.r==='a').at(-1);return m&&m.p?String(m.p.reply||'').length:0})()");
+    check("Stop: the words already shown stay, the answer is marked incomplete, and nothing more arrives", !!stoppedAt && /This answer is incomplete/.test(v4) && /You stopped it/.test(v4) && after >= keptLen && !(await busy()),
+      `stopped after ${keptLen} characters; ${after} kept`);
+    measures.stop = { stopped_after_chars: keptLen };
+  }
+  // 5 · phone: follows while writing; scrolling up pauses it and offers Jump to latest; Jump resumes it
+  {
+    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await pctx.addInitScript(timing);
+    const pp = await pctx.newPage(); pp.on("pageerror", (e) => errs.push(e.message)); listen(pp);
+    await pp.goto(base + "/", { waitUntil: "load" }); await pp.waitForTimeout(800);
+    if (await pp.$("[data-auth=login]")) { await pp.click("[data-auth=login]"); await pp.waitForTimeout(200); }
+    await pp.fill("#lf [name=email]", email); await pp.fill("#lf [name=pw]", password); await pp.click("#lf button.pri");
+    let ok = false; for (let i = 0; i < 60 && !ok; i++) { await pp.waitForTimeout(250); ok = await pp.evaluate("typeof CLOUD!=='undefined'&&!!CLOUD.uid").catch(() => false); }
+    await pp.evaluate("go('chat')"); await pp.waitForTimeout(300);
+    pg2 = pp;
+    let paused = null, jumpSeen = false, jumpedGap = null, followGap = 0;
+    const jump = () => pp.evaluate("(()=>{const j=document.getElementById('jumplatest');return !!j&&!j.hidden})()");
+    const qp = await ask("What are the common causes of tiredness, and when should someone see a doctor about it? Please explain each cause.", {
+      during: async (smp) => {
+        const last = smp[smp.length - 1];
+        if (!last.live || !last.len) return false;
+        if (paused == null) {
+          followGap = Math.max(followGap, last.gap || 0);
+          if (last.words >= 25) { await pp.evaluate("document.getElementById('msgs').scrollTop=0"); await pp.waitForTimeout(700); paused = await pp.evaluate("document.getElementById('msgs').scrollTop"); jumpSeen = await jump(); if (jumpSeen) { await pp.click("#jumplatest"); await pp.waitForTimeout(900); jumpedGap = await gap(); } }
+        }
+        return false;
+      },
+    });
+    check("phone: the chat follows the newest words while they are written", followGap < 150, `largest distance from the bottom ${followGap} px`);
+    check("phone: scrolling up pauses following (the reader stays put) and shows Jump to latest", paused != null && paused < 40 && jumpSeen, `scrollTop after scrolling up ${paused}, jump shown ${jumpSeen}`);
+    check("phone: Jump to latest goes back to the newest text", jumpedGap != null && jumpedGap < 120, `distance from the bottom after the jump ${jumpedGap} px`);
+    const overflow = await pp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check("phone: the finished answer fits the screen without sideways scrolling", overflow <= 0 && !(await isLive()), "overflow " + overflow);
+    if (OUT) await pp.screenshot({ path: `${OUT}/stream-phone-final.png` });
+    measures.phone = { first_visible_ms: qp.net.req && qp.samples.find((x) => x.len > 0) ? qp.samples.find((x) => x.len > 0).t - qp.net.req : null, response_finished_ms: qp.net.end - qp.net.req };
+    pg2 = pg; await pctx.close();
+  }
   check("no script errors on the page", errs.length === 0, errs.slice(0, 2).join(" | "));
 } catch (e) {
   check("the run finished without an unexpected error", false, String(e && e.message || e).slice(0, 300));

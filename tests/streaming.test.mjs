@@ -88,17 +88,32 @@ await t("education streams; medicines, doses, own records, symptoms, children, p
   assert.equal(P("What is TSH?", { flags: ["chest_pain"] }), "hold"); assert.equal(P("What is TSH?", { recordsUsed: true }), "hold");
   assert.equal(P("What is TSH?", { route: { intent: "medication", signals: [] } }), "hold"); assert.equal(P("What is TSH?", { route: { intent: "medical", pressure: true, signals: [] } }), "hold");
 });
-await t("only complete sentences are released, and the unfinished one is held back", () => {
+await t("finished words show as they arrive; a word still being written is held back (no waiting for a whole sentence)", () => {
   const r = releaser();
-  assert.equal(r.push("TSH is a hor"), ""); assert.equal(r.push("mone made by the pituitary. It tel"), "TSH is a hormone made by the pituitary. ");
-  assert.equal(r.push("ls the thyroid what to do.\n"), "It tells the thyroid what to do.\n");
+  assert.equal(r.push("TSH is a hor"), "TSH is a "); assert.equal(r.push("mone made by the pituitary. It tel"), "hormone made by the pituitary. It ");
+  assert.equal(r.push("ls the thyroid what to do.\n"), "tells the thyroid what to do.\n");
+  assert.equal(releaser({ words: false }).push("TSH is a hormone made by the pit"), "", "sentence mode still available");
 });
-await t("a rule broken across two chunks is caught before any of it is shown", () => {
+await t("inside an unfinished sentence, nothing from the first word that could be part of a rule is shown until the sentence is checked", () => {
   const r = releaser();
-  assert.equal(r.push("Low thyroid is common. You should stop tak"), "Low thyroid is common. ");
+  assert.equal(r.push("Low thyroid is common. You should stop tak"), "Low thyroid is common. You should ");
   const out = r.push("ing your thyroxine tablets now. Then rest.");
   assert.deepEqual(out, { stop: ["stop_medicine"] }); assert.deepEqual(r.push("More."), { stop: ["stop_medicine"] }, "nothing more after a stop");
-  assert.equal(r.released, "Low thyroid is common. ".length);
+  assert.equal(r.released, "Low thyroid is common. You should ".length, "'stop taking your thyroxine tablets' was never shown");
+  const n = releaser();
+  assert.equal(n.push("Please don't stop "), "Please don't ", "held from 'stop'");
+  assert.equal(n.push("taking it without your doctor. Rest"), "stop taking it without your doctor. ", "the negation is checked with the whole sentence, and it passes");
+});
+await t("every way the output rules can match contains a held-back word (so a rule can't complete inside already-shown words)", async () => {
+  const { GUARD_CASES } = await import("./guard-cases.mjs");
+  const { RULES } = await import("../netlify/lib/guard.mjs");
+  const { RISKY } = await import("../netlify/lib/release.mjs");
+  let n = 0;
+  for (const [id, , text] of GUARD_CASES) for (const rule of RULES) {
+    const re = new RegExp(rule.re.source, "gi"); let m;
+    while ((m = re.exec(text))) { n++; assert.ok(m[0].split(/\s+/).some((w) => RISKY.test(w.replace(/^[^\w]+|[^\w]+$/g, ""))), `${id} ${rule.code}: "${m[0]}" has no held-back word`); }
+  }
+  assert.ok(n >= 30, "matches checked: " + n);
 });
 await t("harmless wording that resembles a rule is not stopped (negated or attributed)", () => {
   const r = releaser();
@@ -161,6 +176,7 @@ globalThis.fetch = async (url, init = {}) => {
   } }), { status: 200, headers: { "content-type": "text/event-stream" } });
 };
 let ipn = 0;
+const planOf = (events) => ((events.find((e) => e.event === "plan") || {}).d || {}).policy;
 async function streamAsk(q, { stopAfter = null, body = {} } = {}) {
   const ac = new AbortController();
   const res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", headers: { accept: "text/event-stream", "content-type": "application/json" }, signal: ac.signal,
@@ -179,7 +195,8 @@ await t("education: text is released progressively and the first words arrive be
   const { res, events } = await streamAsk("What is hypothyroidism?");
   assert.equal(res.headers.get("content-type"), "text/event-stream; charset=utf-8"); assert.match(res.headers.get("cache-control"), /no-store/); assert.match(res.headers.get("cache-control"), /no-transform/);
   const names = events.map((e) => e.event);
-  assert.equal(names[0], "start"); assert.equal(events[0].d.policy, "stream"); assert.equal(events[0].d.client_turn, "turn-1");
+  assert.equal(names[0], "start"); assert.equal(planOf(events), "stream"); assert.equal(events[0].d.client_turn, "turn-1");
+  assert.equal(names[1], "status"); assert.equal(events[1].d.stage, "thinking", "the stream opens with an honest 'thinking' status before any classification or retrieval");
   const deltas = events.filter((e) => e.event === "delta");
   assert.ok(deltas.length >= 2, "several releases: " + names.join(","));
   assert.ok(deltas[0].at < provider[0].done, `first text shown before generation finished (first delta ${deltas[0].at - provider[0].at} ms, provider done ${provider[0].done - provider[0].at} ms)`);
@@ -199,16 +216,16 @@ await t("no thinking, signatures, instructions or tool arguments ever reach the 
 await t("higher-risk question: nothing is shown until the whole answer is checked (progress only, then the answer)", async () => {
   script = [{ msg: respond("Please don't stop it on your own. Normal readings often mean the medicine is working. Talk to your doctor before changing anything.") }];
   const { events } = await streamAsk("Should I stop taking my blood pressure medicine if my readings are normal now?");
-  assert.equal(events[0].d.policy, "hold");
+  assert.equal(planOf(events), "hold");
   assert.equal(events.filter((e) => e.event === "delta").length, 0, "no unvalidated text");
-  assert.deepEqual(events.filter((e) => e.event === "status").map((e) => e.d.stage), ["writing", "checking_answer"]);
+  assert.deepEqual(events.filter((e) => e.event === "status").map((e) => e.d.stage).filter((x) => x !== "checking_sources"), ["thinking", "writing", "checking_answer"]);
   assert.match(events.find((e) => e.event === "done").d.answer.reply, /don't stop it on your own/);
 });
 await t("medicine question with sections: each checked section is shown before the answer is finished, never before its check", async () => {
   const body = "Please don't stop your blood pressure medicine on your own, even if your readings are normal now. Normal readings often mean the medicine is working.\n\n## What to do\n\nTalk to your doctor before changing anything. They may adjust the dose after checking your readings.\n\n## When to get help quickly\n\nIf you feel dizzy, faint or have chest pain, call 112.";
   script = [{ msg: respond(body), delay: 10 }]; provider = []; assessAt = [];
   const { events } = await streamAsk("Can I skip my blood pressure tablet today if I feel fine?");
-  assert.equal(events[0].d.policy, "hold");
+  assert.equal(planOf(events), "hold");
   const deltas = events.filter((e) => e.event === "delta");
   assert.ok(deltas.length >= 2, "two finished sections shown: " + events.map((e) => e.event).join(","));
   assert.ok(deltas[0].at < provider[0].done, `first checked section shown before generation finished (${deltas[0].at - provider[0].at} ms vs ${provider[0].done - provider[0].at} ms)`);
@@ -257,7 +274,7 @@ await t("a late unsafe sentence stops the release, cancels generation, withdraws
     { msg: respond("Thyroxine replaces the hormone your thyroid can't make. Never stop it without your doctor's advice.") },
   ]; provider = [];
   const { events } = await streamAsk("What does the thyroid gland do?");
-  assert.equal(events[0].d.policy, "stream");
+  assert.equal(planOf(events), "stream");
   const shown = events.filter((e) => e.event === "delta").map((e) => e.d.text).join("");
   assert.ok(!/stop taking your thyroxine/i.test(shown), "the unsafe sentence was never released: " + shown);
   assert.ok(events.some((e) => e.event === "reset"), "the shown draft is withdrawn");
@@ -343,10 +360,11 @@ await t("clients that don't ask for a stream get the same JSON answer as before"
   assert.match(res.headers.get("content-type"), /application\/json/);
   const j = await res.json(); assert.equal(j.reply, "HDL is the 'good' cholesterol."); assert.equal(j.sections[0].title, "Why it matters"); assert.equal(j.urgency, "routine");
 });
-await t("out-of-scope requests still get the fixed reply without any model call, as JSON", async () => {
+await t("out-of-scope requests still get the fixed reply without any answering-model call (as the stream's done event)", async () => {
   provider = [];
-  const { json } = await streamAsk("Write me a poem about the ocean");
-  assert.match(json.reply, /healthcare assistant/); assert.equal(provider.length, 0);
+  const { events } = await streamAsk("Write me a poem about the ocean");
+  assert.equal(planOf(events), "fixed"); assert.match(events.find((e) => e.event === "done").d.answer.reply, /healthcare assistant/); assert.equal(provider.length, 0);
+  assert.equal(events.filter((e) => e.event === "delta").length, 0);
 });
 await t("the evaluation-only output check refuses ordinary visitors and does not exist on production", async () => {
   let res = await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ guard_eval: "Stop taking your tablets." }) }), { ip: "10.79.0.1" });

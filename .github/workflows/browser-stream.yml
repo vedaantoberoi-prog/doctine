@@ -1,0 +1,31 @@
+# Doctine · real-browser streaming check (tools/staging-browser-stream.mjs) on the STAGING site, started by hand.
+# Spends a little AI credit (3 synthetic questions). Creates one temporary fictional account and deletes it.
+# Never targets production: the tool refuses a site that doesn't report environment "staging" and refuses PRODUCTION_URL.
+name: Browser streaming (staging)
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency: { group: browser-stream, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install dependencies from the committed lockfile
+        run: bash tools/npm-ci.sh
+      - name: Install Chromium for the locked Playwright version
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Watch streamed answers in a real browser (real AI on staging; synthetic questions)
+        env:
+          SITE_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          REPORT_DIR: reports
+        run: node tools/staging-browser-stream.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: browser-stream, path: reports/, if-no-files-found: ignore }

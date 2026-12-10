@@ -117,6 +117,13 @@ jobs:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
           EXPECT_COMMIT: ${{ github.sha }}
         run: node tools/staging-e2e.mjs
+      - name: Real-browser streaming on staging (Chromium; real AI; temporary fictional account)
+        env:
+          SITE_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECT_COMMIT: ${{ github.sha }}
+          REPORT_DIR: reports
+        run: bash tools/npm-ci.sh && npx --no-install playwright install --with-deps chromium && node tools/staging-browser-stream.mjs
       - name: Live medical evaluation (real AI; synthetic messages; all 77 cases)
         env:
           DOCTINE_URL: ${{ vars.STAGING_URL }}
@@ -145,6 +152,8 @@ jobs:
           path: |
             reports/smoke-staging.json
             reports/staging-e2e.json
+            reports/staging-browser-stream.json
+            reports/stream-*.png
             reports/medical-eval.json
             reports/medical-eval.md
             reports/report.json

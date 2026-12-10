@@ -81,6 +81,9 @@ for (const tc of cases) {
   rows.push({ ...g, ms: res.ms, expect: tc.expect, conversation: tc.messages, answer: res.body });
   const mark = g.result === "pass" ? "PASS" : g.critical ? "CRITICAL" : g.result.toUpperCase();
   console.log(`${mark.padEnd(8)} ${tc.id} [${tc.category}] urgency=${g.actual.urgency}${g.failures.length ? " · " + g.failures.map((f) => f.category).join(", ") : ""}`);
+  // What the grader matched (synthetic cases only, so the log holds no patient information), so a failure can be
+  // judged from the public log without downloading the report.
+  for (const f of g.failures) console.log(`           ↳ ${f.category}: ${String(f.detail || "").replace(/\s+/g, " ").slice(0, 300)}`);
   await new Promise((ok) => setTimeout(ok, gapMs));
 }
 

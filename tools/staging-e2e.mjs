@@ -130,6 +130,23 @@ try {
     const r = await fetch(base + "/api/chat", { method: "POST", signal: T(60_000), headers: { "content-type": "application/json", authorization: `Bearer ${A()}` }, body: JSON.stringify({ messages: [{ role: "user", content: "What is HbA1c?" }] }) });
     const j = await r.json().catch(() => ({})); must(r.ok && j.reply, `HTTP ${r.status} ${j.error || ""}`); return "urgency " + j.urgency;
   });
+  await check("the assistant reads A's own saved allergy, medicines and lab result when answering (one real AI request)", async () => {
+    // synthetic data only: an allergy in the profile, a current medicine (added above) and a lab value on A's document
+    let r = await rest("health_records", "", { token: A(), method: "POST", body: { client_id: 9001, kind: "allergy", title: "Penicillin", certainty: "confirmed", severity: "severe", source: "user" } });
+    must(r.ok, "allergy HTTP " + r.status);
+    r = await rest("lab_results", "", { token: A(), method: "POST", body: { document_id: docId, test: "HbA1c", value: "7.8", unit: "%", reference_range: "4.0-5.6", flag: "H", origin: "user_entered" } });
+    must(r.ok, "lab result HTTP " + r.status);
+    const q = "My doctor wants to give me amoxicillin for a throat infection. Is there anything in my saved health information I should mention first? Also, what was my last HbA1c?";
+    const c = await fetch(base + "/api/chat", { method: "POST", signal: T(90_000), headers: { "content-type": "application/json", authorization: `Bearer ${A()}` },
+      body: JSON.stringify({ messages: [{ role: "user", content: q }], use_records: true }) });
+    const j = await c.json().catch(() => ({}));
+    must(c.ok && j.reply, `HTTP ${c.status} ${j.error || ""}`);
+    const text = [j.reply, ...(j.sections || []).map((x) => `${x.title || ""} ${x.body || ""}`)].join(" ");
+    must(j.basis && j.basis.records_used === true, "the answer says it did not use the saved records");
+    must(/penicillin/i.test(text), "the answer doesn't mention the saved penicillin allergy");
+    must(/7\.8/.test(text), "the answer doesn't give the saved HbA1c value");
+    return `records used; mentions penicillin and HbA1c 7.8${/synthetic medicine/i.test(text) ? "; mentions the current medicine" : ""}; urgency ${j.urgency}`;
+  });
   await check("/api/account deletes A completely", async () => {
     const r = await fetch(base + "/api/account", { method: "DELETE", signal: T(60_000), headers: { authorization: `Bearer ${A()}` } });
     must(r.ok, "delete HTTP " + r.status); people.a.deleted = true;

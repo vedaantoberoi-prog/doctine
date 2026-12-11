@@ -124,6 +124,11 @@ check("'Taken' on a notification marks that dose taken and removes its alarm", (
 const snk = await pg.evaluate((k) => k.replace(/@[0-9-]+$/, "@" + today()), keys[1]);
 await pg.evaluate((k) => window.__fire("localNotificationActionPerformed", { actionId: "snooze", notification: { extra: { key: k } } }), snk); await W(1500);
 const sn = await pg.evaluate((k) => S.doses[k], snk), sp = (await pending()).find((n) => n.extra && n.extra.key === snk);
+{
+  const r = await pg.evaluate(() => { const now = new Date(2026, 11, 10, 23, 58, 0); const m = { id: "mx", name: "Testmed", dose: "1 tablet", times: ["08:00"], freq: "daily", start: "2026-12-01", on: true };
+    const k = "mx@08:00@2026-12-10"; const p = DoctineAlarms.plan([m], { [k]: "Snoozed until 00:08" }, now).find((n) => n.key === k); return p ? new Date(p.at).toISOString() : null; });
+  check("a dose snoozed just before midnight rings just after midnight (not dropped)", r === new Date(2026, 11, 11, 0, 8, 0).toISOString(), String(r));
+}
 check("'Snooze 10 min' sets a new alarm about 10 minutes from now", /^Snoozed until \d\d:\d\d$/.test(sn || "") && !!sp && Math.abs(Date.parse(sp.at) - Date.now() - 6e5) < 90e3, sn);
 { const r = await pg.evaluate(() => { const m = { id: 9, name: "Late", times: ["23:55"], freq: "daily", start: "2026-01-01", status: "active" }, d = "2026-03-10";
     const pl = DoctineAlarms.plan([m], { ["9@23:55@" + d]: "Snoozed until 00:05" }, new Date(2026, 2, 10, 23, 57), { days: 1 }); return pl.length ? pl[0].at.toString() : ""; });

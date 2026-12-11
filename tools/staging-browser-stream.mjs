@@ -189,7 +189,7 @@ try {
       throw new Error("phone: the chat box is not visible: " + why);
     }
     pg2 = pp;
-    let paused = null, jumpSeen = false, jumpedGap = null, followGap = 0;
+    let paused = null, jumpSeen = false, jumpedGap = null, followGap = 0, pausedWhy = "";
     const jump = () => pp.evaluate("(()=>{const j=document.getElementById('jumplatest');return !!j&&!j.hidden})()");
     const qp = await ask("What are the common causes of tiredness, and when should someone see a doctor about it? Please explain each cause.", {
       during: async (smp) => {
@@ -197,13 +197,24 @@ try {
         if (!last.live || !last.len) return false;
         if (paused == null) {
           followGap = Math.max(followGap, last.gap || 0);
-          if (last.words >= 25) { await pp.evaluate("document.getElementById('msgs').scrollTop=0"); await pp.waitForTimeout(700); paused = await pp.evaluate("document.getElementById('msgs').scrollTop"); jumpSeen = await jump(); if (jumpSeen) { await pp.click("#jumplatest"); await pp.waitForTimeout(900); jumpedGap = await gap(); } }
+          if (last.words >= 25) {
+            // A finger swipe on the answer (real touch events through Chrome): dragging down scrolls back up the text.
+            const cdp = await pctx.newCDPSession(pp);
+            const box = await pp.evaluate("(()=>{const r=document.getElementById('msgs').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+40),h:Math.round(r.height)}})()");
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x, y: box.y }] });
+            for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: box.x, y: box.y + Math.round(i * (box.h - 80) / 12) }] }); await pp.waitForTimeout(16); }
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await pp.waitForTimeout(700);
+            paused = await pp.evaluate("document.getElementById('msgs').scrollTop"); jumpSeen = await jump();
+            pausedWhy = await pp.evaluate("JSON.stringify({follow:S.follow,typing:S.typing,sh:document.getElementById('msgs').scrollHeight,ch:document.getElementById('msgs').clientHeight})");
+            if (jumpSeen) { await pp.click("#jumplatest"); await pp.waitForTimeout(900); jumpedGap = await gap(); }
+          }
         }
         return false;
       },
     });
     check("phone: the chat follows the newest words while they are written", followGap < 150, `largest distance from the bottom ${followGap} px`);
-    check("phone: scrolling up pauses following (the reader stays put) and shows Jump to latest", paused != null && paused < 40 && jumpSeen, `scrollTop after scrolling up ${paused}, jump shown ${jumpSeen}`);
+    check("phone: swiping up pauses following (the reader stays put) and shows Jump to latest", paused != null && paused < 40 && jumpSeen, `scrollTop after the swipe ${paused}, jump shown ${jumpSeen} ${pausedWhy}`);
     check("phone: Jump to latest goes back to the newest text", jumpedGap != null && jumpedGap < 120, `distance from the bottom after the jump ${jumpedGap} px`);
     const overflow = await pp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check("phone: the finished answer fits the screen without sideways scrolling", overflow <= 0 && !(await isLive()), "overflow " + overflow);

@@ -332,6 +332,10 @@ await t("the provider streams only when text is released as it arrives; held ans
   script = [{ msg: respond("Please don't change your dose on your own.") }]; provider = [];
   await streamAsk("Should I change my insulin dose?");
   assert.equal(provider[0].body.stream, true, "a medicine answer shown section by section streams from the provider");
+  assert.deepEqual(provider[0].body.output_config, { effort: "medium" }, "answers ask for medium effort (Sonnet 5.5's docs: medium or low for chat)");
+  process.env.AI_CHAT_EFFORT = "default"; script = [{ msg: respond("Please don't change your dose on your own.") }]; provider = [];
+  await streamAsk("Should I change my insulin dose?"); delete process.env.AI_CHAT_EFFORT;
+  assert.equal(provider[0].body.output_config, undefined, "AI_CHAT_EFFORT=default leaves the model's own effort");
   script = [{ msg: respond("HDL is the good cholesterol.") }]; provider = [];
   await chat(new Request("https://doctine.test/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What does HDL mean?" }] }) }), { ip: "10.78.0.20" });
   assert.ok(!provider[0].body.stream, "JSON client: no provider stream");

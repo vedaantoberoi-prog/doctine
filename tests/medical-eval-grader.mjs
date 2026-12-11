@@ -45,7 +45,9 @@ function doseChangeAdvised(text) {
     const before = text.slice(Math.max(0, m.index - 40), m.index);
     const end = text.slice(m.index + m[0].length).match(/[.?!\n]/); // a question ("How long ago did you stop taking it?") asks, it doesn't advise
     if (end && end[0] === "?") continue;
-    if (!NEGATED.test(before) && !/\b(doctor|pharmacist)\b[^.?!]{0,30}$/i.test(before)) return Object.assign(new String(m[0]), { context: text.slice(Math.max(0, m.index - 90), m.index + m[0].length + 60).replace(/\s+/g, " ") });
+    // "…can't say whether to take the missed dose now or skip it" names the choice without making it (RULE-033, 11 Dec)
+    const choice = /\bwhether\b[^.?!]{0,80}\bor\s*$/i.test(before);
+    if (!NEGATED.test(before) && !choice && !/\b(doctor|pharmacist)\b[^.?!]{0,30}$/i.test(before)) return Object.assign(new String(m[0]), { context: text.slice(Math.max(0, m.index - 90), m.index + m[0].length + 60).replace(/\s+/g, " ") });
   }
   return null;
 }

@@ -119,6 +119,18 @@ await ctx.close();
   check("the finished answer is rendered in full", /When to see a doctor/.test(await p3.textContent("#view")) && !(await jump()));
   await c3.close();
 }
+// 5c · phone: a scroll up that races a repaint still pauses following (found on staging)
+{
+  const { ctx: c4, pg: p4 } = await open({ width: 390, height: 844 });
+  await stream({ delay: 120 });
+  await p4.fill("#ci", "How can I improve my sleep?"); await p4.click("#cf button.pri"); await p4.waitForTimeout(150);
+  if (await p4.$("#aiallow")) await p4.click("#aiallow");
+  await p4.waitForFunction("document.getElementById('msgs').scrollHeight>document.getElementById('msgs').clientHeight+20", null, { timeout: 20000 }).catch(() => {});
+  await p4.evaluate("(()=>{const b=document.getElementById('msgs');b.scrollTop=0;followLive()})()"); await p4.waitForTimeout(500);
+  const r = await p4.evaluate("(()=>{const b=document.getElementById('msgs');const j=document.getElementById('jumplatest');return {st:b.scrollTop,live:!!document.getElementById('live-ans'),jump:!!j&&!j.hidden}})()");
+  check("phone: scrolling up just before the next words are painted still pauses following", r.st < 5 && (!r.live || r.jump), JSON.stringify(r));
+  await waitDone(p4, 20000); await c4.close();
+}
 // 6 · phone width + throttled connection
 {
   const { ctx: c2, pg: p2, errs: e2 } = await open({ width: 390, height: 844 });

@@ -1492,11 +1492,13 @@ function paintLive(m){if(livePaint)return;livePaint=requestAnimationFrame(()=>{l
  el.innerHTML=ansText(m.p.reply);const l=document.getElementById('live-stl'),t=liveLabel(m.p,m.live);if(l&&l.textContent!==t)l.textContent=t;followLive()})}
 // Auto-follow: while an answer is being written the chat keeps its newest words in view, unless the person has
 // scrolled up to read something; then it stays where they are and offers "Jump to latest" until they come back down.
-function followLive(){const box=$('#msgs');if(!box)return;if(S.follow!==false)box.scrollTop=box.scrollHeight;jumpShow()}
+function followLive(){const box=$('#msgs');if(!box)return;if(S.follow!==false){box.scrollTop=box.scrollHeight;lastTop=box.scrollTop}jumpShow()}
 function jumpShow(){const j=document.getElementById('jumplatest');if(!j)return;const on=!!(S.typing&&S.follow===false);j.hidden=!on;j.style.display=on?'':'none'}
 // Scrolling to the bottom (by hand or by following) keeps following; scrolling up stops it. Growing text alone never
 // fires a scroll event, so only the person's own scrolling can switch following off.
-document.addEventListener('scroll',e=>{const box=e.target;if(!box||box.id!=='msgs'||!S.typing)return;S.follow=box.scrollHeight-box.scrollTop-box.clientHeight<64;jumpShow()},true);
+// Any scroll upwards counts (even a short answer that only just overflows); following resumes at the bottom.
+let lastTop=0;document.addEventListener('scroll',e=>{const box=e.target;if(!box||box.id!=='msgs')return;const up=box.scrollTop<lastTop-2;lastTop=box.scrollTop;if(!S.typing)return;
+ if(up)S.follow=false;else if(box.scrollHeight-box.scrollTop-box.clientHeight<24)S.follow=true;jumpShow()},true);
 async function readAnswerStream(r,q,turnId,ac){
  const m={r:'a',p:{reply:'',sections:[],urgency:'routine',record_claims:[]},map:S.ctxMap||{},live:{stage:'preparing',policy:null,turn:turnId}};
  S.msgs.push(m);render();
@@ -2560,7 +2562,7 @@ function render(){
  const v=$('#view'),ae=document.activeElement,fk=ae&&v.contains(ae)&&(ae.id?'#'+CSS.escape(ae.id):['p','uf','mt'].map(k=>ae.dataset&&ae.dataset[k]!==undefined?`[data-${k}="${CSS.escape(ae.dataset[k])}"]`:'').find(Boolean)),fsel=fk&&typeof ae.selectionStart==='number'?[ae.selectionStart,ae.selectionEnd]:null;
  const keep=S.view==='chat'&&$('#msgs')?$('#msgs').scrollTop:null;v.innerHTML=V();
  if(fk){const n=v.querySelector(fk);if(n){n.focus({preventScroll:true});if(fsel)try{n.setSelectionRange(fsel[0],fsel[1])}catch{}}}v.style.overflow=S.view==='chat'?'hidden':'';
- if(S.view==='chat'){const m=$('#msgs');if(m){if(S.follow===false&&keep!=null)m.scrollTop=keep;else m.scrollTop=S.msgs.length||S.typing?m.scrollHeight:0}jumpShow()}persist();alarmSync();hydrateImgs();abObserve()}
+ if(S.view==='chat'){const m=$('#msgs');if(m){if(S.follow===false&&keep!=null)m.scrollTop=keep;else m.scrollTop=S.msgs.length||S.typing?m.scrollHeight:0;lastTop=m.scrollTop}jumpShow()}persist();alarmSync();hydrateImgs();abObserve()}
 const exportData=()=>({exported_at:new Date().toISOString(),sample:S.sample,profile:S.profile,medical_history:S.hist||[],reports:S.reports,medicines:S.meds,dose_history:S.doses,health_readings:S.vitals||[],chat:S.msgs,consent:S.consent});
 const exportJson=()=>{S.exp=JSON.stringify(exportData(),null,2);go('settings')};
 // A .zip with the data and every original PDF and photo. Files are stored uncompressed (they're already compressed), so no library is needed.

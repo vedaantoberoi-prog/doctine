@@ -26,7 +26,14 @@ import { sseReader } from "./sse.mjs";
 
 const STREAM_ERRORS = { overloaded_error: "ai_busy", rate_limit_error: "ai_rate_limited", api_error: "ai_error", authentication_error: "invalid_key", permission_error: "key_forbidden", invalid_request_error: "ai_error", not_found_error: "model_not_found", request_too_large: "ai_error", timeout_error: "ai_timeout" };
 
-export async function streamClaude({ key, model }, { system, messages, tools, maxTokens = 4000, signal, onText, idleMs = 20000, totalMs = 90000, fetchImpl = fetch, now = () => Date.now() }) {
+/**
+ * How much the model works on an answer (Messages API output_config.effort: low, medium, high, xhigh, max). Claude
+ * Sonnet 5.5 defaults to "high"; its documentation recommends "medium" or "low" for chat and other latency-sensitive
+ * work (platform.claude.com/docs/en/build-with-claude/effort, read 11 Dec 2026). Anything else: the model's default.
+ */
+export const effortOf = (e) => (["low", "medium", "high", "xhigh", "max"].includes(e) ? { output_config: { effort: e } } : {});
+
+export async function streamClaude({ key, model }, { system, messages, tools, maxTokens = 4000, signal, onText, effort, idleMs = 20000, totalMs = 90000, fetchImpl = fetch, now = () => Date.now() }) {
   const t0 = now();
   const out = { text: "", toolInput: null, toolName: null, toolId: null, stop: null, usage: {}, messageId: null, requestId: null, ended: "error", timing: { headers_ms: null, ttft_ms: null, total_ms: null } };
   const ac = new AbortController();
@@ -45,7 +52,7 @@ export async function streamClaude({ key, model }, { system, messages, tools, ma
   try {
     res = await fetchImpl(anthropicUrl(), { method: "POST", signal: ac.signal,
       headers: { "content-type": "application/json", accept: "text/event-stream", ...anthropicHeaders(key) },
-      body: JSON.stringify({ model, max_tokens: maxTokens, system, messages, stream: true, ...(tools && tools.length ? { tools, tool_choice: { type: "auto" } } : {}) }) });
+      body: JSON.stringify({ model, max_tokens: maxTokens, system, messages, stream: true, ...(tools && tools.length ? { tools, tool_choice: { type: "auto" } } : {}), ...effortOf(effort) }) });
   } catch (e) {
     return finish(why === "cancelled" ? "cancelled" : "error", why === "cancelled" ? "cancelled" : why || (e && e.name === "AbortError") ? "ai_timeout" : "ai_network");
   }
@@ -110,7 +117,7 @@ export async function streamClaude({ key, model }, { system, messages, tools, ma
  * rewrites). One JSON body instead of ~1,000 events keeps those requests well inside the CPU budget. Same result
  * shape as streamClaude (ttft_ms is null: there is no first token to time). Never throws.
  */
-export async function messageOnce({ key, model }, { system, messages, tools, maxTokens = 4000, signal, totalMs = 90000, fetchImpl = fetch, now = () => Date.now() }) {
+export async function messageOnce({ key, model }, { system, messages, tools, maxTokens = 4000, signal, effort, totalMs = 90000, fetchImpl = fetch, now = () => Date.now() }) {
   const t0 = now();
   const out = { text: "", toolInput: null, toolName: null, toolId: null, stop: null, usage: {}, messageId: null, requestId: null, ended: "error", timing: { headers_ms: null, ttft_ms: null, total_ms: null } };
   const ac = new AbortController(); let why = null;
@@ -121,7 +128,7 @@ export async function messageOnce({ key, model }, { system, messages, tools, max
   let res;
   try {
     res = await fetchImpl(anthropicUrl(), { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", ...anthropicHeaders(key) },
-      body: JSON.stringify({ model, max_tokens: maxTokens, system, messages, ...(tools && tools.length ? { tools, tool_choice: { type: "auto" } } : {}) }) });
+      body: JSON.stringify({ model, max_tokens: maxTokens, system, messages, ...(tools && tools.length ? { tools, tool_choice: { type: "auto" } } : {}), ...effortOf(effort) }) });
   } catch (e) { return finish(why === "cancelled" ? "cancelled" : "error", why === "cancelled" ? "cancelled" : why || (e && e.name === "AbortError") ? "ai_timeout" : "ai_network"); }
   out.timing.headers_ms = now() - t0; out.requestId = res.headers.get("request-id") || null;
   if (!res.ok) {

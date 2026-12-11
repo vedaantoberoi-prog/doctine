@@ -407,11 +407,14 @@ export default async (req, context) => {
       usage: { input_tokens: (r.usage.input_tokens || 0) + (d.usage.input_tokens || 0), output_tokens: (r.usage.output_tokens || 0) + (d.usage.output_tokens || 0) } };
   };
   const generate = async (sys, { signal, onText } = {}) => withDetails(await generateText(sys, { signal, onText }), sys, signal);
+  // Answer effort: "medium" unless AI_CHAT_EFFORT says otherwise ("default" = the model's own, "high" on Sonnet 5.5).
+  // Measured on staging 11 Dec 2026: held answers waited 4–6 s for the provider's first word at the default effort.
+  const CHAT_EFFORT = (process.env.AI_CHAT_EFFORT || "medium").toLowerCase();
   const generateText = async (sys, { signal, onText } = {}) => {
     const call = onText ? streamClaude : messageOnce;
-    const r = await call(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText });
+    const r = await call(cfg, { system: sys, messages: turns, tools: [TOOL], maxTokens: 4000, signal, onText, effort: CHAT_EFFORT });
     if (r.ended !== "complete" || r.text.trim() || !r.toolInput || r.toolName !== TOOL.name) return r;
-    const r2 = await call(cfg, { system: sys + "\n\nThe details of this answer are already recorded. Write only the answer to the person now, as plain text, following the style above.", messages: turns, maxTokens: 4000, signal, onText });
+    const r2 = await call(cfg, { system: sys + "\n\nThe details of this answer are already recorded. Write only the answer to the person now, as plain text, following the style above.", messages: turns, maxTokens: 4000, signal, onText, effort: CHAT_EFFORT });
     const usage = { input_tokens: (r.usage.input_tokens || 0) + (r2.usage.input_tokens || 0), output_tokens: (r.usage.output_tokens || 0) + (r2.usage.output_tokens || 0) };
     return { ...r2, toolInput: r.toolInput, toolName: TOOL.name, usage, details_first: true,
       timing: { ...r2.timing, ttft_ms: r2.timing.ttft_ms == null ? null : r.timing.total_ms + r2.timing.ttft_ms, total_ms: r.timing.total_ms + (r2.timing.total_ms || 0) } };

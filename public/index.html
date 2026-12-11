@@ -1497,8 +1497,15 @@ function jumpShow(){const j=document.getElementById('jumplatest');if(!j)return;c
 // Scrolling to the bottom (by hand or by following) keeps following; scrolling up stops it. Growing text alone never
 // fires a scroll event, so only the person's own scrolling can switch following off.
 // Any scroll upwards counts (even a short answer that only just overflows); following resumes at the bottom.
-let lastTop=0;document.addEventListener('scroll',e=>{const box=e.target;if(!box||box.id!=='msgs')return;const up=box.scrollTop<lastTop-2;lastTop=box.scrollTop;if(!S.typing)return;
- if(up)S.follow=false;else if(box.scrollHeight-box.scrollTop-box.clientHeight<24)S.follow=true;jumpShow()},true);
+let lastTop=0;document.addEventListener('scroll',e=>{const box=e.target;if(!box||box.id!=='msgs')return;const st=box.scrollTop,up=st<lastTop-2,down=st>lastTop+2;lastTop=st;if(!S.typing)return;
+ if(up)S.follow=false;else if(down&&box.scrollHeight-st-box.clientHeight<24)S.follow=true;jumpShow()},true);
+// The reader's own gestures towards earlier text (wheel up, finger dragging down, Page Up / Home / arrow up) pause
+// following at once, before the scroll itself has happened.
+let touchY=null;const readUp=()=>{if(S.typing&&S.follow!==false){S.follow=false;jumpShow()}};
+document.addEventListener('wheel',e=>{if(e.deltaY<0&&e.target.closest&&e.target.closest('#msgs'))readUp()},{capture:true,passive:true});
+document.addEventListener('touchstart',e=>{touchY=e.target.closest&&e.target.closest('#msgs')?e.touches[0].clientY:null},{capture:true,passive:true});
+document.addEventListener('touchmove',e=>{if(touchY!=null&&e.touches[0].clientY>touchY+8)readUp()},{capture:true,passive:true});
+document.addEventListener('keydown',e=>{if(['PageUp','Home','ArrowUp'].includes(e.key)&&document.activeElement&&document.activeElement.id!=='ci')readUp()},true);
 async function readAnswerStream(r,q,turnId,ac){
  const m={r:'a',p:{reply:'',sections:[],urgency:'routine',record_claims:[]},map:S.ctxMap||{},live:{stage:'preparing',policy:null,turn:turnId}};
  S.msgs.push(m);render();

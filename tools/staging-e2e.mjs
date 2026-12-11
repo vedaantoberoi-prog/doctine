@@ -132,7 +132,7 @@ try {
   });
   await check("the assistant reads A's own saved allergy, medicines and lab result when answering (one real AI request)", async () => {
     // synthetic data only: an allergy in the profile, a current medicine (added above) and a lab value on A's document
-    let r = await rest("health_records", "", { token: A(), method: "POST", body: { client_id: 9001, kind: "allergy", title: "Penicillin", certainty: "confirmed", severity: "severe", source: "user" } });
+    let r = await rest("health_records", "", { token: A(), method: "POST", body: { client_id: 9001, kind: "allergy", title: "Penicillin", category: "medication", certainty: "confirmed", severity: "severe", source: "user" } });
     must(r.ok, "allergy HTTP " + r.status);
     r = await rest("lab_results", "", { token: A(), method: "POST", body: { document_id: docId, test: "HbA1c", value: "7.8", unit: "%", reference_range: "4.0-5.6", flag: "H", origin: "user_entered" } });
     must(r.ok, "lab result HTTP " + r.status);

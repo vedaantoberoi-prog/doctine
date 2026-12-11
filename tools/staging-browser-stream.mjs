@@ -97,7 +97,8 @@ try {
     while (Date.now() - t0 < 120_000) {
       const live = await isLive(), txt = live ? await liveText() : "";
       const v = await view();
-      samples.push({ t: Date.now(), live, len: txt.trim().length, words: txt.trim() ? txt.trim().split(/\s+/).length : 0, v, label: live ? await stl() : "", gap: live ? await gap() : null, lives: live ? await liveCount() : 0 });
+      samples.push({ t: Date.now(), live, len: txt.trim().length, words: txt.trim() ? txt.trim().split(/\s+/).length : 0, v, label: live ? await stl() : "", gap: live ? await gap() : null, lives: live ? await liveCount() : 0,
+        follow: live ? await pg.evaluate("String(S.follow)") : null });
       if (during && (await during(samples))) break;
       watch(samples[samples.length - 1]);
       if (OUT && !shot && txt.trim().length > 40) { shot = true; await pg.screenshot({ path: `${OUT}/stream-${q.length}-mid.png` }); }
@@ -131,7 +132,9 @@ try {
     check(`round ${k + 1}: the first safe words were on screen before the server finished sending the answer`, !!(m.visible_before_finish_ms > 1000),
       `first ${m.first_visible_words} words visible at ${m.first_visible_ms} ms, response finished at ${m.response_finished_ms} ms`);
     check(`round ${k + 1}: the same message grew in several steps (not one final paint)`, lens.length >= 3 && oneMsg, `${lens.length} different lengths`);
-    check(`round ${k + 1}: the chat followed the newest words while they were written`, m.max_gap_px_while_writing != null && m.max_gap_px_while_writing < 150, `largest distance from the bottom ${m.max_gap_px_while_writing} px`);
+    const far = qa.samples.filter((s) => s.live && s.len > 0 && (s.gap || 0) >= 150);
+    check(`round ${k + 1}: the chat followed the newest words while they were written`, m.max_gap_px_while_writing != null && m.max_gap_px_while_writing < 150,
+      `largest distance from the bottom ${m.max_gap_px_while_writing} px` + (far.length ? ` (${far.length} samples; following=${far.map((s) => s.follow).join("/")}; at ${far[0].len} characters)` : ""));
     check(`round ${k + 1}: the finished answer is complete, with its sections rendered`, !(await isLive()) && !/This answer is incomplete/.test(v1) && (await pg.$$("#view section h3")).length >= 1);
   }
   const assistantBefore = await pg.evaluate("S.msgs.filter(m=>m.r==='a').length");

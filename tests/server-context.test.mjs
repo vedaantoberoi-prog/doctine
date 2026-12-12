@@ -107,6 +107,18 @@ const forged = { profile: { allergies: [{ substance: "FORGED-ALLERGY" }], condit
 const msg = (t) => ({ role: "user", content: t });
 
 console.log("server-side patient context");
+await test("a word late in a long question still finds its passage in the person's report text (staging, 12 Dec)", async () => {
+  const D = "dddddddd-0000-4000-8000-00000000000d";
+  const rows = { health_profiles: [], health_records: [], medicines: [], lab_results: [],
+    documents: [{ id: D, client_id: 5, title: "Iron studies", category: "Lab report", document_date: "2026-12-01", fields: {}, source: "upload" }],
+    document_chunks: [{ id: "c1", document_id: D, page: 1, kind: "page_text", section: null, content: "Serum ferritin: 9 ng/mL (reference 15-150 ng/mL), LOW. Haemoglobin: 11.2 g/dL.", context: "Iron studies · page 1", verification: "machine_read" }] };
+  const db = { select: async (table) => rows[table] || [] };
+  const q = "My doctor wants to give me amoxicillin for a throat infection. Is there anything in my saved health information I should mention first? Also, what was my last HbA1c, and what does my uploaded report say about my ferritin?";
+  assert.ok(!relevance([q]).terms.includes("ferritin"), "the understood terms alone miss it (why this test exists)");
+  const r = await patientContext(db, { userTurns: [q] });
+  const ps = (r.context && r.context.document_passages) || [];
+  assert.ok(ps.some((p) => /ferritin: 9/.test(p.text)), JSON.stringify(r.context).slice(0, 300));
+});
 await test("signed in: the server reads the person's own records and ignores the context the request carried", async () => {
   const [st, j] = await ask({ messages: [msg("What does my HbA1c mean?")], use_records: true, context: forged }, "token-a");
   assert.equal(st, 200);

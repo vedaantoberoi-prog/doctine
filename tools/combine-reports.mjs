@@ -1,10 +1,11 @@
 /**
  * Doctine · combine the CI jobs' report artifacts into one reports/ folder for tools/release-report.mjs.
  *
- * download-artifact with merge-multiple unpacks every artifact into the same folder at the same time; on 11 Dec 2026 a
- * correct backend.json arrived unreadable twice ("report corrupt"; re-running only the report job passed). Here each
- * artifact is unpacked into its own folder first, then every report is read and checked before it is copied. A file
- * that two artifacts both carry must be identical. Exit 3 = a report couldn't be read (the workflow downloads again
+ * download-artifact with merge-multiple unpacks every artifact into the same folder at the same time. On 11 Dec 2026
+ * backend.json arrived unreadable twice ("report corrupt"): two artifacts carried a backend.json (the code-quality
+ * job's build also ran the server tests and wrote one), unpacked over each other at once. Here each artifact is
+ * unpacked into its own folder first, every report is read and checked before it is copied, and a file that two
+ * artifacts both carry must be identical, so a collision is named instead of silently mixed. Exit 3 = a report couldn't be read (the workflow downloads again
  * once); anything copied is exactly what a job wrote.
  *   node tools/combine-reports.mjs <downloaded-folder> <reports-folder>
  */

@@ -150,9 +150,12 @@ export async function patientContext(db, { userTurns = [], focus } = {}) {
   // says, with its source. Lab rows already sent as values are not repeated; text that looks like instructions to an
   // AI is never sent (it stays in the person's records as document content).
   const passages = [];
-  if (Array.isArray(chunks) && chunks.length && rel.terms.length + rel.tests.size) {
+  if (Array.isArray(chunks) && chunks.length && rel.terms.length + rel.tests.size + rel.words.length) {
     const pool = chunks.filter((c) => c.kind !== "lab_row" && c.kind !== "field" && byDoc.has(c.document_id) && !INSTRUCTION_LIKE.test(String(c.content || "")) && true);
-    const terms = [...rel.terms, ...[...rel.tests]];
+    // the medical terms the question was understood to be about, AND every content word it used: the understood terms
+    // are capped, so a word late in a long question ("…and what does my report say about my ferritin?") was dropped
+    // and its passage never found (staging, 12 Dec 2026). BM25 weights rare words up, so common ones don't crowd it out.
+    const terms = [...new Set([...rel.terms, ...[...rel.tests], ...rel.words])];
     const ranked = bm25(pool, terms, { field: "contextual" }).filter((r) => r.matched.length);
     const docFirst = focusDoc ? ranked.filter((r) => r.chunk.document_id === focusDoc.id) : [];
     for (const r of [...docFirst, ...ranked.filter((x) => !docFirst.includes(x))]) {

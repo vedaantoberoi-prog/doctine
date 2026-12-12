@@ -6,9 +6,10 @@ One visual language for the website (`website/`) and the app (`public/index.html
 ## Positioning
 
 - **Idea:** Personal health, connected.
-- **Today:** a private personal health record (profile, reports, prescriptions, medicines, dose history).
-- **Direction:** a connected health-information layer: records → understanding → reliable knowledge → connected care.
-  Only the first layer exists. Everything else is labelled *In development* or *Planned* wherever it appears.
+- **Today:** a private personal health record (profile, reports, prescriptions, medicines, dose history) and an
+  assistant that explains it, using the person's own records when they allow it (not yet reviewed by a doctor).
+- **Direction:** record → understanding → verified doctors → consultations whose approved notes return to the record.
+  Verified doctors are *In development*; consultations and connected records are *Planned*, wherever they appear.
 - **Voice:** calm, precise, plain international English. No superlatives, no invented numbers, no clinical claims.
   Say what works; label what doesn't; deny rather than imply ("doesn't replace your doctor").
 
@@ -32,8 +33,8 @@ No gradients, no bright greens or saturated blues. Red is reserved for emergenci
 
 ## Type
 
-- **Fraunces** (500/600, optical sizing): page and section headlines only.
-- **Instrument Sans** (400/500/600): everything else, including card titles (`h3`) and all product UI.
+- **Newsreader** (500/600, optical sizing): page and section headlines only.
+- **Manrope** (400/500/600): everything else, including card titles (`h3`) and all product UI.
 - Both are served by the sites themselves (`website/assets/fonts/`, `public/fonts/`; SIL Open Font License 1.1), never from Google Fonts, so no third party sees a visit. Latin and Latin Extended subsets.
 - Numbers in records use `font-variant-numeric: tabular-nums` (`.num`).
 - Scale: h1 `clamp(2.35rem, 6vw, 4rem)`, h2 `clamp(1.75rem, 3.4vw, 2.5rem)`, h3 1.25rem, body 1.0625rem/1.62,
@@ -66,6 +67,7 @@ It has no cross or heart, works at 16px, and has a one-colour version.
 | Dark band | `.band` | one per page at most |
 | Notice | `.notice`, `.notice.urgent` | safety and emergency messages |
 | Layers | `.layers` / `.layer` | the vision; each row carries a status label |
+| Walkthrough | `.connect` / `.cp` | homepage "how Doctine connects": four panels, tabs with script, each with a status label and fictional data |
 | Long-form | `.page-head` + `.prose`, `.table-wrap` + `.stack-table` | policies; tables stack under 560px |
 | Header / footer | `.site-head`, `.menu`, `.site-foot` | identical on every page (checked by `tests/browser/website.test.mjs`) |
 

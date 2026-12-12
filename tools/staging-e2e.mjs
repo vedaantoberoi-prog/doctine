@@ -143,7 +143,7 @@ try {
       text: "SYNTHETIC TEST REPORT - Asha Diagnostics. Iron studies. Serum ferritin: 9 ng/mL (reference 15-150 ng/mL), LOW. Haemoglobin: 11.2 g/dL." } });
     must(r.ok, "page text HTTP " + r.status);
     let chunks = 0;
-    for (let i = 0; i < 10 && !chunks; i++) { const cr = await rest("document_chunks", `?document_id=eq.${docId}&select=id`, { token: A() }); chunks = cr.ok ? (await cr.json()).length : 0; if (!chunks) await sleep(500); }
+    for (let i = 0; i < 10 && !chunks; i++) { const cr = await rest("document_chunks", `?document_id=eq.${docId}&select=id`, { token: A() }); chunks = cr.ok && Array.isArray(cr.json) ? cr.json.length : 0; if (!chunks) await sleep(500); }
     must(chunks > 0, "the uploaded report's text was not made searchable");
     const q = "My doctor wants to give me amoxicillin for a throat infection. Is there anything in my saved health information I should mention first? Also, what was my last HbA1c, and what does my uploaded report say about my ferritin?";
     const c = await fetch(base + "/api/chat", { method: "POST", signal: T(90_000), headers: { "content-type": "application/json", authorization: `Bearer ${A()}` },

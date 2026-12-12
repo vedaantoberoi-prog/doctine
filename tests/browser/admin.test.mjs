@@ -495,7 +495,7 @@ await pg.waitForSelector("#inv");
 check("7 · an invited person sees the invitation as Co-Founder, sets a password and must accept (no console before that)", (await text(pg, ".gate h1")) === "You're invited" && /co-founder/i.test(await text(pg, "#inv .title-badge")) && !(await pg.$(".shell")) && !!(await pg.$("#np")));
 await pg.fill("#np", "short"); await pg.click("#inv button[type=submit]"); await pg.waitForTimeout(150);
 check("…a short password is refused before anything is sent", (await text(pg, "#ierr")).includes("10 characters") && !log.calls.some((c) => c.action === "accept_invite"));
-await pg.fill("#np", "a-fictional-long-password"); await pg.click("#inv button[type=submit]"); await pg.waitForSelector(".shell", { timeout: 8000 });
+await pg.fill("#np", "a-fictional-long-password-7"); await pg.click("#inv button[type=submit]"); await pg.waitForSelector(".shell", { timeout: 8000 });
 check("…accepting opens their Co-Founder console", log.calls.some((c) => c.action === "accept_invite") && /co-founder/i.test(await text(pg, "#who .title-badge")));
 await ctx.close();
 

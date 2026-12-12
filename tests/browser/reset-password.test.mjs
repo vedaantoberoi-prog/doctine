@@ -77,7 +77,7 @@ check("Show/Hide works on each field on its own", (await pg.getAttribute("[name=
 await pg.click("#pwtoggle-pw2");
 await pg.fill("#npf [name=pw]", "abc"); const s1 = await pg.textContent("#pwstrl");
 await pg.fill("#npf [name=pw]", "Correct-Horse-Battery-9"); const s4 = await pg.textContent("#pwstrl");
-check("strength feedback updates while typing", /too short/i.test(s1) && s4 === "Strong", s1 + " → " + s4);
+check("strength feedback updates while typing", /too weak/i.test(s1) && s4 === "Strong", s1 + " → " + s4);
 // validation
 await setNew("kavya-new-pass-2", "kavya-new-pass-3");
 check("mismatched passwords: a clear error, nothing saved", /don’t match/.test(await err()) && (await pg.evaluate(() => window.__sbdb.users["kavya.reset@example.com"].password)) === "kavya-old-pass-1");

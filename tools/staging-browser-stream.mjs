@@ -30,7 +30,7 @@ if (process.env.EXPECT_COMMIT && commit !== process.env.EXPECT_COMMIT) stop(`the
 const OUT = process.env.REPORT_DIR || "";
 if (OUT) mkdirSync(OUT, { recursive: true });
 const run = Date.now().toString(36) + "-" + randomUUID().slice(0, 6);
-const email = `doctine-browser+${run}@example.com`, password = randomBytes(18).toString("base64url");
+const email = `doctine-browser+${run}@example.com`, password = randomBytes(18).toString("base64url") + "a1"; // always a letter and a number (the sign-in service requires both)
 const checks = [], measures = {};
 const check = (name, ok, detail = "") => { checks.push({ name, status: ok ? "passed" : "failed", detail }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? "  · " + detail : "")); };
 

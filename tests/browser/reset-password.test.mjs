@@ -82,7 +82,7 @@ check("strength feedback updates while typing", /too short/i.test(s1) && s4 === 
 await setNew("kavya-new-pass-2", "kavya-new-pass-3");
 check("mismatched passwords: a clear error, nothing saved", /don’t match/.test(await err()) && (await pg.evaluate(() => window.__sbdb.users["kavya.reset@example.com"].password)) === "kavya-old-pass-1");
 await setNew("short", "short");
-check("too short: refused before anything is sent", (await err()) === "Use at least 8 characters.");
+check("too short: refused before anything is sent", (await err()) === "Use at least 10 characters, with letters and numbers.");
 await setNew("kavya-old-pass-1");
 check("the current password again: refused with a plain message", /current password/.test(await err()));
 // saving

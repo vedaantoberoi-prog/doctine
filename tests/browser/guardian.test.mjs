@@ -34,7 +34,7 @@ async function device(features, { width = 390 } = {}) {
     }
     if (u.startsWith(BASE)) return r.continue(); return r.abort(); });
   await pg.goto(BASE + "/index.html"); await pg.waitForTimeout(700);
-  await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Asha"); await pg.fill("input[name=email]", `asha${Math.random().toString(16).slice(2, 8)}@example.com`); await pg.fill("input[name=pw]", "secret123"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await pg.waitForTimeout(700);
+  await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Asha"); await pg.fill("input[name=email]", `asha${Math.random().toString(16).slice(2, 8)}@example.com`); await pg.fill("input[name=pw]", "secret1234"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await pg.waitForTimeout(700);
   return { ctx, pg, st };
 }
 const text = (pg) => pg.evaluate(() => document.body.innerText);

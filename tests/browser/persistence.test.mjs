@@ -23,7 +23,7 @@ const photo = `(async()=>{const c=document.createElement('canvas');c.width=1200;
 
 // ===== Device 1 =====
 let { ctx, pg } = await device(null);
-await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Meera"); await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret123"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await pg.waitForTimeout(500);
+await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Meera"); await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret1234"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await pg.waitForTimeout(500);
 check("signed in with a Doctine account, labelled as such", await pg.evaluate("S.cloud") && (await pg.textContent("#who")).includes("Doctine account"));
 await editProfile(pg, "personal", { dob: "1979-03-02", blood: "A+", gender: "female" }, { wait: 800 });
 await editProfile(pg, "body", { h: "158", w: "64" }, { wait: 800 });
@@ -115,7 +115,7 @@ await ctx.close();
 // ===== Device 2: nothing in this browser except the account =====
 ({ ctx, pg } = await device(dbJson));
 check("new device starts signed out with no local records", await pg.evaluate("S.email===null") && await pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('doctine:v2')||'{\"users\":{}}').users).length===0"));
-await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret123"); await pg.click("#lf button.pri"); await pg.waitForTimeout(900);
+await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret1234"); await pg.click("#lf button.pri"); await pg.waitForTimeout(900);
 const s2 = await pg.evaluate("({p:S.profile,r:S.reports.map(r=>({t:r.title,f:r.fields,x:!!(r.scan&&r.scan.lab_results)})),m:S.meds.map(m=>({n:m.name,f:m.freq,d:m.days,t:m.times,s:m.status||'active'})),d:Object.values(S.doses).sort(),h:S.consent.history})");
 check("profile arrives on the new device, including gender", s2.p.gender === "female" && s2.p.name === "Meera" && s2.p.blood === "A+" && s2.p.dob === "1979-03-02" && await pg.evaluate("S.hist.some(r=>r.kind==='allergy'&&r.title==='Sulfa')"));
 check("report with its extracted results arrives", s2.r.length === 2 && s2.r.some((r) => r.x) && s2.r.some((r) => Object.keys(r.f).includes("HbA1c")));
@@ -146,7 +146,7 @@ check("'Delete all saved chats' removes them from the account", (await pg.evalua
 // Before the readings table exists in a database, the rest of the account must still load and save.
 pg.once("dialog", (d) => d.accept()); await pg.evaluate("document.getElementById('out').click()"); await pg.waitForTimeout(600);
 await pg.evaluate(() => { window.__missingTables = ["vital_readings"]; });
-await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret123"); await pg.click("#lf button.pri"); await pg.waitForTimeout(1200);
+await pg.fill("input[name=email]", "meera@example.com"); await pg.fill("input[name=pw]", "secret1234"); await pg.click("#lf button.pri"); await pg.waitForTimeout(1200);
 check("without the readings table, the account still loads with its records and medicines", await pg.evaluate("S.cloud&&S.reports.length===2&&S.meds.length===5&&S.vitals.length===0&&CLOUD.noVitals===true"));
 await pg.evaluate("go('vitals')"); await pg.waitForTimeout(150);
 check("…Vitals says saving readings is switching on, and offers no Add button", (await pg.textContent("#view")).includes("switching on shortly") && !(await pg.$("#view [data-vadd='1']")));

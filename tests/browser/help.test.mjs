@@ -19,7 +19,7 @@ await pg.route("**/*", async (r) => { const u = r.request().url();
   if (u.startsWith(BASE)) return r.continue(); return r.abort(); });
 await pg.goto(BASE + "/index.html"); await pg.waitForTimeout(700);
 const W = (ms) => pg.waitForTimeout(ms);
-const register = async (name, email) => { await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", name); await pg.fill("input[name=email]", email); await pg.fill("input[name=pw]", "secret123"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(600); };
+const register = async (name, email) => { await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", name); await pg.fill("input[name=email]", email); await pg.fill("input[name=pw]", "secret1234"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(600); };
 const signOut = async () => { await pg.evaluate("document.getElementById('out').click()"); await W(400); };
 const settings = async () => { await pg.evaluate("go('settings')"); await W(500); };
 const view = () => pg.textContent("#view");

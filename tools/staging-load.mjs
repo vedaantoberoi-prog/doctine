@@ -39,7 +39,7 @@ let token = null;
 const report = { site: base, commit: null, started: new Date().toISOString(), steps: [], errors: {}, account_deleted: false };
 try {
   try { report.commit = (await (await fetch(base + "/version.json", { signal: T() })).json()).commit; } catch {}
-  const email = `doctine-load+${run}@example.com`, password = randomBytes(18).toString("base64url");
+  const email = `doctine-load+${run}@example.com`, password = randomBytes(18).toString("base64url") + "a1"; // always a letter and a number (the sign-in service requires both)
   const su = await sb("/auth/v1/signup", { method: "POST", body: { email, password } });
   must(su.ok, "sign-up HTTP " + su.status);
   token = su.json.access_token || (su.json.session && su.json.session.access_token);

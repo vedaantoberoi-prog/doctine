@@ -21,7 +21,7 @@ await pg.route("**/*", async (r) => { const u = r.request().url();
   if (u.startsWith(BASE)) return r.continue(); return r.abort(); });
 await pg.goto(BASE + "/index.html"); await pg.clock.runFor(800);
 const W = async (ms) => { await pg.clock.runFor(ms); await pg.waitForTimeout(50); };
-await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Asha"); await pg.fill("input[name=email]", "asha.dob@example.com"); await pg.fill("input[name=pw]", "secret123"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(1500);
+await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Asha"); await pg.fill("input[name=email]", "asha.dob@example.com"); await pg.fill("input[name=pw]", "secret1234"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(1500);
 await pg.evaluate("go('health')"); await W(400); await pg.click('[data-hpsec="personal"]'); await W(200);
 check("at 01:13 India time on 6 Nov, the latest date of birth allowed is 5 Nov (the database's date)", (await pg.evaluate("dobMax()")) === "2026-11-05" && (await pg.getAttribute("#hpsf-personal [name=dob]", "max")) === "2026-11-05");
 const writes = () => pg.evaluate(() => window.__writes.filter((w) => w.table === "health_profiles"));

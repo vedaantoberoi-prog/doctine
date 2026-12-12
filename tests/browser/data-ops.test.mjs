@@ -25,7 +25,7 @@ await pg.route("**/*", async (r) => { const u = r.request().url();
     return r.fulfill({ status: x.status, contentType: "application/json", headers: x.headers || {}, body: JSON.stringify(x.body) }); }
   if (u.startsWith(BASE)) return r.continue(); return r.abort(); });
 await pg.goto(BASE + "/index.html"); await pg.waitForTimeout(800);
-await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Meera"); await pg.fill("input[name=email]", "meera.check@example.com"); await pg.fill("input[name=pw]", "secret123"); await pg.check("input[name=ack]");
+await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Meera"); await pg.fill("input[name=email]", "meera.check@example.com"); await pg.fill("input[name=pw]", "secret1234"); await pg.check("input[name=ack]");
 await pg.click("#rf button.pri"); await pg.waitForTimeout(1500);
 
 await pg.evaluate("go('health')"); await pg.waitForTimeout(400);

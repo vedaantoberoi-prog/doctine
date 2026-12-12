@@ -33,7 +33,7 @@ await pg.click("[data-auth=login]");
 // ---------- registration, sign-out, login ----------
 const reg = async (name, email, pw) => { await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", name); await pg.fill("input[name=email]", email); await pg.fill("input[name=pw]", pw); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(300); };
 await pg.click("[data-auth=register]"); await pg.fill("input[name=name]", "Kavya Rao"); await pg.fill("input[name=email]", "kavya.test@example.com"); await pg.fill("input[name=pw]", "short"); await pg.check("input[name=ack]"); await pg.click("#rf button.pri"); await W(200);
-check("registration rejects a short password", (await text("#aerr")).includes("at least 8"));
+check("registration rejects a short password", (await text("#aerr")).includes("at least 10 characters"));
 await pg.click("[data-auth=login]"); await reg("Kavya Rao", "kavya.test@example.com", "kavya-pass-123");
 check("registration signs in and opens My Health", (await text("#view")).includes(", Kavya.") && (await text("#view")).includes("overview of your health"));
 check("the account is labelled as a browser-only demo account", (await text("#who")).includes("Demo · this browser only"));

@@ -82,10 +82,10 @@ check("validation alone calls no sign-in", !(await authLog(pg)).some(([k]) => k 
 
 // ---------- create account: validation, existing account, confirmation required, resend ----------
 await pg.click("[data-auth=register]"); await W(pg, 150);
-check("create account: heading, name/email/password fields and the 8-character hint", (await pg.textContent(".au-card h1")) === "Create your account" && (await pg.$("#rf [name=name]")) && (await pg.textContent("#au-pw-hint")) === "At least 8 characters." && (await pg.getAttribute("#rf [name=pw]", "autocomplete")) === "new-password");
+check("create account: heading, name/email/password fields and the 10-character hint", (await pg.textContent(".au-card h1")) === "Create your account" && (await pg.$("#rf [name=name]")) && (await pg.textContent("#au-pw-hint")) === "At least 10 characters, with letters and numbers." && (await pg.getAttribute("#rf [name=pw]", "autocomplete")) === "new-password");
 check("the hint is read with the password field", (await pg.getAttribute("#rf [name=pw]", "aria-describedby")) === "au-pw-hint");
 await pg.fill("[name=name]", "Kavya Rao"); await pg.fill("[name=email]", "kavya@example.com"); await pg.fill("[name=pw]", "short"); await pg.click("#rf button.pri"); await W(pg, 150);
-check("a short password is refused before anything is sent", (await errText(pg)) === "Use at least 8 characters." && (await invalid(pg, "pw")) && !(await authLog(pg)).some(([k]) => k === "signUp"));
+check("a short password is refused before anything is sent", (await errText(pg)) === "Use at least 10 characters, with letters and numbers." && (await invalid(pg, "pw")) && !(await authLog(pg)).some(([k]) => k === "signUp"));
 await pg.fill("[name=pw]", "kavya-pass-123"); await pg.click("#rf button.pri"); await W(pg, 150);
 check("the agreement must be ticked", (await errText(pg)) === "Please tick the box to continue.");
 await pg.evaluate(() => { window.__confirmRequired = true; });
@@ -136,7 +136,7 @@ check("the confirmation doesn't reveal whether an account exists", (await pg.tex
 await pg.evaluate(() => { S.auth = "newpw"; render(); }); await W(pg, 150);
 check("the new-password screen: 'Create a new password' with new and confirm fields (the full journey is in reset-password.test.mjs)", (await pg.textContent(".au-card h1")) === "Create a new password" && (await pg.getAttribute("#npf [name=pw]", "autocomplete")) === "new-password" && (await pg.$("#npf [name=pw2]")) !== null);
 await pg.fill("#npf [name=pw]", "short"); await pg.click("#npf button.pri"); await W(pg, 150);
-check("a short new password is refused", (await errText(pg)) === "Use at least 8 characters." && !(await authLog(pg)).some(([k]) => k === "updateUser"));
+check("a short new password is refused", (await errText(pg)) === "Use at least 10 characters, with letters and numbers." && !(await authLog(pg)).some(([k]) => k === "updateUser"));
 await ctx.close();
 
 // ---------- links from emails that have expired, and Google errors ----------

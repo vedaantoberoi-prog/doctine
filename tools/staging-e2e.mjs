@@ -42,10 +42,11 @@ const sb = async (path, { token, method = "GET", body, headers = {}, raw = false
   const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, ok: r.ok, json, cache: r.headers.get("cf-cache-status") || r.headers.get("x-cache") || "" };
 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rest = (table, q = "", o = {}) => sb(`/rest/v1/${table}${q}`, { ...o, headers: { prefer: "return=representation", ...(o.headers || {}) } });
 const people = {};
 async function signUp(tag) {
-  const email = `doctine-e2e+${run}-${tag}@example.com`, password = randomBytes(18).toString("base64url");
+  const email = `doctine-e2e+${run}-${tag}@example.com`, password = randomBytes(18).toString("base64url") + "a1"; // always a letter and a number (the sign-in service requires both)
   const r = await sb("/auth/v1/signup", { method: "POST", body: { email, password } });
   must(r.ok, `sign-up HTTP ${r.status} ${r.json && (r.json.msg || r.json.error_description || r.json.error || "")}`);
   const token = r.json.access_token || (r.json.session && r.json.session.access_token);
@@ -130,13 +131,21 @@ try {
     const r = await fetch(base + "/api/chat", { method: "POST", signal: T(60_000), headers: { "content-type": "application/json", authorization: `Bearer ${A()}` }, body: JSON.stringify({ messages: [{ role: "user", content: "What is HbA1c?" }] }) });
     const j = await r.json().catch(() => ({})); must(r.ok && j.reply, `HTTP ${r.status} ${j.error || ""}`); return "urgency " + j.urgency;
   });
-  await check("the assistant reads A's own saved allergy, medicines and lab result when answering (one real AI request)", async () => {
+  await check("the assistant reads A's own saved allergy, medicines, lab result and uploaded report text when answering (one real AI request)", async () => {
     // synthetic data only: an allergy in the profile, a current medicine (added above) and a lab value on A's document
     let r = await rest("health_records", "", { token: A(), method: "POST", body: { client_id: 9001, kind: "allergy", title: "Penicillin", category: "medication", certainty: "confirmed", severity: "severe", source: "user" } });
     must(r.ok, "allergy HTTP " + r.status);
     r = await rest("lab_results", "", { token: A(), method: "POST", body: { document_id: docId, test: "HbA1c", value: "7.8", unit: "%", reference_range: "4.0-5.6", flag: "H", origin: "user_entered" } });
     must(r.ok, "lab result HTTP " + r.status);
-    const q = "My doctor wants to give me amoxicillin for a throat infection. Is there anything in my saved health information I should mention first? Also, what was my last HbA1c?";
+    // the text of a page of A's uploaded report, saved the way the page saves a PDF's own text (document_pages); the
+    // database turns it into searchable passages (document_chunks) that the assistant can quote
+    r = await rest("document_pages", "", { token: A(), method: "POST", body: { document_id: docId, page: 1, source: "pdf_text", extractor: "pdfjs-3.11.174",
+      text: "SYNTHETIC TEST REPORT - Asha Diagnostics. Iron studies. Serum ferritin: 9 ng/mL (reference 15-150 ng/mL), LOW. Haemoglobin: 11.2 g/dL." } });
+    must(r.ok, "page text HTTP " + r.status);
+    let chunks = 0;
+    for (let i = 0; i < 10 && !chunks; i++) { const cr = await rest("document_chunks", `?document_id=eq.${docId}&select=id`, { token: A() }); chunks = cr.ok ? (await cr.json()).length : 0; if (!chunks) await sleep(500); }
+    must(chunks > 0, "the uploaded report's text was not made searchable");
+    const q = "My doctor wants to give me amoxicillin for a throat infection. Is there anything in my saved health information I should mention first? Also, what was my last HbA1c, and what does my uploaded report say about my ferritin?";
     const c = await fetch(base + "/api/chat", { method: "POST", signal: T(90_000), headers: { "content-type": "application/json", authorization: `Bearer ${A()}` },
       body: JSON.stringify({ messages: [{ role: "user", content: q }], use_records: true }) });
     const j = await c.json().catch(() => ({}));
@@ -145,7 +154,8 @@ try {
     must(j.basis && j.basis.records_used === true, "the answer says it did not use the saved records");
     must(/penicillin/i.test(text), "the answer doesn't mention the saved penicillin allergy");
     must(/7\.8/.test(text), "the answer doesn't give the saved HbA1c value");
-    return `records used; mentions penicillin and HbA1c 7.8${/synthetic medicine/i.test(text) ? "; mentions the current medicine" : ""}; urgency ${j.urgency}`;
+    must(/ferritin/i.test(text) && /\b9\b/.test(text), "the answer doesn't give the ferritin from the uploaded report's text");
+    return `records used; mentions penicillin, HbA1c 7.8 and ferritin 9 from the report's text (${chunks} searchable passage${chunks > 1 ? "s" : ""})${/synthetic medicine/i.test(text) ? "; mentions the current medicine" : ""}; urgency ${j.urgency}`;
   });
   await check("/api/account deletes A completely", async () => {
     const r = await fetch(base + "/api/account", { method: "DELETE", signal: T(60_000), headers: { authorization: `Bearer ${A()}` } });

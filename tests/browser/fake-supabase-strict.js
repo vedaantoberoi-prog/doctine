@@ -125,7 +125,7 @@ window.__writes = []; window.__failTable = null; window.__delay = {};
         if (!session) return { data: { user: null }, error: { message: "Auth session missing!" } };
         const u = Object.values(DBS.users).find((x) => x.user.id === session.user.id);
         if (attrs && typeof attrs.password === "string") {
-          if (attrs.password.length < 8) return { data: { user: null }, error: { message: "Password should be at least 8 characters." } };
+          if (attrs.password.length < 10 || !/[A-Za-z]/.test(attrs.password) || !/\d/.test(attrs.password)) return { data: { user: null }, error: { message: "Password should be at least 10 characters and contain letters and numbers." } }; // as Supabase is set up (12 Dec 2026)
           if (u && attrs.password === u.password) return { data: { user: null }, error: { message: "New password should be different from the old password." } };
           if (u) { u.password = attrs.password; save(); }
         }

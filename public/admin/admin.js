@@ -173,7 +173,7 @@ function renderInvite(inv) {
   $("#root").innerHTML = `<main class="gate"><form class="card" id="inv" novalidate><div class="mark" aria-hidden="true">D</div><h1>You're invited</h1>
     <p><b>${esc(inv.invited_by || "Doctine's Founder")}</b> has invited ${email ? `<b>${esc(email)}</b>` : "you"} to Doctine's leadership console as ${titleBadge("co_founder")}.</p>
     <p class="muted">You will have ${n(k)} permission${k === 1 ? "" : "s"} chosen by the Founder, who can change them later. The invitation expires ${dt(inv.expires_at)} IST. Two-step sign-in is set up next; it is required for everyone.</p>
-    ${inv.needs_password ? `<label class="f" for="np">Choose a password for your Doctine account</label><input id="np" type="password" autocomplete="new-password" minlength="10" required><p class="hint">At least 10 characters.</p>` : ""}
+    ${inv.needs_password ? `<label class="f" for="np">Choose a password for your Doctine account</label><input id="np" type="password" autocomplete="new-password" minlength="10" required><p class="hint">At least 10 characters, with letters and numbers.</p>` : ""}
     <p class="err" id="ierr" role="alert"></p>
     <button class="btn primary" style="width:100%;margin-top:12px;min-height:38px" type="submit">Accept and continue</button>
     <button class="btn ghost" type="button" id="so" style="width:100%;margin-top:6px">Not now · sign out</button></form></main>`;
@@ -181,7 +181,7 @@ function renderInvite(inv) {
   $("#inv").onsubmit = async (ev) => {
     ev.preventDefault(); const b = $("#inv button[type=submit]"); $("#ierr").textContent = "";
     if (inv.needs_password) {
-      const pw = $("#np").value; if (pw.length < 10) { $("#ierr").textContent = "Use at least 10 characters."; return; }
+      const pw = $("#np").value; if (pw.length < 10 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) { $("#ierr").textContent = "Use at least 10 characters, with letters and numbers."; return; } // as the sign-in service requires
       b.disabled = true; const { error } = await A.sb.auth.updateUser({ password: pw });
       if (error) { b.disabled = false; $("#ierr").textContent = "The password was not accepted: " + error.message; return; }
     }

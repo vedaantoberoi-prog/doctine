@@ -185,8 +185,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "${{ env.NODE_VERSION }}" }
+      # Each artifact in its own folder, then checked and combined (tools/combine-reports.mjs); one more download if a
+      # report arrived unreadable, as happened twice on 11 Dec 2026 with everything unpacked into one folder at once.
       - uses: actions/download-artifact@v4
-        with: { pattern: report-*, path: reports, merge-multiple: true }
+        with: { pattern: report-*, path: report-parts }
+      - name: Combine the reports (each one checked)
+        id: combine
+        continue-on-error: true
+        run: node tools/combine-reports.mjs report-parts reports
+      - name: Download the reports again (only if one arrived unreadable)
+        if: steps.combine.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with: { pattern: report-*, path: report-parts-2 }
+      - name: Combine again
+        if: steps.combine.outcome == 'failure'
+        run: rm -rf reports && node tools/combine-reports.mjs report-parts-2 reports
       - name: Evaluate gates 1–5 (a missing report blocks its gate)
         env: { RELEASE_SHA: "${{ github.sha }}" }
         run: node tools/release-report.mjs --require=1-5 --enforce

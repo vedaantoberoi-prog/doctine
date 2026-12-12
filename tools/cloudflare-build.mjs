@@ -6,7 +6,11 @@
 import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
-execFileSync(process.execPath, ["tests/functions.test.mjs"], { stdio: "inherit" });
+// The backend CI job owns reports/backend.json: this run (a build gate) writes no report, or the code-quality
+// artifact carries a second, different backend.json that collides with it when the release report combines them
+// (the cause of the "report corrupt" failures on 11 Dec 2026).
+const { REPORT_DIR: _noReport, ...buildEnv } = process.env;
+execFileSync(process.execPath, ["tests/functions.test.mjs"], { stdio: "inherit", env: buildEnv });
 const sha = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "";
 if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("no commit id to stamp (CF_PAGES_COMMIT_SHA)");
 writeFileSync("public/version.json", JSON.stringify({ commit: sha }) + "\n");

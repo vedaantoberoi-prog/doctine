@@ -57,9 +57,9 @@ try {
     window.fetch = async (...a) => {
       const res = await f(...a);
       if (String(a[0]).endsWith("/api/chat") && res.body) {
-        window.__chatEnd = null; window.__chatFirst = null;
-        const r = res.clone().body.getReader();
-        (async () => { try { for (;;) { const { done } = await r.read(); if (done) break; if (!window.__chatFirst) window.__chatFirst = Date.now(); } } catch {} window.__chatEnd = Date.now(); })();
+        window.__chatEnd = null; window.__chatFirst = null; window.__chatTail = "";
+        const r = res.clone().body.getReader(), dec = new TextDecoder();
+        (async () => { try { for (;;) { const { done, value } = await r.read(); if (done) break; if (!window.__chatFirst) window.__chatFirst = Date.now(); window.__chatTail = (window.__chatTail + dec.decode(value, { stream: true })).slice(-20000); } } catch {} window.__chatEnd = Date.now(); })();
       }
       return res;
     };
@@ -105,7 +105,7 @@ try {
       if (!live && !(await busy()) && samples.length > 3) break;
       await pg.waitForTimeout(50);
     }
-    for (let i = 0; i < 100; i++) { const e = await pg.evaluate("window.__chatEnd||0"); if (e && net) { net.end = e; net.first = await pg.evaluate("window.__chatFirst||0"); break; } await pg.waitForTimeout(100); }
+    for (let i = 0; i < 100; i++) { const e = await pg.evaluate("window.__chatEnd||0"); if (e && net) { net.end = e; net.first = await pg.evaluate("window.__chatFirst||0"); const tail = await pg.evaluate("window.__chatTail||''"); net.rewritten = /"rewritten":true/.test(tail); net.replaced = /"replaced":true/.test(tail); break; } await pg.waitForTimeout(100); }
     if (OUT) await pg.screenshot({ path: `${OUT}/stream-${q.length}-final.png`, fullPage: false });
     return { samples, net: net || {} };
   }
@@ -156,7 +156,14 @@ try {
   const medSections = await pg.evaluate("(()=>{const m=S.msgs.filter(x=>x.r==='a').at(-1);const p=m&&m.p||{};const all=[p.reply||'',...(p.sections||[]).map(x=>'## '+x.title+'\\n\\n'+x.body)].join('\\n\\n');let cut=0,n=0;for(const h of all.matchAll(/\\n[ \\t]{0,3}#{1,3}[ \\t]+\\S/g))if(h.index+1>cut&&all.slice(cut,h.index+1).trim().length>=80){n++;cut=h.index+1}return n})()");
   measures.medicine.early_release_points = medSections; // same rule as sectionReleaser (release.mjs): a heading after at least 80 characters
   const progressFirst = sawStatus && statusFirst >= 0 && (!firstMed || qb.samples.indexOf(firstMed) > statusFirst);
-  if (medSections >= 1) {
+  measures.medicine.rewritten_by_safety_check = !!qb.net.rewritten;
+  if (qb.net.rewritten && !qb.net.replaced) {
+    // The safety check stopped the first draft before any of it was shown, and the rewritten answer was checked in full:
+    // nothing may appear before it. (If part of the draft had been shown, it was checked first; the rules below apply.)
+    check("a medicine question whose draft the safety check stopped showed progress first and no text until the rewritten answer was checked",
+      progressFirst && !!(firstMed && qb.net.end && firstMed.t >= qb.net.end - 500),
+      `rewritten by the safety check; progress shown: ${sawStatus}, text at ${measures.medicine.first_visible_ms} ms, finished at ${measures.medicine.response_finished_ms} ms`);
+  } else if (medSections >= 1) {
     check("a medicine question showed progress first, then checked sections before the answer finished",
       progressFirst && !!(firstMed && qb.net.end && firstMed.t < qb.net.end - 500),
       `${medSections} release point(s); progress shown: ${sawStatus}, first checked text at ${measures.medicine.first_visible_ms} ms, response finished at ${measures.medicine.response_finished_ms} ms`);

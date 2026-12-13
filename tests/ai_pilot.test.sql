@@ -1,7 +1,7 @@
 -- Doctine · pilot accounts and shared token budget (20261123070000_ai_pilot_budget.sql), run by run-db-tests.sh. Fictional accounts only.
 \set ON_ERROR_STOP on
 create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAILED: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAILED: % (result: %)', what, coalesce(ok::text, 'null'); end if; raise notice 'ok: %', what; end $$;
 create or replace function pg_temp.raises(sql text, state text, what text) returns void language plpgsql as $$
 begin
   begin execute sql; exception when others then if sqlstate = state then raise notice 'ok: %', what; return; end if; raise exception 'FAILED: % (got %: %)', what, sqlstate, sqlerrm; end;

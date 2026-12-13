@@ -37,6 +37,25 @@ drop function if exists private.pilot_append_only();
 drop function if exists private.note_versions_append_only();
 drop function if exists private.clarification_guard();
 drop function if exists private.brief_item_in_share(private.record_shares, text, uuid);
+create or replace function private.practitioner_move(p_user uuid, p_from text, p_to text, p_by text, p_actor uuid, p_reason text, p_evidence jsonb)
+returns void language plpgsql set search_path = pg_catalog, private as $$
+begin
+  if not exists (select 1 from private.practitioner_allowed_transition where from_status = p_from and to_status = p_to and by_kind = p_by) then
+    raise exception 'that change is not allowed (% → % by %)', p_from, p_to, p_by using errcode = '22023';
+  end if;
+  update private.practitioners set status = p_to, updated_at = now(),
+    status_reason = case when p_by in ('staff', 'system') and p_to in ('REJECTED', 'SUSPENDED', 'DOCUMENTS_SUBMITTED', 'EXPIRED_REQUIRES_REVERIFICATION') then left(p_reason, 1000) else null end,
+    submitted_at = case when p_to = 'DOCUMENTS_SUBMITTED' and p_by = 'doctor' then now() else submitted_at end,
+    verified_at = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then now() else verified_at end,
+    verified_by = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then p_actor else verified_by end,
+    expires_at = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then now() + interval '12 months' when p_to in ('REJECTED', 'DOCUMENTS_SUBMITTED') then null else expires_at end
+  where user_id = p_user and status = p_from;
+  if not found then raise exception 'the application changed meanwhile' using errcode = '40001'; end if;
+  insert into private.practitioner_events (user_id, from_status, to_status, by_kind, actor, reason, evidence)
+  values (p_user, p_from, p_to, p_by, p_actor, left(nullif(trim(p_reason), ''), 1000), p_evidence);
+end $$;
+revoke all on function private.practitioner_move(uuid, text, text, text, uuid, text, jsonb) from public, anon, authenticated;
+
 drop trigger if exists practitioners_checks_reset on private.practitioners;
 drop function if exists private.practitioner_checks_reset();
 

@@ -1,7 +1,7 @@
 -- Doctine · admin console database tests (run by run-db-tests.sh). Fictional people only.
 \set ON_ERROR_STOP on
 create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAILED: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAILED: % (result: %)', what, coalesce(ok::text, 'null'); end if; raise notice 'ok: %', what; end $$;
 -- Runs sql and passes only if it fails with "forbidden" (42501).
 create or replace function pg_temp.denied(sql text, what text) returns void language plpgsql as $$
 begin

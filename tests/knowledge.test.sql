@@ -2,7 +2,7 @@
 -- The source below is FICTIONAL test text, never real guidance.
 \set ON_ERROR_STOP on
 create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAILED: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAILED: % (result: %)', what, coalesce(ok::text, 'null'); end if; raise notice 'ok: %', what; end $$;
 create or replace function pg_temp.denied(sql text, what text) returns void language plpgsql as $$
 begin
   begin execute sql; exception when insufficient_privilege then raise notice 'ok: %', what; return; end;

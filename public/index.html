@@ -779,18 +779,38 @@ async function gSubmit(F){const c={name:String(F.get('name')||'').trim(),phone:S
 /* Share with a doctor (switch `record_sharing`, /api/share, docs/DOCTOR_NETWORK.md). The person picks one verified doctor
    by the doctor's code, which parts of their record, for how long, and why; they can stop at any time and see every
    time the doctor opened something. Nothing is copied: the doctor reads the live record while the share lasts. */
-const SH={uid:null,data:null,loading:false,err:'',found:null,code:'',busy:false};
+const SH={uid:null,data:null,loading:false,err:'',found:null,code:'',busy:false,dir:null};
+/* The doctor directory (switch `doctor_directory`, 20261214000000_doctor_directory): verified doctors who chose to be
+   listed, A–Z, with their registration details. No ratings, no ranking, no booking. Choosing one opens the same share
+   form as a code does; the share is sent with the doctor's directory id, never an account id. */
+const shDirBlank=()=>({f:{q:'',specialty:'',language:'',city:''},res:null,opts:{specialties:[],languages:[]},busy:false,err:''});
+async function shDirSearch(F,more){const D=SH.dir||(SH.dir=shDirBlank());if(F)D.f={q:String(F.get('q')||'').trim(),specialty:String(F.get('specialty')||''),language:String(F.get('language')||''),city:String(F.get('city')||'').trim()};
+ const off=more&&D.res?D.res.doctors.length:0;D.busy=true;D.err='';if(S.view==='sharing')render();
+ try{const r=await shApi({action:'directory',...D.f,offset:off});D.res=more&&D.res?{...r,doctors:[...D.res.doctors,...r.doctors]}:r;if(!D.f.specialty&&!D.f.language&&!D.f.city&&!D.f.q)D.opts={specialties:r.specialties||[],languages:r.languages||[]}}
+ catch(e){D.err=e.message}finally{D.busy=false;if(S.view==='sharing')render()}}
+const shDegrees=d=>(d.qualifications||[]).map(q=>typeof q==='string'?q:q&&q.degree).filter(Boolean);
+const shDirCard=c=>`<div class="font-semibold">${esc(c.name||'')}</div><div class="mx-sub">${esc(shDegrees(c).join(', '))}${(c.specialties||[]).length?' · '+esc(c.specialties.join(', ')):''}</div><div class="mx-sub">${esc([(c.languages||[]).join(', '),c.city,c.experience_years!=null?c.experience_years+' years’ experience':''].filter(Boolean).join(' · '))}</div><div class="mx-sub">Registration ${esc(c.registration_number||'—')} · ${esc(c.registration_council||'—')}${c.registration_year?', '+esc(c.registration_year):''}</div>${c.bio?`<details class="mt-1"><summary class="text-sm" style="cursor:pointer">About</summary><p class="text-sm mt-1" style="white-space:pre-wrap">${esc(c.bio)}</p></details>`:''}`;
+function shDirView(){const D=SH.dir||(SH.dir=shDirBlank());if(!D.res&&!D.busy&&!D.err)setTimeout(()=>shDirSearch(null,false),0);
+ const sel=(n,l,list)=>`<label class="text-sm">${l}<select class="inp w-full mt-1" name="${n}"><option value="">Any</option>${list.map(x=>`<option ${D.f[n]===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
+ const r=D.res;
+ return`<div class="mt-5 pt-4" id="shdirbox" style="border-top:1px solid var(--line)"><h2 class="text-lg font-semibold">Or find a verified doctor</h2>
+ <p class="mx-sub text-sm mt-1">Doctors whose registration Doctine has checked and who chose to be listed. Listed A–Z: Doctine doesn’t rate or rank doctors, and you can’t book a consultation here. Choosing a doctor only lets you share your record with them.</p>
+ <form id="shdir" class="mt-3 grid gap-2 items-end" style="grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))"><label class="text-sm">Name<input class="inp w-full mt-1" name="q" maxlength="80" autocomplete="off" value="${esc(D.f.q)}"></label>${sel('specialty','Specialty',D.opts.specialties)}${sel('language','Language',D.opts.languages)}<label class="text-sm">City<input class="inp w-full mt-1" name="city" maxlength="60" autocomplete="off" value="${esc(D.f.city)}"></label><button class="btn" ${D.busy?'disabled':''}>Search</button></form>
+ ${D.err?`<div class="err mt-3">${esc(D.err)}</div>`:''}
+ ${r?(r.doctors.length?`<p class="mx-sub text-sm mt-3" role="status">${r.total===1?'1 doctor':esc(r.total)+' doctors'}</p><ul class="g-list mt-1" id="shdirlist">${r.doctors.map(c=>`<li class="g-row"><div style="min-width:0">${shDirCard(c)}<div class="mx-sub mt-1">✓ Registration checked by Doctine${c.verified_at?' on '+esc(new Date(c.verified_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button class="btn" type="button" data-shpick="${esc(c.id)}">Choose</button></li>`).join('')}</ul>${r.total>r.doctors.length?`<button class="btn mt-2" type="button" id="shdirmore" ${D.busy?'disabled':''}>Show more</button>`:''}`
+  :`<p class="mx-sub mt-3" role="status">No listed doctor matches. Try fewer filters, or ask your doctor for their code.</p>`):(D.busy?`<p class="mx-sub mt-3">Loading…</p>`:'')}
+ </div>`}
 const shShown=()=>!!(S.cloud&&CLOUD.features&&CLOUD.features.record_sharing===true);
 const SH_PURPOSE={consultation:'A consultation',second_opinion:'A second opinion',follow_up:'A follow-up',other:'Something else'};
 async function shApi(body){const ah=await authHeaders();if(!ah.Authorization)throw Object.assign(new Error('Please sign in again.'),{status:401});
  const r=await fetch(API+'/api/share',body?{method:'POST',headers:{'Content-Type':'application/json',...ah},body:JSON.stringify(body)}:{headers:ah});
  const j=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(new Error((j&&j.message)||'Sharing couldn’t be reached. Please try again.'),{code:j&&j.error,status:r.status});return j}
-async function shLoad(){if(!shShown())return;if(SH.uid!==CLOUD.uid)Object.assign(SH,{uid:CLOUD.uid,data:null,err:'',found:null,code:''});SH.loading=true;
+async function shLoad(){if(!shShown())return;if(SH.uid!==CLOUD.uid)Object.assign(SH,{uid:CLOUD.uid,data:null,err:'',found:null,code:'',dir:null});SH.loading=true;
  try{SH.data=await shApi();SH.err=''}catch(e){SH.err=e.message}finally{SH.loading=false;if(S.view==='sharing')render()}}
-const shDoc=d=>`<div class="font-semibold">${esc(d.name||'')}</div><div class="mx-sub">${esc((d.qualifications||[]).join(', '))}${(d.specialties||[]).length?' · '+esc(d.specialties.join(', ')):''}</div><div class="mx-sub">Registration ${esc(d.registration_number||'—')} · ${esc(d.registration_council||'—')}</div>`;
+const shDoc=d=>`<div class="font-semibold">${esc(d.name||'')}</div><div class="mx-sub">${esc(shDegrees(d).join(', '))}${(d.specialties||[]).length?' · '+esc(d.specialties.join(', ')):''}</div><div class="mx-sub">Registration ${esc(d.registration_number||'—')} · ${esc(d.registration_council||'—')}</div>`;
 const shWhen=v=>v?new Date(v).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 function shareView(){
- if(S.cloud&&SH.uid!==CLOUD.uid)Object.assign(SH,{uid:CLOUD.uid,data:null,err:'',found:null,code:'',loading:false});
+ if(S.cloud&&SH.uid!==CLOUD.uid)Object.assign(SH,{uid:CLOUD.uid,data:null,err:'',found:null,code:'',loading:false,dir:null});
  const H='<h1 class="text-2xl">Share with a doctor</h1>';
  if(!S.cloud)return`<div class="max-w-3xl mx-auto px-4 md:px-8 py-6"><section class="card p-5">${H}<p class="mx-sub mt-2">Sharing needs a Doctine account.</p></section></div>`;
  if(!shShown())return`<div class="max-w-3xl mx-auto px-4 md:px-8 py-6"><section class="card p-5">${H}<p class="mx-sub mt-2">Sharing with a doctor isn’t available yet.</p></section></div>`;
@@ -801,7 +821,7 @@ function shareView(){
  return`<div class="space-y-4 max-w-3xl mx-auto px-4 md:px-8 py-6">
  <section class="card p-5">${H}<p class="mx-sub mt-1">Let a verified doctor see parts of your record before or during a consultation. You choose what, for how long, and can stop at any time. You’ll see every time they open something.</p>
   ${SH.err?`<div class="err mt-3">${esc(SH.err)}</div>`:''}
-  ${!f?`<form id="shfind" class="mt-4 flex flex-wrap items-end gap-2"><label class="text-sm" style="flex:1 1 14rem">Your doctor’s sharing code<input class="inp w-full mt-1" id="shcode" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="e.g. ABCDE-FGHJK" value="${esc(SH.code)}"></label><button class="btn" type="button" id="shlookup" ${SH.busy?'disabled':''}>Find doctor</button></form><p class="mx-sub mt-2 text-sm">Ask your doctor for their Doctine code. Only doctors whose registration Doctine has checked have one.</p>`
+  ${!f?`<form id="shfind" class="mt-4 flex flex-wrap items-end gap-2"><label class="text-sm" style="flex:1 1 14rem">Your doctor’s sharing code<input class="inp w-full mt-1" id="shcode" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="e.g. ABCDE-FGHJK" value="${esc(SH.code)}"></label><button class="btn" type="button" id="shlookup" ${SH.busy?'disabled':''}>Find doctor</button></form><p class="mx-sub mt-2 text-sm">Ask your doctor for their Doctine code. Only doctors whose registration Doctine has checked have one.</p>${d.directory?shDirView():''}`
   :`<form id="shf" class="mt-4 space-y-3"><div class="g-row" style="border:1px solid var(--line);border-radius:.75rem;padding:.75rem 1rem"><div>${shDoc(f)}<div class="mx-sub mt-1">✓ Registration checked by Doctine${f.verified_at?' on '+esc(new Date(f.verified_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})):''}. This isn’t a rating.</div></div><button class="btn" type="button" id="shcancel">Change</button></div>
    <fieldset><legend class="text-sm font-semibold">What to share</legend>${Object.entries(sc).map(([k,v])=>`<label class="flex items-start gap-3 mt-2"><input type="checkbox" class="w-5 h-5 mt-1" name="scope" value="${esc(k)}" ${['profile','allergies','medicines'].includes(k)?'checked':''}><span><b>${esc(v.label)}</b><br><span class="mx-sub">${esc(v.hint)}</span></span></label>`).join('')}</fieldset>
    ${Object.keys(ex).length?`<fieldset><legend class="text-sm font-semibold">Optional extras (off unless you tick them)</legend>${Object.entries(ex).map(([k,v])=>`<label class="flex items-start gap-3 mt-2"><input type="checkbox" class="w-5 h-5 mt-1" name="extra" value="${esc(k)}"><span><b>${esc(v.label)}</b><br><span class="mx-sub">${esc(v.hint)}</span></span></label>`).join('')}</fieldset>`:''}
@@ -816,16 +836,21 @@ function shareView(){
  ${past.length?`<section class="card p-5"><h2 class="text-xl">Ended</h2><ul class="g-list mt-2">${past.map(x=>`<li class="g-row"><div><b>${esc(x.doctor.name||'')}</b><div class="mx-sub">${x.revoked_at?'Stopped '+esc(shWhen(x.revoked_at)):'Ended '+esc(shWhen(x.expires_at))} · opened ${x.opened} time${x.opened===1?'':'s'}</div></div></li>`).join('')}</ul></section>`:''}
  </div>`}
 async function shClick(t){
+ if(t.id==='shdirmore'){shDirSearch(null,true);return true}
+ if(t.dataset&&t.dataset.shpick){SH.busy=true;SH.err='';render();
+  try{const doc=(await shApi({action:'directory_doctor',id:t.dataset.shpick})).doctor;
+   if(doc.already_sharing)SH.err=`You’re already sharing with ${doc.name}. Stop that share below first if you want to change it.`;else{SH.found={...doc,doctorId:doc.id,code:''};window.scrollTo(0,0)}}
+  catch(e){SH.err=e.message;if(e.status===404&&SH.dir)SH.dir.res=null}finally{SH.busy=false;render()}return true}
  if(t.id==='shlookup'){const c=($('#shcode')||{}).value||'';SH.code=c;SH.busy=true;SH.err='';render();
   try{SH.found=(await shApi({action:'lookup',code:c})).doctor;SH.found.code=c}catch(e){SH.err=e.message}finally{SH.busy=false;render()}return true}
  if(t.id==='shcancel'){SH.found=null;SH.err='';render();return true}
  if(t.dataset&&t.dataset.shrev){const x=((SH.data&&SH.data.shares)||[]).find(s=>s.id===t.dataset.shrev);if(x&&!confirm(`Stop sharing with ${x.doctor.name}? They won’t be able to open your record any more.`))return true;
   try{SH.data={...SH.data,...(await shApi({action:'revoke',id:t.dataset.shrev}))};toast('Stopped. The doctor can no longer open your record.')}catch(e){SH.err=e.message}render();return true}
  return false}
-async function shSubmit(F){if(!SH.found)return;const body={action:'create',code:SH.found.code,scopes:F.getAll('scope'),days:Number(F.get('days')),purpose:String(F.get('purpose')||''),note:String(F.get('note')||''),confirm:F.get('confirm')==='yes',report_text:F.getAll('extra').includes('report_text'),ai_summary:F.getAll('extra').includes('ai_summary')};
+async function shSubmit(F){if(!SH.found)return;const body={action:'create',...(SH.found.doctorId?{doctor:SH.found.doctorId}:{code:SH.found.code}),scopes:F.getAll('scope'),days:Number(F.get('days')),purpose:String(F.get('purpose')||''),note:String(F.get('note')||''),confirm:F.get('confirm')==='yes',report_text:F.getAll('extra').includes('report_text'),ai_summary:F.getAll('extra').includes('ai_summary')};
  if(body.report_text&&!body.scopes.some(k=>k==='labs'||k==='documents')){SH.err='Report text can only be shared together with Test results or List of documents.';render();return}
  if(!body.scopes.length){SH.err='Choose at least one part of your record.';render();return}if(!body.confirm){SH.err='Please tick the box to confirm.';render();return}
- SH.busy=true;SH.err='';render();try{SH.data={...SH.data,...(await shApi(body))};SH.found=null;SH.code='';toast('Shared. You can stop at any time.')}catch(e){SH.err=e.message}finally{SH.busy=false;render()}}
+ SH.busy=true;SH.err='';render();try{SH.data={...SH.data,...(await shApi(body))};SH.found=null;SH.code='';if(SH.dir)SH.dir.res=null;toast('Shared. You can stop at any time.')}catch(e){SH.err=e.message}finally{SH.busy=false;render()}}
 addEventListener('online',()=>{if(gShown())gLoad(true)});addEventListener('offline',()=>{if(gShown()){G.cap.online=false;if(S.view==='guardian')render()}});
 const closeNav=()=>{$('#side').classList.add('-translate-x-full');$('#scrim').classList.add('hidden')};
 $('#burger').onclick=()=>{$('#side').classList.remove('-translate-x-full');$('#scrim').classList.remove('hidden')};$('#scrim').onclick=closeNav;
@@ -2727,6 +2752,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const id=e.targe
  if(id==='gcf')return gSubmit(F);
  if(id==='shf')return shSubmit(F);
  if(id==='shfind')return shClick({id:'shlookup',dataset:{}});
+ if(id==='shdir')return shDirSearch(F,false);
  if(id==='hs'){S.q=String(F.get('hq')).trim();if(S.q)track('search_performed',{scope:'home'},'search:'+today());return go('reports')}
  if(id==='cf'){const i=$('#ci'),v=i.value;i.value='';send(v)}
  if(id==='hask'){const v=String(F.get('haq')||'').trim();if(!v)return;go('chat');send(v);return}

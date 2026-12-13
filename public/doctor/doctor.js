@@ -44,13 +44,14 @@ const closed = () => page(`<h1>Doctor sign-up isn't open yet</h1><p>Doctine is p
 
 async function enter() {
   if (!(await token())) return gate();
-  try { const j = await api("GET"); S.app = j.application; S.opt = j.options; S.sharing = j.sharing || null; }
+  try { const j = await api("GET"); S.app = j.application; S.opt = j.options; S.sharing = j.sharing || null; S.listing = null;
+    if (S.app && S.app.status === "VERIFIED" && S.sharing && S.sharing.on && S.sharing.directory) { try { S.listing = await api("POST", { action: "listing" }); } catch { S.listing = null; } } }
   catch (e) { if (e.code === "switched_off") return closed(); if (e.code === "signed_out" || e.status === 401) return; return page(`<h1>Something went wrong</h1><p>${esc(e.message || "Please try again in a moment.")}</p><div class="row"><button class="btn" id="re">Try again</button></div>`), ($("#re").onclick = enter); }
   render();
 }
 
 function gate(msg) {
-  Object.assign(S, { app: null, code: null, patients: null, open: null, brief: null });   // nothing from a previous account stays on screen
+  Object.assign(S, { app: null, code: null, patients: null, open: null, brief: null, listing: null });   // nothing from a previous account stays on screen
   $("#root").innerHTML = `<main class="gate"><form class="card" id="signin" novalidate><div class="mark" aria-hidden="true">D</div>
     <h1>Doctine for doctors</h1>
     <p>Apply to join Doctine's doctor network. Sign in with your Doctine account; we'll check your medical registration against the official register before anything else.</p>
@@ -83,8 +84,9 @@ function render() {
     <section class="card"><div class="card-b"><div class="row"><span class="st ${TONE[st] || "none"}" id="status">${esc(tx.label)}</span>${st === "VERIFIED" && a.expires_at ? `<span class="muted">until ${dt(a.expires_at, false)}</span>` : ""}</div>
       <p style="margin:8px 0 0">${esc(tx.doctor)}</p>
       ${a.status_reason ? `<div class="callout warn" style="margin-top:8px"><span><b>From the Doctine reviewer:</b> ${esc(a.status_reason)}</span></div>` : ""}
-      <p class="hint" style="margin-top:8px">Being verified doesn't list you for patients: consultations aren't open on Doctine yet. Verification checks your registration only; it isn't a rating.</p></div></section>
+      <p class="hint" style="margin-top:8px">${S.sharing && S.sharing.directory ? "Being verified doesn't list you for patients on its own: you choose below whether to appear in Doctine's list of verified doctors. Consultations aren't open on Doctine yet." : "Being verified doesn't list you for patients: consultations aren't open on Doctine yet."} Verification checks your registration only; it isn't a rating.</p></div></section>
 
+    ${st === "VERIFIED" && S.sharing && S.sharing.on && S.sharing.directory && S.listing ? listingSection() : ""}
     ${st === "VERIFIED" && S.sharing && S.sharing.on ? sharedSection() : ""}
     <form id="app" novalidate>
     <section class="card dsec"><div class="card-h"><div><h3>Medical registration</h3><p>Exactly as it appears on your registration certificate and the register.</p></div></div><div class="card-b">
@@ -98,7 +100,7 @@ function render() {
       ${quals.map((q, i) => qrow(q, i, ed)).join("")}
       ${ed ? `<div><button class="btn sm" type="button" id="addq">Add a qualification</button></div>` : ""}<p class="err" data-err="qualifications"></p></div></section>
 
-    <section class="card dsec"><div class="card-h"><div><h3>Practice</h3><p>Self-reported. Not shown to anyone yet.</p></div></div><div class="card-b">
+    <section class="card dsec"><div class="card-h"><div><h3>Practice</h3><p>${S.sharing && S.sharing.directory ? "Self-reported. Shown to patients only if you choose to be listed once verified." : "Self-reported. Not shown to anyone yet."}</p></div></div><div class="card-b">
       <span class="f">Specialties (up to 5)</span><div class="chips">${chip("specialties", o.specialties, a.specialties)}</div>
       <span class="f">Languages you consult in</span><div class="chips">${chip("languages", o.languages, a.languages)}</div>
       <span class="f">Consultation modes you'd offer later</span><div class="chips">${chip("consultation_modes", o.modes, a.consultation_modes, (m) => MODE[m] || m)}</div>
@@ -124,7 +126,7 @@ function render() {
     <p class="hint" style="margin-top:16px">Questions about your application: write to Doctine from the app (Settings → Help and feedback). Never send patient information.</p>
   </div>`;
   $("#so").onclick = async () => { await S.sb.auth.signOut({ scope: "local" }); gate(); };
-  wireShared();
+  wireShared(); wireListing();
   if (!ed) return;
   const addq = $("#addq"); if (addq) addq.onclick = () => { const box = $("#quals"); const n = $$(".qrow", box).length; if (n >= 8) return toast("At most 8 qualifications.", true); addq.parentElement.insertAdjacentHTML("beforebegin", qrow({ degree: "", institution: "", year: "" }, n, true)); wireQ(); };
   wireQ();
@@ -133,6 +135,46 @@ function render() {
   $$("[data-rm]").forEach((b) => b.onclick = () => removeDoc(b.dataset.rm));
   $$("[data-up]").forEach((i) => i.onchange = () => { if (i.files && i.files[0]) upload(i.dataset.up, i.files[0]); });
   const sp = $$("input[name=specialties]"); sp.forEach((c) => c.onchange = () => { if (sp.filter((x) => x.checked).length > 5) { c.checked = false; toast("Choose up to 5 specialties.", true); } });
+}
+
+/* ───────────── the doctor directory (switch `doctor_directory`) ─────────────
+ * Listing is the doctor's own choice, off by default, and only for a verified doctor. Patients see exactly the card
+ * previewed here (registration details and the verified application's practice details), alphabetically, with no
+ * ratings. Leaving verified status unlists automatically; re-verification never re-lists. */
+function cardView(c) {
+  const q = (c.qualifications || []).map((x) => [x.degree, x.institution, x.year].filter(Boolean).join(", "));
+  return `<dl class="dl ro"><dt>Name</dt><dd>${esc(c.name || "—")}</dd><dt>Registration</dt><dd>${esc(c.registration_number || "—")} · ${esc(c.registration_council || "—")}${c.registration_year ? ", " + esc(c.registration_year) : ""}</dd>
+    <dt>Qualifications</dt><dd>${q.length ? q.map(esc).join("<br>") : "—"}</dd><dt>Specialties</dt><dd>${esc((c.specialties || []).join(", ") || "—")}</dd>
+    <dt>Languages</dt><dd>${esc((c.languages || []).join(", ") || "—")}</dd><dt>Experience</dt><dd>${c.experience_years != null ? esc(c.experience_years) + " years" : "—"}</dd>
+    <dt>City</dt><dd>${esc(c.city || "—")}</dd><dt>About</dt><dd>${esc(c.bio || "—")}</dd><dt>Verified</dt><dd>${c.verified_at ? "on " + dt(c.verified_at, false) : "—"}${c.verified_until ? ", until " + dt(c.verified_until, false) : ""}</dd></dl>`;
+}
+function listingSection() {
+  const L = S.listing, p = L.preview || {};
+  if (!L.can_list) return "";
+  return `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>${L.listed ? "You're listed. Signed-in Doctine users can find you and choose to share their records with you." : "You're not listed. Patients can share with you only if you give them your code."}</p></div>${L.listed ? `<span class="st good">Listed</span>` : `<span class="st none">Not listed</span>`}</div><div class="card-b">
+    <p class="hint">What patients see if you're listed (from your verified application; the list is alphabetical, with no ratings or ranking):</p>
+    ${cardView({ ...p, city: L.listed ? L.city : (S.listCity ?? L.city) })}
+    ${L.listed ? `<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="unlist">Stop listing me</button><span class="muted">Listed since ${dt(L.listed_at)}. Patients already sharing with you aren't affected.</span></div>`
+    : `<label class="f" for="lcity">City where you practise (optional)</label><input id="lcity" maxlength="60" value="${esc(S.listCity ?? L.city ?? "")}" placeholder="For example, Pune" style="max-width:260px">
+      <label class="decl" style="margin-top:10px"><input type="checkbox" id="lconfirm"><span>List me. I agree that signed-in Doctine users can see the details above in Doctine's list of verified doctors and can choose to share their records with me. Patients can't book or consult with me through Doctine. I can stop being listed at any time, and I'm unlisted automatically if my verification is suspended or lapses.</span></label>
+      <p class="err" id="lerr" role="alert"></p>
+      <div class="row" style="margin-top:8px"><button class="btn primary sm" type="button" id="dolist">List me</button></div>`}
+  </div></section>`;
+}
+function wireListing() {
+  const c = $("#lcity"); if (c) c.oninput = () => { S.listCity = c.value; };
+  const b = $("#dolist"); if (b) b.onclick = async () => {
+    const e = $("#lerr"); e.textContent = "";
+    if (!$("#lconfirm").checked) { e.textContent = "Tick the box to confirm you want to be listed."; return; }
+    b.disabled = true;
+    try { S.listing = await api("POST", { action: "set_listing", listed: true, confirm: true, city: $("#lcity").value.trim() }); S.listCity = undefined; render(); toast("You're now listed."); }
+    catch (err) { b.disabled = false; e.textContent = err.message || "That wasn't accepted."; }
+  };
+  const u = $("#unlist"); if (u) u.onclick = async () => {
+    u.disabled = true;
+    try { S.listing = await api("POST", { action: "set_listing", listed: false }); render(); toast("You're no longer listed."); }
+    catch (err) { u.disabled = false; toast(err.message || "That wasn't accepted.", true); }
+  };
 }
 
 /* ───────────── records patients shared with this doctor (switch `record_sharing`) ───────────── */

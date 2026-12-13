@@ -18,13 +18,17 @@
  *                                                      statement is checked against the brief's facts before it is returned
  *   POST {action:"brief_source", share_id, kind, id, page}   one source (a lab value, a record, a medicine, a prescription,
  *                                                      a document, or a page of report text if the patient shared it)
+ * With the `doctor_directory` switch on too (20261214000000_doctor_directory):
+ *   POST {action:"listing"}                            whether this doctor is listed, and a preview of what patients see
+ *   POST {action:"set_listing", listed, confirm, city} list or unlist (only a VERIFIED doctor can list; leaving VERIFIED
+ *                                                      unlists automatically and re-verification never re-lists)
  * Every one of these re-checks in the database that the share is active, belongs to this doctor, the doctor is verified,
  * and the item is the share's patient's and within what was shared. Nothing is stored; medical content is never logged.
  *
  * The person is always the one in the sign-in token, never an id from the request. Files go to the private storage bucket
  * `practitioner-credentials`, which browsers can't reach; reviewers open them through the admin console, where every
- * opening is logged. The file's type is read from its bytes, not trusted from its name. Nothing here shows a doctor to
- * patients, and there are no consultations: see docs/DOCTOR_NETWORK.md.
+ * opening is logged. The file's type is read from its bytes, not trusted from its name. A doctor appears to patients only
+ * if they choose to be listed (set_listing). There are no consultations: see docs/DOCTOR_NETWORK.md.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { json, readJson, refused } from "../lib/ai.mjs";
@@ -32,7 +36,7 @@ import { getSettings } from "../lib/settings.mjs";
 import { checkRate } from "../lib/ratelimit.mjs";
 import { serviceHeaders } from "../lib/supabase-keys.mjs";
 import { SCOPES } from "../lib/doctors/sharing.mjs";
-import { sharingOn } from "./share.mjs";
+import { sharingOn, directoryOn } from "./share.mjs";
 import { buildBrief, validateOverview, overviewMessages, OVERVIEW_SYSTEM, BRIEF_VERSION } from "../lib/doctors/brief.mjs";
 import { messageOnce } from "../lib/stream.mjs";
 import { settings as aiSettings } from "../lib/ai.mjs";
@@ -115,7 +119,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   if (!rate.allowed) return done("rate", refused(rate, { error: rate.error, retry_after: rate.retryAfter }));
 
   try {
-    if (req.method === "GET") return done("status", json({ available: true, application: await db.rpc("practitioner_get", { p_user: uid }), options: OPTIONS, sharing: { on: await sharingOn(env, fetchImpl), scopes: SCOPES, brief: await briefOn(env, fetchImpl) } }));
+    if (req.method === "GET") return done("status", json({ available: true, application: await db.rpc("practitioner_get", { p_user: uid }), options: OPTIONS, sharing: { on: await sharingOn(env, fetchImpl), scopes: SCOPES, brief: await briefOn(env, fetchImpl), directory: await directoryOn(env, fetchImpl) } }));
 
     const parsed = await readJson(req, MAX_BODY);
     if (parsed.error) return done("body", json({ error: parsed.error === "too_large" ? "too_large" : "invalid", message: parsed.error === "too_large" ? "Files can be at most 4 MB." : undefined }, parsed.status));
@@ -188,6 +192,14 @@ export default async function handler(req, context, { env = process.env, fetchIm
       return done(action, json({ status: v.status, statements: v.statements, rejected: v.rejected.length, version: BRIEF_VERSION, model: cfg.model }),
         { db_ms: dbMs, ai_ms: aiMs, accepted: v.statements.length, rejected: v.rejected.length, reasons: v.rejected.map((x) => x.code).slice(0, 8) });
     }
+    if (action === "listing" || action === "set_listing") {
+      if (!(await directoryOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "The list of doctors isn't open yet." }, 503));
+      if (action === "listing") return done(action, json(await db.rpc("practitioner_listing", { p_user: uid })));
+      if (typeof body.listed !== "boolean") return done(action, json({ error: "invalid", message: "Say whether to be listed." }, 400));
+      if (body.city != null && (typeof body.city !== "string" || body.city.length > 60)) return done(action, json({ error: "invalid", message: "The city can be at most 60 characters." }, 400));
+      const out = await db.rpc("practitioner_set_listing", { p_user: uid, p: { listed: body.listed, confirm: body.confirm === true, city: body.city || "" } });
+      return done(action, json(out), { listed: !!(out && out.listed) });
+    }
     if (["share_code", "patients", "patient_record"].includes(action)) {
       if (!(await sharingOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "Record sharing isn't available yet." }, 503));
       if (action === "share_code") return done(action, json(await db.rpc("practitioner_share_code", { p_user: uid })));
@@ -198,7 +210,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
     return done("unknown", json({ error: "invalid_action" }, 400));
   } catch (e) {
     const code = (e && e.code) || "server_error";
-    if (code === "invalid") return done("db", json({ error: "invalid", message: e.message && /can not|cannot|at most|qualification|only a verified/i.test(e.message) ? e.message : "That wasn't accepted." }, 400));
+    if (code === "invalid") return done("db", json({ error: "invalid", message: e.message && /can not|cannot|at most|qualification|only a verified|please confirm|the city|yes or no|whether to be listed/i.test(e.message) ? e.message : "That wasn't accepted." }, 400));
     if (code === "not_found") return done("db", json({ error: "not_found", message: "This share has ended or doesn't exist." }, 404));
     if (code === "forbidden") return done("db", json({ error: "forbidden", message: "Only a verified doctor can do this, and only for what was shared." }, 403));
     if (code === "not_installed") return done("db", json({ error: "not_configured", message: "Doctor sign-up isn't set up on this site yet." }, 503));

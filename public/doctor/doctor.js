@@ -20,7 +20,7 @@ const FIELD = { full_name: "Full name", registration_number: "Registration numbe
   specialties: "At least one specialty", languages: "At least one language", declaration: "The declaration", "doc:registration_certificate": "Registration certificate (file)", "doc:degree_certificate": "Degree certificate (file)", "doc:photo_id": "Photo ID (file)" };
 const MODE = { text: "Text", audio: "Audio", video: "Video" };
 
-const S = { sb: null, cfg: null, app: null, opt: null, busy: false, sharing: null, code: null, patients: null, open: null };
+const S = { sb: null, cfg: null, app: null, opt: null, busy: false, sharing: null, code: null, patients: null, open: null, brief: null };
 function toast(msg, bad = false) { const t = document.createElement("div"); t.className = "toast" + (bad ? " bad" : ""); t.setAttribute("role", "status"); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 4200); }
 async function token() { const { data } = await S.sb.auth.getSession(); return data.session && data.session.access_token; }
 async function api(method, body) {
@@ -50,7 +50,7 @@ async function enter() {
 }
 
 function gate(msg) {
-  Object.assign(S, { app: null, code: null, patients: null, open: null });   // nothing from a previous account stays on screen
+  Object.assign(S, { app: null, code: null, patients: null, open: null, brief: null });   // nothing from a previous account stays on screen
   $("#root").innerHTML = `<main class="gate"><form class="card" id="signin" novalidate><div class="mark" aria-hidden="true">D</div>
     <h1>Doctine for doctors</h1>
     <p>Apply to join Doctine's doctor network. Sign in with your Doctine account; we'll check your medical registration against the official register before anything else.</p>
@@ -72,6 +72,7 @@ function gate(msg) {
 
 /* ───────────── the application ───────────── */
 function render() {
+  if (S.brief) return renderBrief();
   const a = S.app, o = S.opt, st = a.status, tx = (o.status_text || {})[st] || { label: st, doctor: "" }, ed = !!a.editable;
   const quals = a.qualifications && a.qualifications.length ? a.qualifications : ed ? [{ degree: "", institution: "", year: "" }] : [];
   const chip = (name, list, chosen, label = (x) => x) => list.map((x) => `<label><input type="checkbox" name="${name}" value="${esc(x)}" ${(chosen || []).includes(x) ? "checked" : ""} ${ed ? "" : "disabled"}><span>${esc(label(x))}</span></label>`).join("");
@@ -144,7 +145,7 @@ function sharedSection() {
   return `<section class="card dsec" id="shared"><div class="card-h"><div><h3>Records shared with you</h3><p>Patients choose what to share, for how long, and can stop at any time. Each time you open something it's recorded, and the patient can see it.</p></div></div><div class="card-b">
     <div class="row">${S.code ? `<span>Your sharing code: <b class="mono" id="code" style="letter-spacing:.08em">${esc(S.code.slice(0, 5) + "-" + S.code.slice(5))}</b></span><span class="muted">Give it to a patient; they enter it in Doctine under “Share with a doctor”.</span>` : `<button class="btn sm" type="button" id="getcode">Show my sharing code</button>`}</div>
     <div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="loadpts">${pts ? "Refresh" : "Show patients sharing with me"}</button></div>
-    ${pts ? (pts.length ? `<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Patient</th><th>Shared for</th><th>Until</th><th>Open</th></tr></thead><tbody>${pts.map((x) => `<tr><td><b>${esc(x.patient.name)}</b><div class="muted">${x.patient.age != null ? esc(x.patient.age) + " years" : ""}${x.patient.sex_at_birth ? " · " + esc(x.patient.sex_at_birth) : ""}</div>${x.note ? `<div class="muted">“${esc(x.note)}”</div>` : ""}</td><td>${esc(PURPOSE[x.purpose] || x.purpose)}</td><td>${dt(x.expires_at)}</td><td><div class="row" style="gap:4px">${x.scopes.map((k) => `<button class="btn sm ${S.open && S.open.share_id === x.id && S.open.scope === k ? "primary" : ""}" type="button" data-pr="${esc(x.id)}|${esc(k)}">${esc((sc[k] || { label: k }).label)}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin-top:8px">Nobody is sharing their record with you right now.</p>`) : ""}
+    ${pts ? (pts.length ? `<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Patient</th><th>Shared for</th><th>Until</th><th>Open</th></tr></thead><tbody>${pts.map((x) => `<tr><td><b>${esc(x.patient.name)}</b><div class="muted">${x.patient.age != null ? esc(x.patient.age) + " years" : ""}${x.patient.sex_at_birth ? " · " + esc(x.patient.sex_at_birth) : ""}</div>${x.note ? `<div class="muted">“${esc(x.note)}”</div>` : ""}</td><td>${esc(PURPOSE[x.purpose] || x.purpose)}</td><td>${dt(x.expires_at)}</td><td><div class="row" style="gap:4px">${S.sharing.brief ? `<button class="btn sm primary" type="button" data-brief="${esc(x.id)}">Open brief</button>` : ""}${x.scopes.map((k) => `<button class="btn sm ${S.open && S.open.share_id === x.id && S.open.scope === k ? "primary" : ""}" type="button" data-pr="${esc(x.id)}|${esc(k)}">${esc((sc[k] || { label: k }).label)}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin-top:8px">Nobody is sharing their record with you right now.</p>`) : ""}
     ${S.open && S.open.data ? sharedView(S.open) : ""}</div></section>`;
 }
 function sharedView(o) {
@@ -162,12 +163,126 @@ function sharedView(o) {
 function wireShared() {
   const gc = $("#getcode"); if (gc) gc.onclick = async () => { try { S.code = (await api("POST", { action: "share_code" })).code; render(); } catch (e) { toast(e.message || "Not available.", true); } };
   const lp = $("#loadpts"); if (lp) lp.onclick = async () => { try { S.patients = (await api("POST", { action: "patients" })).patients; S.open = null; render(); } catch (e) { toast(e.message || "Not available.", true); } };
+  $$("[data-brief]").forEach((b) => b.onclick = () => openBrief(b.dataset.brief));
   $$("[data-pr]").forEach((b) => b.onclick = async () => {
     const [share_id, scope] = b.dataset.pr.split("|");
     try { const data = await api("POST", { action: "patient_record", share_id, scope }); S.open = { share_id, scope, data }; render(); const el = $("#shared"); if (el) el.scrollIntoView({ block: "start" }); }
     catch (e) { if (e.status === 404) { toast("This share has ended.", true); S.patients = null; S.open = null; render(); } else toast(e.message || "Couldn't open it.", true); }
   });
 }
+/* ───────────── the Doctor Intelligence Brief (switch `doctor_brief`) ─────────────
+ * A read-only workspace. Everything comes from /api/doctor, which re-checks the share, the doctor's verification and
+ * the scope in the database on every request. Nothing is kept after leaving it, and nothing is cached across shares. */
+const PROV = { patient: ["patient", "Entered by the patient"], clinician: ["clinician", "Entered by a clinician"], document_checked: ["document · checked", "Read from a document, checked by the patient"],
+  document_unchecked: ["software read · unchecked", "Read by software, not checked by the patient"], imported: ["imported", "Imported"], patient_stated: ["patient's words", "The patient's own words"], unknown: ["source unknown", "Source not recorded"] };
+const KINDTAG = { conflict: ["Conflict", "bad"], difference: ["Differs", "warn"], unread: ["Not read", "warn"], unconfirmed: ["Unchecked", "warn"], partial: ["Partly read", "warn"], duplicate: ["Possible duplicate", "info"], missing: ["Missing", "none"] };
+const prov = (k) => { const [t, title] = PROV[k] || PROV.unknown; return `<span class="ptag ${esc(k)}" title="${esc(title)}">${esc(t)}</span>`; };
+const srcBtn = (src) => src && src.kind && src.kind !== "profile" && src.id ? `<button class="btn sm ghost srcb" type="button" data-src="${esc(src.kind)}|${esc(src.id)}" aria-label="Open the source">Source</button>` : (src && src.kind === "profile" ? `<span class="muted small">patient profile</span>` : "");
+const factRow = (f) => `<li class="fact"><span class="ftext">${esc(f.text)}</span><span class="fmeta">${prov(f.provenance)}${srcBtn(f.source)}</span></li>`;
+const factList = (list, empty) => list && list.length ? `<ul class="facts">${list.map(factRow).join("")}</ul>` : `<p class="hint">${esc(empty)}</p>`;
+const sect = (id, title, count, inner, open = true) => `<details class="bsec" id="${id}" ${open ? "open" : ""}><summary><h3>${esc(title)}</h3>${count != null ? `<span class="muted">${esc(count)}</span>` : ""}</summary><div class="bsec-b">${inner}</div></details>`;
+
+async function openBrief(shareId) {
+  S.brief = { share_id: shareId, loading: true, data: null, overview: null, source: null };
+  render(); window.scrollTo(0, 0);
+  try {
+    const j = await api("POST", { action: "brief", share_id: shareId });
+    if (!S.brief || S.brief.share_id !== shareId) return;                     // the doctor left meanwhile
+    Object.assign(S.brief, { loading: false, data: j.brief });
+    S.brief.overview = j.brief.context.ai_overview_allowed ? { state: "writing" } : { state: "not_allowed" };
+    render();
+    if (j.brief.context.ai_overview_allowed) loadOverview(shareId);
+  } catch (e) { briefFailed(e); }
+}
+async function loadOverview(shareId) {
+  try {
+    const o = await api("POST", { action: "brief_overview", share_id: shareId });
+    if (!S.brief || S.brief.share_id !== shareId) return;
+    S.brief.overview = { state: o.status, statements: o.statements || [], rejected: o.rejected || 0 };
+  } catch (e) { if (e.status === 404) return briefFailed(e); if (S.brief) S.brief.overview = { state: "unavailable" }; }
+  if (S.brief && S.brief.share_id === shareId) render();
+}
+function briefFailed(e) {
+  if (e.status === 404) { S.brief = null; S.patients = null; S.open = null; render(); toast("This share has ended: the patient stopped sharing, it expired, or your verification isn't active.", true); return; }
+  if (S.brief) { S.brief.loading = false; S.brief.error = e.message || "The brief couldn't be opened. Please try again."; render(); }
+}
+async function openSource(kind, id, page = null) {
+  const b = S.brief; if (!b) return;
+  b.source = { kind, id, page, loading: true }; render();
+  try {
+    const j = await api("POST", { action: "brief_source", share_id: b.share_id, kind, id, ...(page != null ? { page } : {}) });
+    if (S.brief !== b) return;
+    b.source = { kind, id, page, data: j };
+    if (j.document && j.report_text && kind !== "page") {                    // which pages of the source document have text
+      try { const d = await api("POST", { action: "brief_source", share_id: b.share_id, kind: "document", id: j.document.id }); if (S.brief === b && b.source && b.source.id === id) b.source.pages = (d.item && d.item.pages_with_text) || []; } catch {}
+    }
+  } catch (e) { if (e.status === 404) return briefFailed(e); if (S.brief === b) b.source = { kind, id, error: e.status === 403 ? "The patient didn't share this." : e.message || "Couldn't open the source." }; }
+  if (S.brief === b) { render(); const el = $("#srcpanel"); if (el) el.scrollIntoView({ block: "nearest" }); }
+}
+
+function renderBrief() {
+  const b = S.brief;
+  const top = `<div class="dtop"><div class="mark" aria-hidden="true">D</div><h1>Doctor brief</h1><button class="btn sm" id="bback" type="button">Back to patients</button></div>`;
+  if (b.loading || b.error) {
+    $("#root").innerHTML = `<div class="bwrap">${top}<section class="card"><div class="card-b">${b.error ? `<p class="err">${esc(b.error)}</p><button class="btn sm" id="bretry">Try again</button>` : `<p role="status">Checking the share and reading the shared record…</p>`}</div></section></div>`;
+    wireBrief(); return;
+  }
+  const d = b.data, c = d.context, m = d.medicines, L = d.labs;
+  const ov = b.overview || { state: "not_allowed" };
+  const ovBody = ov.state === "writing" ? `<p role="status" class="muted">Writing a short overview from the facts below… The facts are complete without it.</p>`
+    : ov.state === "ok" ? `<ul class="facts">${ov.statements.map((x) => `<li class="fact"><span class="ftext">${esc(x.text)}</span><span class="fmeta"><span class="ptag ai" title="${esc(x.provenance_label)}">AI · not reviewed</span>${x.sources.map(srcBtn).join("")}</span></li>`).join("")}</ul>
+        <p class="hint">Written by Doctine's AI from the facts it cites, and checked against them by software before it was shown${ov.rejected ? `; ${ov.rejected} statement(s) failed the check and were left out` : ""}. Not a clinical opinion and not reviewed by a doctor.</p>`
+    : ov.state === "rejected" ? `<p class="hint">The AI overview didn't pass Doctine's checks, so it isn't shown. Everything below comes straight from the record.</p>`
+    : ov.state === "not_allowed" ? `<p class="hint">The patient didn't allow an AI-written overview. Everything below comes straight from the record, without AI.</p>`
+    : `<p class="hint">The AI overview isn't available right now. Everything below comes straight from the record.</p>`;
+  const clar = d.clarify.length ? `<ul class="clar">${d.clarify.map((x) => { const [t, tone] = KINDTAG[x.kind] || KINDTAG.missing; return `<li><span class="st ${tone}">${esc(t)}</span><span class="ftext">${esc(x.text)}</span>${srcBtn(x.source)}</li>`; }).join("")}</ul>` : `<p class="hint">Nothing flagged.</p>`;
+  const series = L && L.series.length ? L.series.map((x) => `<div class="series"><b>${esc(x.names.join(" / "))}</b>${x.cautions.map((t) => `<div class="hint">${esc(t)}</div>`).join("")}${x.groups.map((g) => `<div class="tbl-wrap"><table><caption>In ${esc(g.unit || "no unit")}, oldest first. Values as printed; differences between dates are changes over time, not a diagnosis.</caption><thead><tr><th>Date</th><th>Value</th><th>Report's range</th><th>Checked?</th><th>Source</th></tr></thead><tbody>${g.points.map((p) => `<tr><td>${esc(p.date)}</td><td><b>${esc(p.value)}</b></td><td>${esc(p.reference_range || "not printed")}</td><td>${p.verification === "ai_extracted_unconfirmed" ? `<span class="st warn">unchecked</span>` : "yes"}</td><td>${srcBtn(p.source)}</td></tr>`).join("")}</tbody></table></div>${g.notes.map((t) => `<div class="hint">${esc(t)}</div>`).join("")}`).join("")}${x.reports_without_this_test.length ? `<div class="hint">Lab reports in this period without this test: ${x.reports_without_this_test.map((r) => esc(r.title + " (" + r.date + ")")).join(", ")}. Missing, not normal.</div>` : ""}</div>`).join("")
+    : `<p class="hint">No test was measured more than once in the same unit, so no trend is shown.</p>`;
+  const src = b.source ? sourcePanel(b.source) : "";
+  $("#root").innerHTML = `<div class="bwrap">${top}
+    <section class="card bhead"><div class="card-b">
+      <div class="bpt"><div><h2>${esc(c.patient.name || "Patient")}</h2><div class="muted">${[c.patient.age != null ? c.patient.age + " years" : null, c.patient.sex_at_birth].filter(Boolean).map(esc).join(" · ")}</div></div>
+        <div class="bmeta"><div><span class="muted">For</span> ${esc(c.purpose || "—")}</div><div><span class="muted">Shared until</span> ${dt(c.shared_until)}</div><div><span class="muted">Brief built</span> ${dt(c.generated_at)}</div><div><span class="muted">Records dated</span> ${d.date_range ? esc(d.date_range.from + " to " + d.date_range.to) : "—"}</div></div></div>
+      ${c.reason ? `<p class="reason"><span class="muted">In the patient's words:</span> “${esc(c.reason.text)}”</p>` : ""}
+      <p class="hint">The patient authorised you, ${esc(c.doctor ? c.doctor.name : "")}, to see: <b>${esc(c.shared.join(", ") || "nothing")}</b>${c.report_text_shared ? ", with the text read from those reports" : ""}. Not shared: ${esc(c.not_shared.join(", ") || "nothing")}. Built just now from the live record, without storing a copy; this opening is in the patient's access log. This brief organises what is recorded. It isn't a diagnosis or a clinician-written report.</p>
+      <div class="bcounts"><span><b>${d.counts.facts}</b> recorded fact${d.counts.facts === 1 ? "" : "s"}</span><span><b>${d.counts.conflicts}</b> conflict${d.counts.conflicts === 1 ? "" : "s"}</span><span><b>${d.counts.unread}</b> not read</span><span><b>${d.counts.unconfirmed}</b> unchecked</span></div>
+    </div></section>
+    <section class="card dsec"><div class="card-h"><div><h3>Overview</h3></div></div><div class="card-b">${ovBody}</div></section>
+    <section class="card dsec bclar"><div class="card-h"><div><h3>Information to clarify</h3><p>Missing, conflicting, unread or unchecked information. Shown, not resolved.</p></div></div><div class="card-b">${clar}</div></section>
+    ${src}
+    ${m ? sect("bmed", "Medicines", `${m.current.length} on the current list`, `<h4>On the patient's current list</h4>${factList(m.current, "None on the current list.")}${m.paused.length ? `<h4>Paused</h4>${factList(m.paused, "")}` : ""}<h4>Stopped</h4>${factList(m.stopped, "None recorded as stopped.")}<h4>From prescriptions read from documents (history)</h4>${factList(m.from_prescriptions, "No prescriptions read from documents.")}<p class="hint">“Current” means the patient's own medicine list says so. A medicine on an old prescription is history unless the patient lists it.</p>`) : ""}
+    ${d.allergies ? sect("ball", "Allergies and reactions", d.allergies.status ? null : `${d.allergies.items.length} recorded`, d.allergies.status ? `<p class="allergy-none">${esc(d.allergies.status)}</p>${d.allergies.items.length ? factList(d.allergies.items, "") : ""}` : factList(d.allergies.items, "")) : ""}
+    ${L ? sect("blab", "Test results", `${L.results.length} values from ${L.reports} report(s)`, `<h4>Over time</h4>${series}<h4>All values</h4>${factList(L.results, "No values recorded.")}<p class="hint">Values, units and reference ranges are shown as printed. A value is never called normal or abnormal here; a flag is shown only if the report printed one.</p>`) : ""}
+    ${d.history ? sect("bhist", "Medical history", `${d.history.length} recorded`, factList(d.history, "No history recorded.")) : ""}
+    ${d.family ? sect("bfam", "Family history (reported)", `${d.family.length} recorded`, factList(d.family, "No family history recorded.") + `<p class="hint">Reported by the patient about relatives; not medically confirmed. A relative's condition says nothing certain about the patient.</p>`, false) : ""}
+    ${d.documents ? sect("bdoc", "Documents", `${d.documents.length}`, factList(d.documents, "No documents.") + `<p class="hint">Files aren't shared. ${c.report_text_shared ? "The text read from shared reports can be opened from a source." : "The patient didn't share the text of their reports."}</p>`, false) : ""}
+    ${d.profile ? sect("bprof", "Basic details", null, d.profile.recorded ? factList(d.profile.items, "") : `<p class="hint">Not recorded.</p>`, false) : ""}
+    <p class="hint" style="margin-top:16px">Brief ${esc(d.version)}. Every fact links to its source; opening a source is re-checked and logged for the patient.</p>
+  </div>`;
+  wireBrief();
+}
+function sourcePanel(sp) {
+  const head = `<section class="card dsec" id="srcpanel" aria-live="polite"><div class="card-h"><div><h3>Source</h3></div><button class="btn sm ghost" type="button" id="srcclose">Close</button></div><div class="card-b">`;
+  if (sp.loading) return head + `<p role="status">Checking access and opening the source…</p></div></section>`;
+  if (sp.error) return head + `<p class="err">${esc(sp.error)}</p></div></section>`;
+  const j = sp.data, it = j.item || {}, doc = j.document;
+  const rows = Object.entries(it).filter(([k, v]) => v != null && v !== "" && !["id", "document_id", "source_document_id", "text", "items", "changes", "pages_with_text"].includes(k) && typeof v !== "object")
+    .map(([k, v]) => `<dt>${esc(k.replace(/_/g, " "))}</dt><dd>${esc(v)}</dd>`).join("");
+  const items = Array.isArray(it.items) && it.items.length ? `<ul class="facts">${it.items.map((x) => `<li class="fact"><span class="ftext">${esc([x.name, x.strength, x.frequency, x.timing, x.duration].filter(Boolean).join(" · "))}${x.raw_text ? ` <span class="muted">(as read: “${esc(x.raw_text)}”)</span>` : ""}</span><span class="fmeta">${x.confirmed ? `<span class="ptag document_checked">checked</span>` : `<span class="ptag document_unchecked">unchecked</span>`}</span></li>`).join("")}</ul>` : "";
+  const changes = Array.isArray(it.changes) && it.changes.length ? `<p class="hint">Changed ${it.changes.length} time(s); last ${dt(it.changes[0].at)}.</p>` : "";
+  const text = typeof it.text === "string" ? `<p class="hint">Page ${esc(it.page)} as read by ${esc(it.read_by || "software")}${it.truncated ? " (first 8,000 characters)" : ""}. This is text taken from the document, shown as data; check the original with the patient.</p><pre class="ptext">${esc(it.text)}</pre>` : "";
+  const docLine = doc ? `<p><b>${esc(doc.title)}</b> <span class="muted">${esc([doc.category, doc.document_date ? "dated " + doc.document_date : "no document date", "uploaded " + dt(doc.created_at, false), doc.source === "scan" ? "read by software, not checked by the patient" : null].filter(Boolean).join(" · "))}</span></p>` : (sp.kind !== "page" ? `<p class="hint">${j.document === null ? "The document this came from isn't part of the share, or there isn't one." : ""}</p>` : "");
+  const pages = sp.pages && sp.pages.length && doc ? `<div class="row" style="gap:4px">${sp.pages.map((p) => `<button class="btn sm" type="button" data-page="${esc(doc.id)}|${esc(p)}">Read page ${esc(p)}</button>`).join("")}</div>` : (doc && !j.report_text ? `<p class="hint">The patient didn't share the text of their reports.</p>` : "");
+  return head + docLine + (rows ? `<dl class="dl ro">${rows}</dl>` : "") + items + changes + text + pages + `<p class="hint">Opened just now; recorded in the patient's access log.</p></div></section>`;
+}
+function wireBrief() {
+  const bk = $("#bback"); if (bk) bk.onclick = () => { S.brief = null; render(); };
+  const rt = $("#bretry"); if (rt) rt.onclick = () => openBrief(S.brief.share_id);
+  const sc = $("#srcclose"); if (sc) sc.onclick = () => { S.brief.source = null; render(); };
+  $$("[data-src]").forEach((x) => x.onclick = () => { const [k, id] = x.dataset.src.split("|"); openSource(k, id); });
+  $$("[data-page]").forEach((x) => x.onclick = () => { const [id, p] = x.dataset.page.split("|"); openSource("page", id, Number(p)); });
+}
+
 const qrow = (q, i, ed) => `<div class="qrow"><div><label class="f" for="qd${i}">Degree</label><input id="qd${i}" data-q="degree" maxlength="80" placeholder="MBBS" value="${esc(q.degree || "")}" ${ed ? "" : "disabled"}></div>
   <div><label class="f" for="qi${i}">Institution</label><input id="qi${i}" data-q="institution" maxlength="160" value="${esc(q.institution || "")}" ${ed ? "" : "disabled"}></div>
   <div><label class="f" for="qy${i}">Year</label><input id="qy${i}" data-q="year" type="number" inputmode="numeric" min="1940" max="${new Date().getFullYear()}" value="${esc(q.year || "")}" ${ed ? "" : "disabled"}></div>

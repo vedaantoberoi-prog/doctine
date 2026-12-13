@@ -1,0 +1,122 @@
+# Doctor Intelligence Brief (Stage 2)
+
+A verified doctor with an active share opens one structured, read-only summary of what the patient shared. Every fact
+links to its source, and missing, conflicting, unread and unchecked information is listed under "Information to
+clarify". It is not a diagnosis, a clinician-written report, a consultation or a prescription.
+
+Status: built and tested; **off in production** (switch `doctor_brief`, Founder only). Production also has
+`doctor_onboarding` off and no verified doctors.
+
+## What it reuses (nothing is duplicated)
+
+| Piece | Where | Role in the brief |
+| --- | --- | --- |
+| Doctor verification | `private.practitioners`, `20261126000000_doctor_onboarding.sql` | Only `VERIFIED`, unexpired doctors pass `private.share_active` |
+| Consented sharing | `private.record_shares`, `private.record_access_log`, `20261127000000_record_sharing.sql` | The only permission. Scope, expiry and revocation are checked on every call |
+| Patient records | `health_profiles`, `health_records`, `medicines`, `medication_schedules`, `prescriptions`, `prescription_items`, `documents`, `document_pages`, `lab_results` | Read live; no copy is made |
+| Lab comparison | `netlify/lib/gateway/labs.mjs` | Same test and same unit only, no unit conversion, alias disclosure, "missing is not normal" |
+| AI call | `netlify/lib/stream.mjs` `messageOnce` | One bounded request, no tools |
+
+## Data path
+
+Doctor's browser → `POST /api/doctor` (sign-in token; the doctor is the user in the token, never an id in the body)
+→ switches `record_sharing` and `doctor_brief` → `public.doctor_brief_data(doctor, share, purpose)` (database) →
+`buildBrief()` (pure; `netlify/lib/doctors/brief.mjs`) → doctor's browser.
+
+Sources: `POST /api/doctor {action: "brief_source", share_id, kind, id, page}` → `public.doctor_brief_source(...)`.
+
+### Access is decided in the database, on every request
+
+`doctor_brief_data` and `doctor_brief_source` (security definer, executable only by `service_role`) refuse unless:
+
+1. The share exists and belongs to this doctor.
+2. The share isn't revoked and hasn't expired.
+3. The doctor is `VERIFIED` and not past `expires_at`. Suspension or lapse ends access at once.
+4. For a source: the part was shared (`labs`, `allergies`, `history`, `medicines`, `documents`), and the item belongs to the share's patient.
+5. For report page text: the patient ticked "Text read from my reports" (`include_report_text`), and the document is within the share. Lab reports count as within "Test results"; any report counts as within "List of documents".
+6. For the AI overview's read (`purpose = 'brief_ai'`): the patient ticked "An AI-written overview" (`include_ai_summary`).
+
+Refusals return `not found` (`P0002`), so a guessed id reveals nothing. Every successful read writes one row to
+`record_access_log` (`brief`, `brief_ai` or `source`), which the patient sees under "Who opened what". Nothing is
+cached or stored. A brief is rebuilt on every opening, so revocation takes effect on the next request.
+
+### New patient choices (both off; existing shares get neither)
+
+| Choice | Column | Effect |
+| --- | --- | --- |
+| Text read from my reports | `record_shares.include_report_text` | The doctor can open the stored page text of shared reports. Never the files |
+| An AI-written overview for the doctor | `record_shares.include_ai_summary` | Shared parts are sent to the AI provider (Anthropic) to write the overview |
+
+A share can't be widened. To change one, the patient stops it and creates a new one (unchanged rule).
+
+## The brief (deterministic, no AI)
+
+Sections: context (patient, reason in the patient's words, what was and wasn't shared, until when), basic details,
+medicines (current / paused / stopped / from prescriptions read from documents), allergies, test results (all values,
+plus trends for well-known tests), medical history, family history (reported), documents, and **Information to
+clarify**.
+
+Rules enforced by `buildBrief` and covered by `tests/doctor-brief.test.mjs`:
+
+- **Sources.** Every fact has `{kind, id}`: `record`, `medicine`, `prescription`, `lab`, `document` (+ `field` for a value the patient confirmed in the report's details), or `profile`. No page numbers are invented: `lab_results` has no page, so a lab value links to its row and its report.
+- **Provenance** is kept apart: entered by the patient, entered by a clinician, read from a document and checked by the patient, read by software and not checked, or imported.
+- **Current medicines** are only those on the patient's own list with status active. A prescription read from a document is history.
+- **Allergies.** With no allergy record the brief says "No allergy information recorded." It says "No known allergies" only when the patient chose that answer themselves.
+- **Lab values** are shown as printed (value, unit, the report's range, the report's own flag, date, report). Nothing is called normal or abnormal. A missing range is listed to clarify.
+- **Trends** cover `TREND_TESTS` only, within one unit. Every original value is shown, and changes between dates are labelled as changes, not as a diagnosis. Values in different units (g/dL vs g/L) are never compared.
+- **Conflicts.** Two values for the same test on the same date; the patient's confirmed value against the software reading in the same report; a medicine listed both current and stopped; the same medicine current twice at different doses; a current medicine whose end date has passed; the same condition with different dates. A difference between the current list and an old prescription is shown as "may be a change over time", not as a conflict.
+- **Unread and partial.** A report with no values "may not have been read yet. This is not the same as normal results." A document with no text, details or values is "not read yet: its contents are unknown, not empty." Partial text and possible duplicates are listed.
+
+## The AI overview (optional, checked, never repaired)
+
+`POST /api/doctor {action: "brief_overview"}` runs only if the patient allowed it. It makes one request
+(`OVERVIEW_SYSTEM`, at most 900 tokens, no tools). The input is the brief's facts as JSON, limited to the clinical
+sections. Document titles, the patient's free-text reason and report page text are **not** sent.
+
+`validateOverview` keeps a statement only if all of these hold:
+
+1. It cites at least one existing fact from an allowed section.
+2. Every number in it appears in the cited facts.
+3. It uses no words of need, urgency or instruction (`needs`, `requires`, `must`, `urgent`, `refer`, `ignore`, `diagnose`, `prescribe`, `recommend`, `should`), even if the facts contain them.
+4. It uses no judging or diagnostic language (`suggests`, `consistent with`, `normal`, `high`, `low`, `improving`, `controlled`, …) unless the cited fact itself says so. ("No known allergies" falls under this rule.)
+5. Every other word appears in the cited facts or in a short list of connecting words.
+
+Rejected statements are counted and never returned. If none survive, the doctor sees "didn't pass Doctine's checks";
+if the AI fails, "isn't available right now". Either way the facts below are complete. Accepted statements carry their
+sources and the label "AI · not reviewed".
+
+### Residual risks (prompt injection is not solved)
+
+- Text written by others (lab test names, medicine names, condition titles) still reaches the model as quoted JSON data. The validator blocks invented numbers and words, and words of need or instruction. It does **not** stop the model from restating a misleading phrase that is literally in a cited fact. The doctor always sees the cited fact and its provenance next to the statement.
+- The validator is lexical. It may wrongly reject a correct paraphrase; that is the intended failure direction.
+- Report page text is shown to the doctor as inert text (escaped, never executed). It can still contain misleading content, as the paper original can.
+
+## Performance
+
+One database call builds the brief (per-section JSON aggregates, no N+1), plus one per opened source. The server logs
+`db_ms`, `build_ms`, `ai_ms`, fact and clarify counts, and rejection codes. Medical content is never logged.
+
+## Switches and release
+
+| Switch | Production | Staging (for testing) |
+| --- | --- | --- |
+| `doctor_onboarding` | off | on for the synthetic test only |
+| `record_sharing` | on (no verified doctors) | on for the synthetic test only |
+| `doctor_brief` | **off** | on for the synthetic test only |
+
+The migration is `supabase/migrations/20261213010000_doctor_brief.sql`; rollback is
+`supabase/rollback/20261213010000_doctor_brief_down.sql`, tested on PostgreSQL. Rollback removes the functions and the
+switch, restores the previous sharing functions, and keeps the two choice columns and the access log. Applying to
+production needs the owner's approval, and so does switching on. Before anything is switched on in production:
+counsel's review of the verification SOP and the new consent wording, and a clinician's review of the brief's rules
+and `TREND_TESTS`.
+
+## Tests
+
+| Layer | File | What |
+| --- | --- | --- |
+| Database (real PostgreSQL) | `tests/doctor_brief.test.sql` | Grants; consent choices; brief contents; every refusal (other doctor, applicant, unknown share, other patient's lab/record/text, unshared part, no report-text consent, suspended, lapsed, expired, revoked); access logging; AI-overview purpose; Founder-only switch |
+| Brief engine | `tests/doctor-brief.test.mjs` | Sources, provenance, medicines, allergies, labs, trends, conflicts, unread, overview checker, injection |
+| Endpoint | `tests/sharing.test.mjs` | Switches, doctor from the token, 404 on ended shares, validation, no medical content in logs, overview permission, AI failure, consent pass-through |
+| Browser | `tests/browser/doctor-brief.test.mjs`, `tests/browser/sharing.test.mjs` | The doctor's screen end to end (real engine), sources, inert report text, revocation clearing the screen, 390 px; the patient's opt-ins |
+| Staging | see the Stage 2 report | Synthetic doctor and patient through the deployed endpoints |

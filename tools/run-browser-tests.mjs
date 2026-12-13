@@ -2,6 +2,7 @@
  * Doctine · runs every browser suite. Starts the stand-in Anthropic API and the dev server (real functions), runs
  * each suite in its own process, and writes reports/browser.json when REPORT_DIR is set.
  *   node tools/run-browser-tests.mjs            (needs: npm install && npx playwright install chromium)
+ *   ONLY=sharing,doctor node tools/run-browser-tests.mjs   (just those suites; for local work, never in CI)
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -30,6 +31,7 @@ const SUITES = [
   ["native-bridge", "tests/browser/native-bridge.test.mjs", "the packaged app as the Android app runs it: Capacitor plugins simulated; PKCE, secure session, deep links, back button, alarms opt-in, exports"],
   ["guardian", "tests/browser/guardian.test.mjs", "the Guardian screen against the real /api/guardian handler and incident engine (in-memory store): status, SOS with cancel, contacts, honest delivery, check-ins, offline queue"],
   ["sharing", "tests/browser/sharing.test.mjs", "Share with a doctor: switch, doctor lookup by code, consent, chosen parts and duration, access shown, stop sharing; the real /api/share handler with the database simulated"],
+  ["doctor-brief", "tests/browser/doctor-brief.test.mjs", "the Doctor Intelligence Brief on the doctor page: sections, Information to clarify, sources, report text as inert data, AI overview checked and labelled, revocation clears the screen, 390px; the real brief engine with /api/doctor and Supabase simulated"],
   ["doctor", "tests/browser/doctor.test.mjs", "the doctor page: switch, sign-in, details, document uploads, completeness, submission and read-only after; /api/doctor and Supabase simulated"],
   ["assist", "tests/browser/assist.test.mjs", "the chat's orchestrated records path (/api/assist) behind its switch, with fallback to /api/chat; Supabase and APIs simulated"],
   ["help", "tests/browser/help.test.mjs", "Settings → Help and feedback and What's new; Supabase simulated with ownership rules"],
@@ -49,7 +51,8 @@ const SUITES = [
   ["website-csp", "tests/browser/website-csp.test.mjs", "every doctine.com page and the 3D scene under the website's own Content-Security-Policy"],
 ];
 const results = [];
-for (const [name, file, kind] of SUITES) {
+const ONLY = (process.env.ONLY || "").split(",").map((x) => x.trim()).filter(Boolean);   // e.g. ONLY=sharing,doctor-brief (all suites when unset)
+for (const [name, file, kind] of SUITES.filter(([n]) => !ONLY.length || ONLY.includes(n))) {
   const t0 = Date.now();
   const outText = await new Promise((ok) => {
     let buf = "";

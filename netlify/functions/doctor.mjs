@@ -11,6 +11,15 @@
  *   POST {action:"share_code"}                the code patients enter to share their record with this doctor
  *   POST {action:"patients"}                  people currently sharing with this doctor (what, and until when)
  *   POST {action:"patient_record", share_id, scope}   one shared part, read live; every opening is logged for the patient
+ * With the `doctor_brief` switch on as well (docs/DOCTOR_BRIEF.md):
+ *   POST {action:"brief", share_id}                    the Doctor Intelligence Brief: everything shared, organised, each fact
+ *                                                      with its source; built without AI; logged for the patient
+ *   POST {action:"brief_overview", share_id}           a short AI-written overview, only if the patient allowed it; every
+ *                                                      statement is checked against the brief's facts before it is returned
+ *   POST {action:"brief_source", share_id, kind, id, page}   one source (a lab value, a record, a medicine, a prescription,
+ *                                                      a document, or a page of report text if the patient shared it)
+ * Every one of these re-checks in the database that the share is active, belongs to this doctor, the doctor is verified,
+ * and the item is the share's patient's and within what was shared. Nothing is stored; medical content is never logged.
  *
  * The person is always the one in the sign-in token, never an id from the request. Files go to the private storage bucket
  * `practitioner-credentials`, which browsers can't reach; reviewers open them through the admin console, where every
@@ -24,6 +33,9 @@ import { checkRate } from "../lib/ratelimit.mjs";
 import { serviceHeaders } from "../lib/supabase-keys.mjs";
 import { SCOPES } from "../lib/doctors/sharing.mjs";
 import { sharingOn } from "./share.mjs";
+import { buildBrief, validateOverview, overviewMessages, OVERVIEW_SYSTEM, BRIEF_VERSION } from "../lib/doctors/brief.mjs";
+import { messageOnce } from "../lib/stream.mjs";
+import { settings as aiSettings } from "../lib/ai.mjs";
 import { cleanProfile, sniffMime, extFor, DOCUMENT_KINDS, MAX_FILE_BYTES, STATUS_TEXT, COUNCILS, SPECIALTIES, LANGUAGES, MODES } from "../lib/doctors/verification.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +47,13 @@ export async function onboardingOn(env = process.env, fetchImpl = fetch) {
   if (st.source === "none") return true;                        // local development and tests: no switches exist
   return st.flags.doctor_onboarding === true;
 }
+
+export async function briefOn(env = process.env, fetchImpl = fetch) {
+  const st = await getSettings({ env, fetchImpl });
+  if (st.source === "none") return true;
+  return st.flags.doctor_brief === true;
+}
+const SOURCE_KINDS = new Set(["lab", "record", "medicine", "prescription", "document", "page"]);
 
 const userCache = new Map();
 async function verifiedUser(token, { env, fetchImpl }) {
@@ -81,7 +100,7 @@ function store({ env, fetchImpl }) {
 
 const OPTIONS = { councils: COUNCILS, specialties: SPECIALTIES, languages: LANGUAGES, modes: MODES, document_kinds: DOCUMENT_KINDS, status_text: STATUS_TEXT, max_file_bytes: MAX_FILE_BYTES };
 
-export default async function handler(req, context, { env = process.env, fetchImpl = fetch, log = (l) => console.log(JSON.stringify(l)) } = {}) {
+export default async function handler(req, context, { env = process.env, fetchImpl = fetch, aiFetch = fetch, log = (l) => console.log(JSON.stringify(l)) } = {}) {
   const t0 = Date.now();
   const done = (action, res, extra = {}) => { log({ fn: "doctor", action, status: res.status, ms: Date.now() - t0, ...extra }); return res; };
   if (req.method !== "GET" && req.method !== "POST") return done("method", json({ error: "method_not_allowed" }, 405));
@@ -96,7 +115,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   if (!rate.allowed) return done("rate", refused(rate, { error: rate.error, retry_after: rate.retryAfter }));
 
   try {
-    if (req.method === "GET") return done("status", json({ available: true, application: await db.rpc("practitioner_get", { p_user: uid }), options: OPTIONS, sharing: { on: await sharingOn(env, fetchImpl), scopes: SCOPES } }));
+    if (req.method === "GET") return done("status", json({ available: true, application: await db.rpc("practitioner_get", { p_user: uid }), options: OPTIONS, sharing: { on: await sharingOn(env, fetchImpl), scopes: SCOPES, brief: await briefOn(env, fetchImpl) } }));
 
     const parsed = await readJson(req, MAX_BODY);
     if (parsed.error) return done("body", json({ error: parsed.error === "too_large" ? "too_large" : "invalid", message: parsed.error === "too_large" ? "Files can be at most 4 MB." : undefined }, parsed.status));
@@ -135,6 +154,39 @@ export default async function handler(req, context, { env = process.env, fetchIm
       const r = await db.rpc("practitioner_submit", { p_user: uid });
       if (r && r.ok === false) return done(action, json({ error: r.error || "incomplete", missing: r.missing || [] }, 400));
       return done(action, json({ application: await db.rpc("practitioner_get", { p_user: uid }) }));
+    }
+    if (["brief", "brief_overview", "brief_source"].includes(action)) {
+      if (!(await sharingOn(env, fetchImpl)) || !(await briefOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "The doctor brief isn't available yet." }, 503));
+      if (!UUID.test(String(body.share_id || ""))) return done(action, json({ error: "invalid" }, 400));
+      if (action === "brief_source") {
+        const kind = String(body.kind || ""), page = body.page == null ? null : typeof body.page === "number" ? body.page : NaN;
+        if (!SOURCE_KINDS.has(kind) || !UUID.test(String(body.id || "")) || (kind === "page" ? !(Number.isInteger(page) && page >= 0 && page <= 60) : page != null)) return done(action, json({ error: "invalid" }, 400));
+        const t1 = Date.now();
+        const src = await db.rpc("doctor_brief_source", { p_doctor: uid, p_share: body.share_id, p_kind: kind, p_id: body.id, p_page: kind === "page" ? page : null });
+        return done(action, json(src), { kind, db_ms: Date.now() - t1 });
+      }
+      const t1 = Date.now();
+      let data;
+      try { data = await db.rpc("doctor_brief_data", { p_doctor: uid, p_share: body.share_id, p_purpose: action === "brief" ? "brief" : "brief_ai" }); }
+      catch (e) { if (action === "brief_overview" && e && e.code === "forbidden") return done(action, json({ status: "not_allowed" })); throw e; }
+      const dbMs = Date.now() - t1, t2 = Date.now();
+      const brief = buildBrief(data);
+      const buildMs = Date.now() - t2;
+      if (action === "brief") {
+        const res = json({ brief });
+        return done(action, res, { facts: brief.counts.facts, clarify: brief.counts.clarify, db_ms: dbMs, build_ms: buildMs });
+      }
+      // The AI overview: one bounded request, only the brief's own facts as input, every statement checked; never repaired.
+      const cfg = aiSettings("chat");
+      if (!cfg.key) return done(action, json({ status: "unavailable", reason: "not_configured" }), { db_ms: dbMs });
+      const t3 = Date.now();
+      const r = await messageOnce(cfg, { system: OVERVIEW_SYSTEM, messages: overviewMessages(brief), maxTokens: 900, totalMs: 25000, fetchImpl: aiFetch });
+      const aiMs = Date.now() - t3;
+      if (r.ended !== "complete") return done(action, json({ status: "unavailable", reason: r.error || r.ended }), { db_ms: dbMs, ai_ms: aiMs, ended: r.ended });
+      const v = validateOverview(r.text, brief);
+      // Rejected statements are counted, never returned: they may contain exactly the unsupported claims being blocked.
+      return done(action, json({ status: v.status, statements: v.statements, rejected: v.rejected.length, version: BRIEF_VERSION, model: cfg.model }),
+        { db_ms: dbMs, ai_ms: aiMs, accepted: v.statements.length, rejected: v.rejected.length, reasons: v.rejected.map((x) => x.code).slice(0, 8) });
     }
     if (["share_code", "patients", "patient_record"].includes(action)) {
       if (!(await sharingOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "Record sharing isn't available yet." }, 503));

@@ -30,7 +30,7 @@ const MIN_FPS = 24;
 // screen) and reports when it stays under 24 frames a second at the lowest resolution, so the page can show the still
 // picture instead of a stuttering animation.
 function FrameRateFloor({ atFloor, onTooSlow, onSmooth }: { atFloor: boolean; onTooSlow?: () => void; onSmooth?: () => void }) {
-  const m = useRef({ warm: 0, time: 0, frames: 0, slow: 0, done: false, smooth: false });
+  const m = useRef({ warm: 0, time: 0, frames: 0, slow: 0, ok: 0, done: false, smooth: false });
   useFrame((_, delta) => {
     const s = m.current;
     if (s.done || !onTooSlow) return;
@@ -49,7 +49,9 @@ function FrameRateFloor({ atFloor, onTooSlow, onSmooth }: { atFloor: boolean; on
     const fps = s.frames / s.time;
     s.time = 0;
     s.frames = 0;
-    if (fps >= MIN_FPS && !s.smooth) {
+    // Shown only after two measurements in a row at 24 fps or more, so one lucky window can't reveal a slow scene.
+    s.ok = fps >= MIN_FPS ? s.ok + 1 : 0;
+    if (s.ok >= 2 && !s.smooth) {
       s.smooth = true;
       onSmooth?.();
     }

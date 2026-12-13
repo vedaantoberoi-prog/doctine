@@ -138,6 +138,7 @@ select pg_temp.expect(not (public.clinician_notes_mine(:D1))::text ~ 'HbA1c 8.1|
 select private.practitioner_move(:D1, 'VERIFIED', 'SUSPENDED', 'staff', null, 'Synthetic suspension for the test', null);
 select pg_temp.raises($$select public.brief_annotations('f8000000-0000-0000-0000-0000000000d1', 'f8000000-0000-0000-0000-0000000005b1')$$, 'P0002', 'a suspended doctor gets nothing, even on another active share');
 select pg_temp.raises($$select public.brief_fact_review('f8000000-0000-0000-0000-0000000000d1', 'f8000000-0000-0000-0000-0000000005b1', '{"kind":"record","id":"f8000000-0000-0000-0000-00000000ec0a","action":"reviewed"}')$$, 'P0002', 'a suspended doctor can''t review');
+select pg_temp.raises($$select public.clinician_notes_mine('f8000000-0000-0000-0000-0000000000d1')$$, 'P0002', 'a suspended doctor can''t read even their own notes about patients');
 select pg_temp.raises($$select public.admin_practitioner_transition('f8000000-0000-0000-0000-0000000000c1', 'f8000000-0000-0000-0000-0000000000d1', 'VERIFIED', 'short', null, 'x9')$$, '22023', 'reinstating needs a reason');
 select pg_temp.expect((public.admin_practitioner_transition(:R, :D1, 'VERIFIED', 'Synthetic reinstatement after review', null, 'x10'))->>'status' = 'VERIFIED' and (select verification_checks is not null from private.practitioners where user_id = :D1), 'reinstatement keeps the recorded checks');
 select private.practitioner_move(:D2, 'VERIFIED', 'EXPIRED_REQUIRES_REVERIFICATION', 'staff', null, 'Synthetic lapse for the test', null);

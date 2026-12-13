@@ -349,8 +349,8 @@ begin
   return public.brief_annotations(p_doctor, p_share);
 end $$;
 
--- A note is written while the share is active; every edit adds a version. The doctor can read their own notes later
--- (their clinical record), but can't add to them once the share has ended.
+-- A note is written while the share is active; every edit adds a version. While verified, the doctor can read their own
+-- notes later (their clinical record), but can't add to them once the share has ended.
 create or replace function public.clinician_note_save(p_doctor uuid, p_share uuid, p jsonb) returns jsonb language plpgsql security definer set search_path = pg_catalog, private, public as $$
 declare s private.record_shares; b text := trim(coalesce(p->>'body', '')); nid uuid; v int;
 begin
@@ -371,6 +371,8 @@ end $$;
 
 create or replace function public.clinician_notes_mine(p_doctor uuid) returns jsonb language plpgsql stable security definer set search_path = pg_catalog, private, public as $$
 begin
+  -- only while verified: a suspended, lapsed or rejected doctor reads nothing about patients through Doctine
+  if not exists (select 1 from private.practitioners where user_id = p_doctor and status = 'VERIFIED' and expires_at > now()) then raise exception 'not found' using errcode = 'P0002'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('share_id', x.share_id, 'patient', private.patient_display(x.patient_id), 'notes', private.notes_json(x.share_id, p_doctor),
       'share_active', private.share_active(s)) order by x.last desc)
     from (select share_id, patient_id, max(created_at) last from private.clinician_notes where practitioner_id = p_doctor group by share_id, patient_id) x

@@ -98,6 +98,7 @@ const names = (pg) => pg.$$eval("#shdirlist .font-semibold", (x) => x.map((e) =>
   check("Show more adds the next page", (await names(pg)).join("|") === "Dr Anil Fictional|Dr Meera Fictional|Dr Zoya Fictional" && !(await pg.$("#shdirmore")));
   await pg.click("#shdirlist li:nth-child(3) details summary"); await W(pg, 200);
   check("a doctor's About text is shown as plain text: markup in it is never run", /<img src=x onerror=/.test(await text(pg, "#shdirlist li:nth-child(3)")) && !(await pg.evaluate(() => window.__pwned)) && !(await pg.$("#shdirlist img")));
+  if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/directory-list-390.png`, fullPage: true });
   await pg.selectOption("#shdir select[name=specialty]", "Paediatrics"); await pg.click("#shdir button"); await W(pg, 700);
   check("filtering by specialty", (await names(pg)).join("|") === "Dr Zoya Fictional" && /1 doctor\b/.test(await text(pg, "#shdirbox")));
   await pg.selectOption("#shdir select[name=specialty]", ""); await pg.fill("#shdir input[name=city]", "pune"); await pg.press("#shdir input[name=city]", "Enter"); await W(pg, 700);

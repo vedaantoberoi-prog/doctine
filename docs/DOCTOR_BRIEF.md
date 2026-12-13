@@ -119,4 +119,27 @@ and `TREND_TESTS`.
 | Brief engine | `tests/doctor-brief.test.mjs` | Sources, provenance, medicines, allergies, labs, trends, conflicts, unread, overview checker, injection |
 | Endpoint | `tests/sharing.test.mjs` | Switches, doctor from the token, 404 on ended shares, validation, no medical content in logs, overview permission, AI failure, consent pass-through |
 | Browser | `tests/browser/doctor-brief.test.mjs`, `tests/browser/sharing.test.mjs` | The doctor's screen end to end (real engine), sources, inert report text, revocation clearing the screen, 390 px; the patient's opt-ins |
-| Staging | see the Stage 2 report | Synthetic doctor and patient through the deployed endpoints |
+| Staging | `tools/staging-doctor-brief.browser.js` | Synthetic doctor and patients through the DEPLOYED endpoints, the doctor verified by a synthetic reviewer through `admin_practitioner_transition`, every account deleted after. 13 Dec 2026, commit ce40e49: 36/36 checks passed |
+
+## Staging run (13 Dec 2026, commit ce40e49)
+
+Synthetic patient P had allergies, a condition, family history, active and stopped medicines, two lab reports (one
+checked, one read by software) and an unread document; patient Q had their own records. Doctor D applied through
+`/api/doctor`. A synthetic reviewer verified D through `admin_practitioner_transition`; its evidence says no real
+register was checked. An applicant U submitted and was never verified.
+
+| Step | Result |
+| --- | --- |
+| P shares all 6 parts for 7 days, with report text and the AI overview ticked; D sees exactly one patient | passed |
+| Brief: 13 facts, current vs stopped medicines, doses and reminder times, allergy reactions, lab values with units, dates and ranges, the HbA1c series, the unread document, family history; no false conflicts; nothing of Q | passed (712 ms, 15 KB) |
+| Source of a lab value; report page text | passed (743 ms) |
+| Q's lab value, record and document through P's share | 404 each |
+| Unverified applicant; Q's account; direct database call from the browser | 404, 404, 403 |
+| AI overview (real AI, one request) | 5 statements accepted, 1 rejected, 3.9 s; none diagnoses, advises or repeats the injected text |
+| P's access log | brief, brief_ai, source entries |
+| After revocation: brief, a source opened before, report text, overview | 404 each |
+| Share without extras: overview, report text, an unshared part | not_allowed, 403, 403 |
+| Expired share; suspended doctor (brief, source, patient list) | 404; 404, 404, 403 |
+| All 5 synthetic accounts deleted through `/api/account`; nothing left in the database or storage | passed |
+
+The staging switches were switched on for the run and off again afterwards.

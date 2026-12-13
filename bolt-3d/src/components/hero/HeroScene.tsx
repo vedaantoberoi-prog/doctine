@@ -16,7 +16,49 @@ type HeroSceneProps = {
   reduced: boolean;
   onReady: () => void;
   frameloop?: 'always' | 'demand' | 'never';
+  /** Called once if the scene can't hold 24 frames a second even at its lowest resolution. */
+  onTooSlow?: () => void;
 };
+
+// Resolution steps the scene drops through on a device that can't keep up, before giving up on live drawing.
+const DPR_FLOOR = 0.75;
+const MIN_FPS = 24;
+
+// Measures the real frame rate in two-second windows (ignoring pauses, such as a hidden tab or the scene being off
+// screen) and reports when it stays under 24 frames a second at the lowest resolution, so the page can show the still
+// picture instead of a stuttering animation.
+function FrameRateFloor({ atFloor, onTooSlow }: { atFloor: boolean; onTooSlow?: () => void }) {
+  const m = useRef({ warm: 0, time: 0, frames: 0, slow: 0, done: false });
+  useFrame((_, delta) => {
+    const s = m.current;
+    if (s.done || !onTooSlow) return;
+    if (delta > 0.25) {
+      s.time = 0;
+      s.frames = 0;
+      return;
+    }
+    if (s.warm < 3) {
+      s.warm += delta; // let shaders compile before measuring
+      return;
+    }
+    s.time += delta;
+    s.frames += 1;
+    if (s.time < 2) return;
+    const fps = s.frames / s.time;
+    s.time = 0;
+    s.frames = 0;
+    if (fps < MIN_FPS && atFloor) {
+      s.slow += 1;
+      if (s.slow >= 2) {
+        s.done = true;
+        onTooSlow();
+      }
+    } else {
+      s.slow = 0;
+    }
+  });
+  return null;
+}
 
 const DAY = { top: SKY_TOP.clone(), mid: SKY_MID.clone(), horizon: SKY_HORIZON.clone(), fog: new THREE.Color('#B9D3F2') };
 const DUSK = {
@@ -131,7 +173,7 @@ function ProgressBridge({ progress }: { progress: RefObject<number> }) {
   return null;
 }
 
-export default function HeroScene({ progress, reduced, onReady, frameloop = 'always' }: HeroSceneProps) {
+export default function HeroScene({ progress, reduced, onReady, onTooSlow, frameloop = 'always' }: HeroSceneProps) {
   const narrow = isNarrowViewport();
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, narrow ? 1.5 : 1.75));
   useEffect(() => {
@@ -166,8 +208,10 @@ export default function HeroScene({ progress, reduced, onReady, frameloop = 'alw
         color="#FFFFFF"
         position={[0, 0.5, 0]}
       />
-      {/* On a device that can't keep up, drop to one pixel per point and lose the soft shadows' cost */}
-      <PerformanceMonitor onDecline={() => setDpr(1)} />
+      {/* On a device that can't keep up, draw fewer pixels a step at a time; if even the lowest step can't hold
+          24 frames a second, the page shows the still picture instead (onTooSlow). */}
+      <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(DPR_FLOOR, Math.round((d - 0.25) * 100) / 100))} />
+      <FrameRateFloor atFloor={dpr <= DPR_FLOOR} onTooSlow={onTooSlow} />
       <CameraRig reduced={reduced} />
       {progress ? <ProgressBridge progress={progress} /> : null}
     </Canvas>

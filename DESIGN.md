@@ -18,18 +18,29 @@ One visual language for the website (`website/`) and the app (`public/index.html
 | Token | Hex | Use |
 |---|---|---|
 | Midnight Navy | `#101C2B` | headings, primary buttons, dark bands, logo tile |
-| Charcoal | `#202A35` | body text (12.9:1 on ivory) |
+| Charcoal | `#222A34` | body text (12.9:1 on ivory) |
 | Warm Ivory | `#F3F1EB` | page background |
 | White | `#FFFFFF` | cards, inputs |
 | Muted Sage | `#527D76` | accents, rules, icons, progress fills. **Not for small text** (4.1:1 on ivory) |
 | Sage Deep | `#3F6660` | links and sage-coloured text (5.7:1 on ivory) — added because Muted Sage fails AA for text |
-| Sage Wash | `#E3EBE8` | tinted panels, "available" labels |
+| Sage Wash | `#E0ECEA` | tinted panels, "available" labels |
 | Silver Mist | `#D8DEE6` | lines, borders |
 | Slate | `#5B6673` | secondary text (5.2:1 on ivory) |
-| Amber wash / ink | `#F6EEDC` / `#6B4A0C` | "in development" labels only |
+| Amber wash / ink | `#F6EEDE` / `#6B4A0C` | "in development" labels only |
 
-Dark mode uses `#0C1520` background, `#142131` surfaces, `#DCE2E9` text and `#8DB5AE` for sage text.
-No gradients, no bright greens or saturated blues. Red is reserved for emergencies and errors.
+Dark mode uses `#0C1520` background, `#142131` surfaces, `#DAE2EC` text and `#8DB5AE` for sage text.
+No decorative gradients, no bright greens or saturated blues. Red is reserved for emergencies and errors.
+
+- **One hue per family.** Every shade of a colour keeps its family's hue: navy/slate 213°, sage 170°, amber 40°,
+  red 8° (within 1.5°, the limit of 8-bit colour). Warm Ivory is the page ground and stands alone. New shades change
+  lightness and saturation only. Checked by `tests/browser/website-craft.test.mjs`. (The website moved to these
+  values in December 2026; the app's matching tokens follow in its next release.)
+- **Eased fades.** The only gradients are the shades over the 3D scene and the demo panels; they use many eased stops
+  (smoothstep), never a straight two-stop ramp, so there is no visible band where the fade starts or stops.
+- **Shadows take the background's hue.** `--shadow-rgb` is a deep shade of the surface the shadow falls on (warm on
+  ivory, navy on the dark band and the scene, sage on sage panels); never black or grey.
+- **Translucent layers paint as one.** A translucent fill stops at its translucent border (`background-clip:
+  padding-box`), so the two don't double up where they overlap.
 
 ## Type
 
@@ -81,9 +92,23 @@ It has no cross or heart, works at 16px, and has a one-colour version.
 - When a capability isn't switched on (`aiOff()`), say so before the person tries it, and hide shortcuts that lead
   nowhere.
 
+## Details
+
+- Button and label text never wraps (`white-space: nowrap`); layouts change columns before a label would need to.
+- Code and monospace text use slashed zeros. Highlights (`mark`) reach a little past their words on both sides.
+- An opening quote mark at the start of a line hangs outside the text edge (`.hang`); use curly quotes.
+- Urgency is said in words and shape, never colour alone: urgent notices carry an "Emergency" label with an icon and
+  a heavier left edge.
+- Full-height sections use `svh`, never `vh`, so pages don't jump when a phone's toolbar moves.
+- Light weights (under 400) are never used for text under 18px.
+- Motion never drops below 24 frames a second: the 3D scene lowers its resolution step by step and, if it still can't
+  keep up, stops and shows its still picture.
+- Every page has a description, canonical link, Open Graph and Twitter tags, and the 1200×630 preview image.
+
 ## Accessibility
 
 - Text contrast ≥ 4.5:1; large text and UI ≥ 3:1 (see the table above).
-- Visible focus ring: 3px sage outline, 3px offset.
+- Visible focus ring: 3px sage outline, 3px offset (white on dark sections). It is never removed, and focusing never
+  changes an element's shape.
 - Tap targets ≥ 40px; no horizontal scrolling from 320px up (tested).
 - `prefers-reduced-motion` disables smooth scrolling and transitions.

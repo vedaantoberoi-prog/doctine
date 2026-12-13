@@ -1,7 +1,7 @@
 -- Doctine · shared rate-limit tests (run by run-db-tests.sh)
 \set ON_ERROR_STOP on
 create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAILED: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAILED: % (result: %)', what, coalesce(ok::text, 'null'); end if; raise notice 'ok: %', what; end $$;
 
 set role service_role;
 select pg_temp.expect((select allowed from rate_limit_hit('chat-user-10m', 'subj-1', 3, 600)), 'first request is allowed');

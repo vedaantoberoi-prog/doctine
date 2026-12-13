@@ -45,6 +45,25 @@ insert into private.practitioner_allowed_transition (from_status, to_status, by_
 create or replace function private.practitioner_editable(p_status text) returns boolean language sql immutable set search_path = pg_catalog as $$
   select p_status in ('NOT_STARTED', 'REJECTED', 'EXPIRED_REQUIRES_REVERIFICATION', 'INFO_REQUIRED') $$;
 
+-- The reviewer's note is kept for the doctor on INFO_REQUIRED too (as for REJECTED, SUSPENDED, …).
+create or replace function private.practitioner_move(p_user uuid, p_from text, p_to text, p_by text, p_actor uuid, p_reason text, p_evidence jsonb)
+returns void language plpgsql set search_path = pg_catalog, private as $$
+begin
+  if not exists (select 1 from private.practitioner_allowed_transition where from_status = p_from and to_status = p_to and by_kind = p_by) then
+    raise exception 'that change is not allowed (% → % by %)', p_from, p_to, p_by using errcode = '22023';
+  end if;
+  update private.practitioners set status = p_to, updated_at = now(),
+    status_reason = case when p_by in ('staff', 'system') and p_to in ('REJECTED', 'SUSPENDED', 'DOCUMENTS_SUBMITTED', 'EXPIRED_REQUIRES_REVERIFICATION', 'INFO_REQUIRED') then left(p_reason, 1000) else null end,
+    submitted_at = case when p_to = 'DOCUMENTS_SUBMITTED' and p_by = 'doctor' then now() else submitted_at end,
+    verified_at = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then now() else verified_at end,
+    verified_by = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then p_actor else verified_by end,
+    expires_at = case when p_to = 'VERIFIED' and p_from = 'UNDER_REVIEW' then now() + interval '12 months' when p_to in ('REJECTED', 'DOCUMENTS_SUBMITTED') then null else expires_at end
+  where user_id = p_user and status = p_from;
+  if not found then raise exception 'the application changed meanwhile' using errcode = '40001'; end if;
+  insert into private.practitioner_events (user_id, from_status, to_status, by_kind, actor, reason, evidence)
+  values (p_user, p_from, p_to, p_by, p_actor, left(nullif(trim(p_reason), ''), 1000), p_evidence);
+end $$;
+
 -- Re-verification starts from scratch: a new decision records new checks.
 create or replace function private.practitioner_checks_reset() returns trigger language plpgsql set search_path = pg_catalog as $$
 begin
@@ -113,9 +132,9 @@ end $$;
 
 -- ───────────── 2. the directory: only fully checked doctors; self-declared specialties say so ─────────────
 create or replace function private.directory_visible(p private.practitioners) returns boolean language sql stable set search_path = pg_catalog as $$
-  select p.listed and p.status = 'VERIFIED' and p.expires_at is not null and p.expires_at > now()
+  select coalesce(p.listed and p.status = 'VERIFIED' and p.expires_at is not null and p.expires_at > now()
      and p.verification_checks->'checks'->>'qualification' = 'verified' and p.verification_checks->'checks'->>'identity' = 'verified'
-     and p.verification_checks->'checks'->>'registration' = 'verified' and p.verification_checks->'checks'->>'contact' = 'verified' $$;
+     and p.verification_checks->'checks'->>'registration' = 'verified' and p.verification_checks->'checks'->>'contact' = 'verified', false) $$;
 
 create or replace function private.directory_card(p private.practitioners) returns jsonb language sql stable set search_path = pg_catalog, private as $$
   select jsonb_build_object('id', p.directory_id, 'name', p.full_name, 'registration_number', p.registration_number,
@@ -132,7 +151,7 @@ begin
   perform private.practitioner_expire();
   select * into p from private.practitioners where user_id = p_user;
   if p.user_id is null then return jsonb_build_object('can_list', false, 'listed', false); end if;
-  ok := p.status = 'VERIFIED' and p.expires_at > now() and p.verification_checks->'checks'->>'qualification' = 'verified' and p.verification_checks->'checks'->>'contact' = 'verified';
+  ok := coalesce(p.status = 'VERIFIED' and p.expires_at > now() and p.verification_checks->'checks'->>'qualification' = 'verified' and p.verification_checks->'checks'->>'contact' = 'verified', false);
   return jsonb_build_object('can_list', ok, 'why_not', case when ok then null when p.status = 'VERIFIED' then 'checks' else 'status' end,
     'listed', private.directory_visible(p), 'listed_at', p.listed_at, 'city', p.practice_city, 'preview', private.directory_card(p) - 'id');
 end $$;
@@ -547,7 +566,7 @@ begin
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;
-  foreach f in array array['practitioner_editable(text)', 'practitioner_checks_reset()', 'directory_visible(private.practitioners)', 'directory_card(private.practitioners)',
+  foreach f in array array['practitioner_editable(text)', 'practitioner_move(uuid, text, text, text, uuid, text, jsonb)', 'practitioner_checks_reset()', 'directory_visible(private.practitioners)', 'directory_card(private.practitioners)',
     'brief_item_in_share(private.record_shares, text, uuid)', 'pilot_append_only()', 'note_versions_append_only()', 'clarification_guard()', 'pilot_log(private.record_shares, uuid, text)',
     'notes_json(uuid, uuid)', 'consultation_events_append_only()'] loop
     execute format('revoke all on function private.%s from public, anon, authenticated', f);

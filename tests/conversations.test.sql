@@ -4,7 +4,7 @@ insert into auth.users values ('cccccccc-0000-0000-0000-000000000003'), ('dddddd
 create or replace function pg_temp.as_user(u text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claim.sub', u, false); execute 'set role authenticated'; end $$;
 create or replace function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAILED: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAILED: % (result: %)', what, coalesce(ok::text, 'null'); end if; raise notice 'ok: %', what; end $$;
 
 select pg_temp.as_user('cccccccc-0000-0000-0000-000000000003');
 do $$ begin

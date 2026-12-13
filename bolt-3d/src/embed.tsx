@@ -7,8 +7,8 @@
  * to the state of the world (lib/world.ts): how gathered the papers are, how far the camera has drawn back, how late
  * the light is, and which side the picture sits on. Scrolling is never taken over.
  *
- * It stops drawing while no window is on screen, draws still frames for visitors who prefer reduced motion, and
- * makes no network requests.
+ * It stops drawing while no window is on screen, draws still frames for visitors who prefer reduced motion, stops
+ * for good (showing the still picture) on a device that can't hold 24 frames a second, and makes no network requests.
  */
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -31,6 +31,7 @@ const CHAPTERS: Record<string, { from: Pose; to: Pose }> = {
 
 function World({ host, windows }: { host: HTMLElement; windows: HTMLElement[] }) {
   const [visible, setVisible] = useState(true);
+  const [live, setLive] = useState(true);
   const [reduced] = useState(prefersReducedMotion);
 
   useEffect(() => {
@@ -72,8 +73,13 @@ function World({ host, windows }: { host: HTMLElement; windows: HTMLElement[] })
   return (
     <HeroScene
       reduced={reduced}
-      frameloop={visible ? 'always' : 'never'}
+      frameloop={visible && live ? 'always' : 'never'}
       onReady={() => host.classList.add('is-ready')}
+      onTooSlow={() => {
+        // Never animate below 24 frames a second: stop drawing and let the still picture behind the canvas show.
+        setLive(false);
+        host.classList.remove('is-ready');
+      }}
     />
   );
 }

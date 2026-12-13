@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=08321b2764">
+<link rel="stylesheet" href="/assets/site.css?v=7be01e09c6">
 <link rel="canonical" href="https://doctine.com/doctors/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
@@ -64,17 +64,17 @@
   <div class="wrap"><div class="prose">
     <div class="notice" style="margin-bottom:var(--s6)">
       <h2 style="margin-top:0">Applications aren't open yet</h2>
-      <p>Doctor verification and patient-controlled sharing are built and being tested. Consultations, booking, payments and prescribing through Doctine don't exist yet. If you'd like to hear when applications open, email <!--email_off--><a href="mailto:support@doctine.com?subject=Doctor%20network">support@doctine.com</a><!--/email_off--> with your name, specialty and State Medical Council.</p>
+      <p>Doctor verification, patient-controlled sharing, a patient summary and an optional doctor directory are built and being tested. Consultations, booking, payments and prescribing through Doctine don't exist yet. If you'd like to hear when applications open, email <!--email_off--><a href="mailto:support@doctine.com?subject=Doctor%20network">support@doctine.com</a><!--/email_off--> with your name, specialty and State Medical Council.</p>
     </div>
 
     <h2>How verification works</h2>
     <ol>
       <li>You apply with your qualifications, specialty, registration number and the council you're registered with: the National Medical Commission or your State Medical Council.</li>
-      <li>You upload your registration certificate and a photo ID. They're stored privately, and staff open them only through a short-lived link that is logged.</li>
-      <li>A reviewer checks your name, number, council and active status on the official register, and matches your ID. A verification can't be recorded without the register, the date it was checked and the reviewer.</li>
+      <li>You upload your registration certificate, your degree certificate and a photo ID. They're stored privately, and staff open them only through a short-lived link that is logged.</li>
+      <li>A reviewer checks your name, number, council and active status on the official register, then checks your identity, qualification and contact details. Each check is recorded separately, along with the documents reviewed, the register, the date it was checked and the reviewer. If something is missing, the reviewer tells you what, and you can add it and resubmit.</li>
       <li>You're verified for 12 months, then checked again. Staff can suspend access at once after a credible complaint or a change on the register.</li>
     </ol>
-    <p>Uploading a document alone never makes anyone verified. Your specialties, languages and experience are shown as stated by you.</p>
+    <p>Uploading a document alone never makes anyone verified. Your specialty is shown as checked only if the reviewer checked it; otherwise it's marked as self-declared. Your languages and experience are shown as stated by you.</p>
 
     <h2>What you'll see of a patient</h2>
     <ul>
@@ -83,15 +83,25 @@
       <li>Where each fact came from: entered by the patient, read from a document and checked by them, or not yet checked.</li>
     </ul>
 
+    <h2>What you'll be able to do with it</h2>
+    <ul>
+      <li>Mark a fact as reviewed, confirm it, or add a correction beside it. The patient's own record is never changed.</li>
+      <li>Ask the patient a question about a fact, which they answer in the app.</li>
+      <li>Keep a review note. Every edit is saved as a new version, the patient can read it, and AI never rewrites it.</li>
+      <li>Tell us when an AI statement is wrong or misleading. Only your rating is kept, and nothing is trained on it.</li>
+    </ul>
+    <p>Everything you do is shown in the patient's access history. None of it is a consultation, a diagnosis or a prescription.</p>
+
     <h2>What's planned next</h2>
     <div class="table-wrap"><table class="stack-table">
       <thead><tr><th>Part</th><th>Status</th></tr></thead>
       <tbody>
         <tr><td>Registration check and verification</td><td><span class="status dev">In development</span></td></tr>
         <tr><td>Patient-controlled sharing, with an access log</td><td><span class="status dev">In development</span></td></tr>
-        <tr><td>Your profile, consultation fees and availability</td><td><span class="status later">Planned</span></td></tr>
+        <tr><td>A directory listing, only after verification and only if you choose it</td><td><span class="status dev">In development</span></td></tr>
+        <tr><td>A patient summary with links to the source records, plus reviews, questions and notes</td><td><span class="status dev">In development</span></td></tr>
+        <tr><td>Consultation fees and availability</td><td><span class="status later">Planned</span></td></tr>
         <tr><td>Booking and consultations (video, audio, chat)</td><td><span class="status later">Planned</span></td></tr>
-        <tr><td>A pre-consultation summary with links to the source records</td><td><span class="status later">Planned</span></td></tr>
         <tr><td>Prescriptions you write, sign and own, saved to the patient's record</td><td><span class="status later">Planned</span></td></tr>
       </tbody>
     </table></div>

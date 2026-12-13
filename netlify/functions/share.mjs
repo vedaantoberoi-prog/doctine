@@ -14,7 +14,7 @@ import { json, readJson, refused } from "../lib/ai.mjs";
 import { getSettings } from "../lib/settings.mjs";
 import { checkRate } from "../lib/ratelimit.mjs";
 import { serviceHeaders } from "../lib/supabase-keys.mjs";
-import { SCOPES, PURPOSES, DAYS, CODE, cleanCode, cleanShare } from "../lib/doctors/sharing.mjs";
+import { SCOPES, PURPOSES, DAYS, CODE, cleanCode, cleanShare, EXTRAS } from "../lib/doctors/sharing.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -59,7 +59,7 @@ export function rpcClient({ env, fetchImpl }) {
   };
 }
 
-const OPTIONS = { scopes: SCOPES, purposes: PURPOSES, days: DAYS };
+const OPTIONS = { scopes: SCOPES, purposes: PURPOSES, days: DAYS, extras: EXTRAS };
 
 export default async function handler(req, context, { env = process.env, fetchImpl = fetch, log = (l) => console.log(JSON.stringify(l)) } = {}) {
   const t0 = Date.now();
@@ -87,7 +87,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
       if (!c.ok) return done("create", json({ error: "invalid", message: c.error }, 400));
       const { code, ...rest } = c.share;
       await rpc("share_create", { p_patient: uid, p_code: code, p: rest });
-      return done("create", json({ ok: true, ...(await rpc("share_list", { p_patient: uid })) }), { scopes: rest.scopes.length, days: rest.days });
+      return done("create", json({ ok: true, ...(await rpc("share_list", { p_patient: uid })) }), { scopes: rest.scopes.length, days: rest.days, report_text: rest.report_text, ai_summary: rest.ai_summary });
     }
     if (b.action === "revoke") {
       if (!UUID.test(String(b.id || ""))) return done("revoke", json({ error: "invalid" }, 400));

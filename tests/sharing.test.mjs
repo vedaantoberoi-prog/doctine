@@ -41,13 +41,25 @@ const SECRET = "sb_secret_TEST_ONLY_not_real";
 const env = { SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_x", SUPABASE_SERVICE_ROLE_KEY: SECRET, RATE_LIMIT_SECRET: "r".repeat(40) };
 const PAT = "f6000000-0000-0000-0000-0000000000a1", DOC = "f6000000-0000-0000-0000-0000000000d1";
 const TOKENS = { "tok-p": PAT, "tok-d": DOC };
-function sim({ sharing = true, onboarding = true } = {}) {
+const SHARE = "f6000000-0000-0000-0000-0000000000e1", GONE = "f6000000-0000-0000-0000-0000000000e9", LAB = "f6000000-0000-0000-0000-00000000ab01";
+const BRIEF_DATA = (ai) => ({ share: { id: SHARE, scopes: ["allergies", "labs"], purpose: "consultation", note: "Synthetic: tired", created_at: "2026-12-10T00:00:00Z", expires_at: "2026-12-17T00:00:00Z", report_text: false, ai_summary: ai },
+  patient: { name: "Synthetic Patient P", age: 41 }, doctor: { name: "Synthetic Doctor One" }, read_at: "2026-12-13T00:00:00Z",
+  allergies: { items: [{ id: "f6000000-0000-0000-0000-00000000ec01", title: "Synthetic penicillin", certainty: "confirmed", reaction: "rash", source: "user" }], answer: "yes" },
+  labs: { documents: [{ id: "f6000000-0000-0000-0000-00000000d002", title: "Synthetic report", category: "Lab report", document_date: "2026-11-20", source: "scan", fields: {} }],
+    rows: [{ id: LAB, document_id: "f6000000-0000-0000-0000-00000000d002", test: "HbA1c", value: "8.1", unit: "%", reference_range: "4.0-5.6", origin: "ai_extracted", confidence: "high" }] } });
+function sim({ sharing = true, onboarding = true, brief = true, aiAllowed = true } = {}) {
   const db = { calls: [] };
   const ok = (v) => new Response(JSON.stringify(v)); const err = (code, status = 400, message = "") => new Response(JSON.stringify({ code, message }), { status });
   const fetchImpl = async (url, init = {}) => {
     url = String(url); const body = init.body && typeof init.body === "string" ? JSON.parse(init.body) : null; db.calls.push({ url, body });
     if (url.endsWith("/auth/v1/user")) { const t = String((init.headers || {}).authorization || "").replace("Bearer ", ""); return TOKENS[t] ? ok({ id: TOKENS[t] }) : new Response("{}", { status: 401 }); }
-    if (url.endsWith("/rpc/public_settings")) return ok({ flags: { record_sharing: sharing, doctor_onboarding: onboarding }, maintenance: { on: false }, announcements: [] });
+    if (url.endsWith("/rpc/public_settings")) return ok({ flags: { record_sharing: sharing, doctor_onboarding: onboarding, doctor_brief: brief }, maintenance: { on: false }, announcements: [] });
+    if (url.endsWith("/rpc/doctor_brief_data")) {
+      if (body.p_share === GONE) return err("P0002", 404, "not found");
+      if (body.p_purpose === "brief_ai" && !aiAllowed) return err("42501", 403, "the patient did not allow an AI overview");
+      return ok(BRIEF_DATA(aiAllowed));
+    }
+    if (url.endsWith("/rpc/doctor_brief_source")) return body.p_kind === "page" ? err("42501", 403, "the patient did not share report text") : ok({ kind: body.p_kind, item: { id: body.p_id }, document: null });
     if (url.endsWith("/rpc/rate_limit_hit")) return ok([{ allowed: true, hits: 1, reset_at: new Date(Date.now() + 6e5).toISOString() }]);
     if (url.endsWith("/rpc/share_list")) return ok({ shares: [], access: [] });
     if (url.endsWith("/rpc/share_lookup")) return body.p_code === "ABCDEFGHJK" ? ok({ name: "Dr Meera Fictional", registration_number: "DMC/12345", verified: true }) : err("P0002", 404);
@@ -62,10 +74,11 @@ function sim({ sharing = true, onboarding = true } = {}) {
   return { db, fetchImpl };
 }
 const replies = [];
-const call = async (fn, s, { token = "tok-p", method = "POST", body } = {}) => {
+const logs = [];
+const call = async (fn, s, { token = "tok-p", method = "POST", body, aiFetch } = {}) => {
   _resetSettingsCache(); _resetTokenCache(); _resetShareCache(); _resetDoctorCache();
   const req = new Request("https://app.doctine.test/api/x", { method, headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const r = await fn(req, { ip: "203.0.113.8" }, { env, fetchImpl: s.fetchImpl, log: () => {} });
+  const r = await fn(req, { ip: "203.0.113.8" }, { env, fetchImpl: s.fetchImpl, ...(aiFetch ? { aiFetch } : {}), log: (l) => logs.push(JSON.stringify(l)) });
   const t = await r.text(); replies.push(t); let j = null; try { j = JSON.parse(t); } catch {}
   return { status: r.status, j };
 };
@@ -114,6 +127,82 @@ await test("doctor: GET says whether sharing is on; the code, the patient list a
   assert.equal(r.status, 200); const c = rpcCalls(s, "doctor_share_record")[0].body; assert.equal(c.p_doctor, DOC); assert.equal(c.p_scope, "medicines");
   assert.equal((await call(doctor, s, { token: "tok-d", body: { action: "patient_record", share_id: "f6000000-0000-0000-0000-0000000000e1", scope: "everything" } })).status, 400);
   const f = await call(doctor, s, { token: "tok-d", body: { action: "patient_record", share_id: "f6000000-0000-0000-0000-0000000000e1", scope: "labs" } }); assert.equal(f.status, 403);
+});
+await test("brief: switched off (doctor_brief or record_sharing) refuses before any database call", async () => {
+  for (const o of [{ brief: false }, { sharing: false }]) {
+    const s = sim(o);
+    for (const action of ["brief", "brief_overview", "brief_source"]) assert.equal((await call(doctor, s, { token: "tok-d", body: { action, share_id: SHARE, kind: "lab", id: LAB } })).status, 503);
+    assert.equal(rpcCalls(s, "doctor_brief_data").length + rpcCalls(s, "doctor_brief_source").length, 0);
+  }
+});
+await test("brief: the doctor is the one in the token, never an id in the request; the reply is the organised brief", async () => {
+  const s = sim(); logs.length = 0;
+  const r = await call(doctor, s, { token: "tok-d", body: { action: "brief", share_id: SHARE, p_doctor: PAT, p_purpose: "brief_ai" } });
+  assert.equal(r.status, 200); const c = rpcCalls(s, "doctor_brief_data")[0].body;
+  assert.equal(c.p_doctor, DOC); assert.equal(c.p_share, SHARE); assert.equal(c.p_purpose, "brief");
+  assert.match(r.j.brief.allergies.items[0].text, /Synthetic penicillin/); assert.ok(r.j.brief.labs.results[0].source.id === LAB);
+  assert.equal((await call(doctor, s, { token: "tok-p", body: { action: "brief", share_id: SHARE } })).status, 200, "the database, not the server, decides; a patient token reaches it as itself");
+  assert.equal(rpcCalls(s, "doctor_brief_data")[1].body.p_doctor, PAT);
+});
+await test("brief: a share that ended (revoked, expired, or a doctor no longer verified) is a 404 for every action", async () => {
+  const s = sim();
+  assert.equal((await call(doctor, s, { token: "tok-d", body: { action: "brief", share_id: GONE } })).status, 404);
+  assert.equal((await call(doctor, s, { token: "tok-d", body: { action: "brief_overview", share_id: GONE } })).status, 404);
+  assert.equal((await call(doctor, sim(), { token: null, body: { action: "brief", share_id: SHARE } })).status, 401);
+});
+await test("brief: medical content never appears in the server log", async () => {
+  for (const l of logs) assert.ok(!/penicillin|HbA1c|8\.1|Synthetic Patient|tired/.test(l), l);
+  assert.ok(logs.some((l) => /"action":"brief"/.test(l) && /"facts":\d+/.test(l)), "counts and timings are logged");
+});
+await test("brief_source: only known kinds, real ids and a page number for pages; refusals come from the database", async () => {
+  const s = sim();
+  for (const bad of [{ kind: "file", id: LAB }, { kind: "lab", id: "1 or 1=1" }, { kind: "page", id: LAB }, { kind: "page", id: LAB, page: "1" }, { kind: "lab", id: LAB, page: 2 }])
+    assert.equal((await call(doctor, s, { token: "tok-d", body: { action: "brief_source", share_id: SHARE, ...bad } })).status, 400, JSON.stringify(bad));
+  assert.equal(rpcCalls(s, "doctor_brief_source").length, 0);
+  const r = await call(doctor, s, { token: "tok-d", body: { action: "brief_source", share_id: SHARE, kind: "lab", id: LAB, p_doctor: PAT } });
+  assert.equal(r.status, 200); assert.equal(rpcCalls(s, "doctor_brief_source")[0].body.p_doctor, DOC);
+  assert.equal((await call(doctor, s, { token: "tok-d", body: { action: "brief_source", share_id: SHARE, kind: "page", id: LAB, page: 1 } })).status, 403);
+});
+const aiReply = (statements) => async () => new Response(JSON.stringify({ id: "msg_x", stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify({ statements }) }] }), { headers: { "content-type": "application/json" } });
+await test("brief_overview: refused without the patient's permission, and no AI request is made", async () => {
+  process.env.ANTHROPIC_API_KEY = "sk-test-not-real"; let calls = 0;
+  const r = await call(doctor, sim({ aiAllowed: false }), { token: "tok-d", body: { action: "brief_overview", share_id: SHARE }, aiFetch: async () => { calls++; return new Response("{}"); } });
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal(r.status, 200); assert.equal(r.j.status, "not_allowed"); assert.equal(calls, 0);
+});
+await test("brief_overview: one AI request with the brief's facts only; supported statements pass, the rest are dropped and never returned", async () => {
+  process.env.ANTHROPIC_API_KEY = "sk-test-not-real"; let sent = null;
+  const good = "The HbA1c recorded is 8.1 % on 2026-11-20, read by software and not yet checked by the patient.";
+  const bad = "HbA1c 8.1 suggests poorly controlled diabetes; the doctor should increase metformin.";
+  const s = sim();
+  const brief = (await call(doctor, s, { token: "tok-d", body: { action: "brief", share_id: SHARE } })).j.brief;
+  const labFact = Object.values(brief.facts).find((f) => f.source.id === LAB).id;
+  const r = await call(doctor, s, { token: "tok-d", body: { action: "brief_overview", share_id: SHARE }, aiFetch: async (url, init) => { sent = JSON.parse(init.body); return aiReply([{ text: good, fact_ids: [labFact] }, { text: bad, fact_ids: [labFact] }])(); } });
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal(r.status, 200); assert.equal(r.j.status, "ok"); assert.equal(r.j.statements.length, 1); assert.equal(r.j.rejected, 1);
+  assert.equal(r.j.statements[0].text, good); assert.deepEqual(r.j.statements[0].sources, [{ kind: "lab", id: LAB }]);
+  assert.ok(!JSON.stringify(r.j).includes("metformin"), "a rejected statement is never returned");
+  assert.equal(rpcCalls(s, "doctor_brief_data").at(-1).body.p_purpose, "brief_ai");
+  assert.ok(sent && sent.messages.length === 1 && !JSON.stringify(sent).includes("Synthetic: tired"), "the patient's free-text reason isn't sent to the model");
+  assert.ok(!sent.tools, "no tools: the model can't fetch anything");
+});
+await test("brief_overview: when the AI fails, the reply says so and invents nothing", async () => {
+  process.env.ANTHROPIC_API_KEY = "sk-test-not-real";
+  const r = await call(doctor, sim(), { token: "tok-d", body: { action: "brief_overview", share_id: SHARE }, aiFetch: async () => new Response("{\"error\":{\"type\":\"overloaded_error\"}}", { status: 529 }) });
+  const r2 = await call(doctor, sim(), { token: "tok-d", body: { action: "brief_overview", share_id: SHARE }, aiFetch: aiReply("not a list") });
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal(r.j.status, "unavailable"); assert.ok(!r.j.statements);
+  assert.equal(r2.j.status, "rejected"); assert.deepEqual(r2.j.statements, []);
+  const r3 = await call(doctor, sim(), { token: "tok-d", body: { action: "brief_overview", share_id: SHARE } });
+  assert.equal(r3.j.status, "unavailable"); assert.equal(r3.j.reason, "not_configured");
+});
+await test("share: the two extra choices pass through only when actually ticked, and report text needs test results or documents", async () => {
+  const s = sim();
+  await call(share, s, { body: { action: "create", code: "ABCDEFGHJK", scopes: ["allergies", "documents"], days: 7, purpose: "consultation", confirm: true, report_text: true, ai_summary: "yes" } });
+  const c = rpcCalls(s, "share_create")[0].body.p; assert.equal(c.report_text, true); assert.equal(c.ai_summary, false);
+  const r = await call(share, s, { body: { action: "create", code: "ABCDEFGHJK", scopes: ["medicines"], days: 7, purpose: "consultation", confirm: true, report_text: true } });
+  assert.equal(r.status, 400); assert.equal(rpcCalls(s, "share_create").length, 1);
+  assert.ok((await call(share, s, { method: "GET" })).j.options.extras.ai_summary.hint.includes("Anthropic"));
 });
 await test("no reply ever contains the server key", () => { for (const t of replies) assert.ok(!t.includes(SECRET)); });
 

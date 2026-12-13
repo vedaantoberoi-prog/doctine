@@ -33,7 +33,7 @@ function database() {
     if (url.endsWith("/rpc/share_create")) {
       if (st.shares.some((s) => !s.revoked_at)) return err("22023", 400, "you are already sharing with this doctor; stop that share first to change it");
       const id = "f7000000-0000-4000-8000-00000000000" + st.shares.length;
-      st.shares.unshift({ id, doctor: DOCTOR, scopes: body.p.scopes, purpose: body.p.purpose, note: body.p.note || null, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + body.p.days * 864e5).toISOString(), revoked_at: null });
+      st.shares.unshift({ id, doctor: DOCTOR, scopes: body.p.scopes, purpose: body.p.purpose, note: body.p.note || null, report_text: body.p.report_text === true, ai_summary: body.p.ai_summary === true, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + body.p.days * 864e5).toISOString(), revoked_at: null });
       st.access.push({ share: id, scope: body.p.scopes[0], at: new Date().toISOString() });   // as if the doctor opened one part
       return ok({ ok: true, id });
     }
@@ -84,11 +84,14 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
   const t = await text(pg);
   check("a real code shows the doctor's name, qualifications, registration number and council, and that it's not a rating", t.includes("Dr Meera Fictional") && t.includes("MBBS, MD") && t.includes("DMC/12345") && t.includes("Delhi Medical Council") && t.includes("isn’t a rating"));
   check("basic details, allergies and medicines are pre-ticked; history, tests and documents are not", await pg.isChecked("input[name=scope][value=medicines]") && !(await pg.isChecked("input[name=scope][value=labs]")) && !(await pg.isChecked("input[name=scope][value=history]")));
+  check("the two optional extras (report text, AI overview) are offered, explained, and unticked", !!(await pg.$("input[name=extra][value=report_text]")) && !(await pg.isChecked("input[name=extra][value=report_text]")) && !(await pg.isChecked("input[name=extra][value=ai_summary]")) && /sent to our AI provider, Anthropic/.test(await text(pg)) && /Not the files/.test(await text(pg)));
+  check("the confirmation says the doctor sees a summary built from the chosen parts only", /summary Doctine builds from these parts only/.test(await text(pg)));
   await pg.click("#shf button.pri"); await W(pg, 300);
   check("sharing without ticking the confirmation is refused in the app (nothing sent)", (await text(pg)).includes("Please tick the box to confirm") && !db.st.calls.some((c) => c.fn === "share_create"));
   await pg.check("input[name=scope][value=labs]"); await pg.selectOption("select[name=days]", "1"); await pg.selectOption("select[name=purpose]", "second_opinion"); await pg.fill("input[name=note]", "Fictional cough for two weeks");
   await pg.check("input[name=confirm]"); await pg.click("#shf button.pri"); await W(pg, 900);
   const c = db.st.calls.find((x) => x.fn === "share_create");
+  check("a share made without ticking the extras sends neither", !!c && c.body.p.report_text === false && c.body.p.ai_summary === false);
   check("Share sends exactly what was chosen, for the person in the sign-in token", !!c && c.body.p_patient === UID && c.body.p_code === CODE && c.body.p.days === 1 && c.body.p.purpose === "second_opinion" && c.body.p.scopes.sort().join() === "allergies,labs,medicines,profile" && c.body.p.confirm === true);
   const t2 = await text(pg);
   check("“Sharing now” lists the doctor, the parts, until when, and how many times it was opened", t2.includes("Sharing now") && t2.includes("Test results") && /opened 1 time/.test(t2) && t2.includes("A second opinion"));

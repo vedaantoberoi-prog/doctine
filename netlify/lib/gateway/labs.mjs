@@ -118,7 +118,7 @@ export function observations(docs, labRows) {
       // source "manual"); before that, documents.fields holds the AI's suggestion, never a confirmed value.
       out.push(point(d, name, k, p, d.source === "scan"
         ? { verification: "ai_extracted_unconfirmed", origin: "ai_reading", confidence: null, flag: "" }
-        : { verification: "confirmed_by_person", origin: "person_confirmed", confidence: null, flag: "" }));
+        : { verification: "confirmed_by_person", origin: "person_confirmed", confidence: null, flag: "" }, { field: String(name).slice(0, 120) }));
     }
   }
   for (const r of labRows) {
@@ -130,7 +130,7 @@ export function observations(docs, labRows) {
     out.push(point(d, r.test, k, p, {
       verification: r.origin === "user_entered" ? "entered_by_person" : "ai_extracted_unconfirmed",
       origin: r.origin || "ai_extracted", confidence: r.confidence || null, flag: r.flag || "",
-    }));
+    }, { lab_result_id: typeof r.id === "string" ? r.id : null }));
   }
   return out;
 }
@@ -149,14 +149,16 @@ export function shadowedDisagreements(docs, labRows) {
   }
   return out;
 }
-const point = (d, name, k, p, extra) => ({
+// `ref`: where exactly the value sits, for a source link: a lab_results row id, or the name of a field the person confirmed.
+const point = (d, name, k, p, extra, ref = {}) => ({
   test: String(name).slice(0, 120), key: k.key, matched_by_alias: k.alias,
   date: /^\d{4}-\d{2}-\d{2}$/.test(d.document_date || "") ? d.document_date : null,
   value_text: p.raw.slice(0, 80), number: p.number, qualifier: p.qualifier, numeric: p.numeric, not_numeric_reason: p.reason || undefined,
   unit: p.unit.slice(0, 40), unit_key: unitKey(p.unit), reference_range: p.range.slice(0, 80) || null,
   flag_printed: extra.flag ? String(extra.flag).slice(0, 12) : null,
   verification: extra.verification, confidence: extra.confidence,
-  source: { document_id: d.id, title: String(d.title || "").slice(0, 160), date: d.document_date || null, lab: d.provider ? String(d.provider).slice(0, 160) : null, page: null },
+  source: { document_id: d.id, title: String(d.title || "").slice(0, 160), date: d.document_date || null, lab: d.provider ? String(d.provider).slice(0, 160) : null, page: null,
+    ...(ref.lab_result_id ? { lab_result_id: ref.lab_result_id } : {}), ...(ref.field ? { field: ref.field } : {}) },
 });
 
 const inRange = (date, from, to) => !date || ((!from || date >= from) && (!to || date <= to));

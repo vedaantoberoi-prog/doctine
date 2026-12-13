@@ -144,7 +144,7 @@
       const c = document.createElement('canvas'), net = navigator.connection || {};
       const light = net.saveData || /(^|-)2g$/.test(net.effectiveType || '') || (navigator.deviceMemory && navigator.deviceMemory < 3);
       if (!light && (c.getContext('webgl2') || c.getContext('webgl'))) {
-        const go = () => import('/assets/hero3d/hero3d.js?v=49c873f0ae').catch(() => {});
+        const go = () => import('/assets/hero3d/hero3d.js?v=d32abf1f7e').catch(() => {});
         'requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 300);
       }
     </script>

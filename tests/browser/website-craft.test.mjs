@@ -92,8 +92,8 @@ const inlineStyles = Object.values(html).map((h) => [...h.matchAll(/style="([^"]
 {
   const scene = readFileSync(join(repo, "bolt-3d/src/components/hero/HeroScene.tsx"), "utf8");
   const embed = readFileSync(join(repo, "bolt-3d/src/embed.tsx"), "utf8");
-  check("3D scene: measures its frame rate and gives up below 24 fps at its lowest resolution",
-    /const MIN_FPS = 24;/.test(scene) && /<FrameRateFloor atFloor=\{dpr <= DPR_FLOOR\} onTooSlow=\{onTooSlow\} \/>/.test(scene) && /onTooSlow=\{\(\) => \{[\s\S]*?setLive\(false\);[\s\S]*?classList\.remove\('is-ready'\)/.test(embed));
+  check("3D scene: stays hidden until measured at 24 fps or more, and gives up below 24 fps (at once below 12)",
+    /const MIN_FPS = 24;/.test(scene) && /<FrameRateFloor atFloor=\{dpr <= DPR_FLOOR\} onTooSlow=\{onTooSlow\} onSmooth=\{onSmooth\} \/>/.test(scene) && /onSmooth=\{\(\) => host\.classList\.add\('is-ready'\)\}/.test(embed) && /if \(fps < MIN_FPS \/ 2\)/.test(scene) && /onTooSlow=\{\(\) => \{[\s\S]*?setLive\(false\);[\s\S]*?classList\.remove\('is-ready'\)/.test(embed));
   const bundle = readFileSync(join(root, "assets/hero3d/hero3d.js"), "utf8");
   check("…and the published bundle is built from that source (the website 3D build workflow rebuilds it)", /classList\.remove\("is-ready"\)/.test(bundle));
 }

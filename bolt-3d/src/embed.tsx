@@ -74,7 +74,10 @@ function World({ host, windows }: { host: HTMLElement; windows: HTMLElement[] })
     <HeroScene
       reduced={reduced}
       frameloop={visible && live ? 'always' : 'never'}
-      onReady={() => host.classList.add('is-ready')}
+      // The canvas stays invisible (the still picture shows) until the scene has been measured at 24 frames a second;
+      // with reduced motion it draws still frames, so it can show at once.
+      onReady={() => { if (reduced) host.classList.add('is-ready'); }}
+      onSmooth={() => host.classList.add('is-ready')}
       onTooSlow={() => {
         // Never animate below 24 frames a second: stop drawing and let the still picture behind the canvas show.
         setLive(false);

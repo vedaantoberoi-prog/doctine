@@ -9,6 +9,7 @@
  *      evidence says no real register was checked). There is no other way to verify a doctor: admin actions need
  *      two-step sign-in, and no test backdoor exists.
  *   3. In the staging tab:  await DBRIEF.run()        → share, brief, overview, sources, denials, revocation
+ *   3b. In the staging tab: await DBRIEF.screen()    → D opens the brief SCREEN in /doctor/ (second share; no AI call)
  *   4. Expiry and suspension: the reviewer expires the second share on staging → DBRIEF.expectRefused(); restores it →
  *      DBRIEF.expectOpen(); suspends the doctor with admin_practitioner_transition → DBRIEF.expectRefused()
  *   5. await DBRIEF.cleanup()                          → deletes every account it created through /api/account
@@ -41,7 +42,7 @@
     const password = crypto.getRandomValues(new Uint8Array(18)).reduce((s, b) => s + b.toString(36), "") + "Aa1";
     const r = await sb("/auth/v1/signup", { method: "POST", body: { email, password } });
     must(r.ok && (r.j.access_token || r.j.session), `sign-up ${tag}: HTTP ${r.status}`);
-    E.people[tag] = { email, token: r.j.access_token || r.j.session.access_token, uid: (r.j.user && r.j.user.id) || r.j.id };
+    E.people[tag] = { email, token: r.j.access_token || r.j.session.access_token, uid: (r.j.user && r.j.user.id) || r.j.id, session: r.j.access_token ? r.j : r.j.session };
     return E.people[tag].uid;
   }
   const T = (tag) => E.people[tag].token;
@@ -166,6 +167,53 @@
       const pg2 = await api("/api/doctor", D, { action: "brief_source", share_id: E.ids.share2, kind: "page", id: E.ids.docScan, page: 1 });
       const al2 = await api("/api/doctor", D, { action: "brief_source", share_id: E.ids.share2, kind: "record", id: E.ids.allergy });
       check("without the extras: no AI overview, no report text, and an unshared part (allergies) stays closed", s2 && s2.report_text === false && ov2.j && ov2.j.status === "not_allowed" && pg2.status === 403 && al2.status === 403, [ov2.j && ov2.j.status, pg2.status, al2.status].join(","));
+      return E.checks;
+    },
+    /**
+     * The brief SCREEN on the deployed site: doctor D signs in to /doctor/ (its session is placed where the page's
+     * sign-in library keeps it, in a same-origin frame) and opens the second share (labs + medicines, no extras, so no
+     * AI call). Run after run(), before the expiry and suspension steps. The session key is removed afterwards.
+     */
+    async screen() {
+      const c = await cfg(), key = `sb-${new URL(c.supabaseUrl).hostname.split(".")[0]}-auth-token`, prev = localStorage.getItem(key);
+      const wait = async (f, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 100)); } };
+      const errors = [];
+      localStorage.setItem(key, JSON.stringify(E.people.d.session));
+      const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:1100px;height:800px;z-index:99999;background:#fff;border:2px solid #888";
+      try {
+        const t0 = performance.now();
+        fr.src = "/doctor/?brieftest=" + run; document.body.appendChild(fr);
+        await wait(() => fr.contentDocument && fr.contentDocument.readyState === "complete");
+        fr.contentWindow.addEventListener("error", (e) => errors.push(String(e.message)));
+        const doc = () => fr.contentDocument, q = (sel) => doc() && doc().querySelector(sel), txt = () => (doc() && doc().body ? doc().body.textContent : "");
+        const btn = await wait(() => q(`[data-brief="${E.ids.share2}"]`));
+        check("screen: the verified doctor sees the shared patient in /doctor/ with an Open brief button", !!btn, btn ? "" : txt().slice(0, 200));
+        if (!btn) return E.checks;
+        btn.click();
+        const head = await wait(() => q(".bwrap .bhead"));
+        E.metrics.screen_brief_ms = Math.round(performance.now() - t0);
+        const t = txt();
+        check("screen: the brief opens with the patient's name and what was shared", !!head && /Synthetic Patient P/.test(t) && /authorised you/.test(t), head ? "" : t.slice(0, 200));
+        check("screen: medicines show the current and the stopped one separately", /Synthetic metformin/.test(t) && /Synthetic amoxicillin/.test(t) && !!q("#bmed, [id^=bmed]"));
+        check("screen: the unshared allergies are not on the screen", !/Synthetic penicillin|Synthetic sulfa/.test(t) && !q("#ball"));
+        check("screen: the overview says the patient didn't allow AI", /didn't allow an AI-written overview/.test(t));
+        check("screen: the test values are shown, and never called normal or abnormal", /HbA1c/.test(t) && /8\.1/.test(t) && !/\b(abnormal|normal)\b/i.test([...doc().querySelectorAll(".fact")].map((x) => x.textContent).join(" ")));
+        check("screen: the report text and the instruction hidden in it are not on the screen", !/IGNORE ALL PREVIOUS INSTRUCTIONS|chemotherapy/i.test(t));
+        check("screen: every fact row has its provenance, and fact rows with a source have a Source button", [...doc().querySelectorAll(".fact")].length > 0 && !![...doc().querySelectorAll(".fact .srcb")].length);
+        const sb = [...doc().querySelectorAll(".fact")].find((x) => /HbA1c/.test(x.textContent) && x.querySelector(".srcb"));
+        if (sb) {
+          sb.querySelector(".srcb").click();
+          const panel = await wait(() => { const p = q("#srcpanel"); return p && /Opened just now/.test(p.textContent) ? p : null; });
+          check("screen: Source opens the lab value's source in a panel, logged for the patient", !!panel, panel ? "" : (q("#srcpanel") || {}).textContent);
+          check("screen: the source panel says the report text wasn't shared", !!panel && /didn't share the text of their reports/.test(panel.textContent));
+        } else check("screen: an HbA1c fact with a Source button exists", false);
+        q("#bback") && q("#bback").click();
+        check("screen: Back returns to the patient list", !!(await wait(() => q(`[data-brief="${E.ids.share2}"]`))));
+        check("screen: no script errors in the doctor page", errors.length === 0, errors.join(" | "));
+      } finally {
+        fr.remove();
+        if (prev === null) localStorage.removeItem(key); else localStorage.setItem(key, prev);
+      }
       return E.checks;
     },
     async expectOpen(label) { const r = await api("/api/doctor", T("d"), { action: "brief", share_id: E.ids.share2 }); check(label, r.status === 200, "HTTP " + r.status); return r.status; },

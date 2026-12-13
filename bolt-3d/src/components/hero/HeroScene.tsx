@@ -47,6 +47,13 @@ function FrameRateFloor({ atFloor, onTooSlow }: { atFloor: boolean; onTooSlow?: 
     const fps = s.frames / s.time;
     s.time = 0;
     s.frames = 0;
+    // Far below the floor (under half of it): give up at once rather than stepping down through every resolution
+    // first, so a slow device shows the still picture within a few seconds instead of stuttering for many.
+    if (fps < MIN_FPS / 2) {
+      s.done = true;
+      onTooSlow();
+      return;
+    }
     if (fps < MIN_FPS && atFloor) {
       s.slow += 1;
       if (s.slow >= 2) {

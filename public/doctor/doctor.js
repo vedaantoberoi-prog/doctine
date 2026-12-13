@@ -15,7 +15,7 @@ const fmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "n
 const fmtD = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
 const dt = (v, time = true) => (v && !Number.isNaN(Date.parse(v)) ? (time ? fmt : fmtD).format(new Date(v)) : "—");
 const kb = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
-const TONE = { NOT_STARTED: "none", DOCUMENTS_SUBMITTED: "info", UNDER_REVIEW: "warn", VERIFIED: "good", REJECTED: "bad", SUSPENDED: "bad", EXPIRED_REQUIRES_REVERIFICATION: "warn" };
+const TONE = { NOT_STARTED: "none", DOCUMENTS_SUBMITTED: "info", UNDER_REVIEW: "warn", INFO_REQUIRED: "warn", VERIFIED: "good", REJECTED: "bad", SUSPENDED: "bad", EXPIRED_REQUIRES_REVERIFICATION: "warn" };
 const FIELD = { full_name: "Full name", registration_number: "Registration number", registration_council: "Council", registration_year: "Year of registration", qualifications: "At least one qualification",
   specialties: "At least one specialty", languages: "At least one language", declaration: "The declaration", "doc:registration_certificate": "Registration certificate (file)", "doc:degree_certificate": "Degree certificate (file)", "doc:photo_id": "Photo ID (file)" };
 const MODE = { text: "Text", audio: "Audio", video: "Video" };
@@ -144,15 +144,15 @@ function render() {
 function cardView(c) {
   const q = (c.qualifications || []).map((x) => [x.degree, x.institution, x.year].filter(Boolean).join(", "));
   return `<dl class="dl ro"><dt>Name</dt><dd>${esc(c.name || "—")}</dd><dt>Registration</dt><dd>${esc(c.registration_number || "—")} · ${esc(c.registration_council || "—")}${c.registration_year ? ", " + esc(c.registration_year) : ""}</dd>
-    <dt>Qualifications</dt><dd>${q.length ? q.map(esc).join("<br>") : "—"}</dd><dt>Specialties</dt><dd>${esc((c.specialties || []).join(", ") || "—")}</dd>
+    <dt>Qualifications</dt><dd>${q.length ? q.map(esc).join("<br>") : "—"}</dd><dt>Specialties</dt><dd>${esc((c.specialties || []).join(", ") || "—")}${(c.specialties || []).length ? (c.specialty_verified ? ` <span class="muted">(checked by Doctine)</span>` : ` <span class="muted">(self-declared, not checked by Doctine)</span>`) : ""}</dd>
     <dt>Languages</dt><dd>${esc((c.languages || []).join(", ") || "—")}</dd><dt>Experience</dt><dd>${c.experience_years != null ? esc(c.experience_years) + " years" : "—"}</dd>
     <dt>City</dt><dd>${esc(c.city || "—")}</dd><dt>About</dt><dd>${esc(c.bio || "—")}</dd><dt>Verified</dt><dd>${c.verified_at ? "on " + dt(c.verified_at, false) : "—"}${c.verified_until ? ", until " + dt(c.verified_until, false) : ""}</dd></dl>`;
 }
 function listingSection() {
   const L = S.listing, p = L.preview || {};
-  if (!L.can_list) return "";
+  if (!L.can_list) return L.why_not === "checks" ? `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>You can't be listed yet: your qualification and contact details need to be checked by a Doctine reviewer first. Write to us from the app (Settings → Help and feedback).</p></div></div></section>` : "";
   return `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>${L.listed ? "You're listed. Signed-in Doctine users can find you and choose to share their records with you." : "You're not listed. Patients can share with you only if you give them your code."}</p></div>${L.listed ? `<span class="st good">Listed</span>` : `<span class="st none">Not listed</span>`}</div><div class="card-b">
-    <p class="hint">What patients see if you're listed (from your verified application; the list is alphabetical, with no ratings or ranking):</p>
+    <p class="hint">What patients see if you're listed (from your verified application; the list is alphabetical, with no ratings or ranking). Every card also tells patients that listed doctors aren't Doctine employees or recommendations, and that consultations and appointments aren't available through Doctine.</p>
     ${cardView({ ...p, city: L.listed ? L.city : (S.listCity ?? L.city) })}
     ${L.listed ? `<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="unlist">Stop listing me</button><span class="muted">Listed since ${dt(L.listed_at)}. Patients already sharing with you aren't affected.</span></div>`
     : `<label class="f" for="lcity">City where you practise (optional)</label><input id="lcity" maxlength="60" value="${esc(S.listCity ?? L.city ?? "")}" placeholder="For example, Pune" style="max-width:260px">
@@ -217,10 +217,30 @@ function wireShared() {
  * the scope in the database on every request. Nothing is kept after leaving it, and nothing is cached across shares. */
 const PROV = { patient: ["patient", "Entered by the patient"], clinician: ["clinician", "Entered by a clinician"], document_checked: ["document · checked", "Read from a document, checked by the patient"],
   document_unchecked: ["software read · unchecked", "Read by software, not checked by the patient"], imported: ["imported", "Imported"], patient_stated: ["patient's words", "The patient's own words"], unknown: ["source unknown", "Source not recorded"] };
+const AIFB = [["", "—"], ["correct", "Correct"], ["incorrect_fact", "Incorrect fact"], ["missing_info", "Missing relevant information"], ["misleading", "Misleading"], ["wrong_source", "Wrong source"], ["poor_priority", "Poorly prioritised"]];
 const KINDTAG = { conflict: ["Conflict", "bad"], difference: ["Differs", "warn"], unread: ["Not read", "warn"], unconfirmed: ["Unchecked", "warn"], partial: ["Partly read", "warn"], duplicate: ["Possible duplicate", "info"], missing: ["Missing", "none"] };
 const prov = (k) => { const [t, title] = PROV[k] || PROV.unknown; return `<span class="ptag ${esc(k)}" title="${esc(title)}">${esc(t)}</span>`; };
 const srcBtn = (src) => src && src.kind && src.kind !== "profile" && src.id ? `<button class="btn sm ghost srcb" type="button" data-src="${esc(src.kind)}|${esc(src.id)}" aria-label="Open the source">Source</button>` : (src && src.kind === "profile" ? `<span class="muted small">patient profile</span>` : "");
-const factRow = (f) => `<li class="fact"><span class="ftext">${esc(f.text)}</span><span class="fmeta">${prov(f.provenance)}${srcBtn(f.source)}</span></li>`;
+/* The doctor's own work on each fact (20261215000000_doctor_pilot): reviewed, confirmed, a correction, a question. Shown
+ * beside the fact, labelled as the doctor's; the patient's record and its provenance are never changed. */
+const ANNOTATABLE = new Set(["lab", "record", "medicine", "prescription", "document"]);
+const REVIEW = { reviewed: "You reviewed this", confirmed: "You confirmed this", correction: "Your correction" };
+function factWork(f) {
+  const b = S.brief, a = b && b.ann, src = f.source || {};
+  if (!a || !ANNOTATABLE.has(src.kind) || !src.id) return "";
+  const key = src.kind + "|" + src.id;
+  const revs = (a.reviews || []).filter((r) => r.kind === src.kind && r.fact_id === src.id);
+  const qs = (a.clarifications || []).filter((c) => c.kind === src.kind && c.fact_id === src.id && c.status !== "withdrawn");
+  const shown = revs.filter((r) => r.action !== "correction").slice(-1).concat(revs.filter((r) => r.action === "correction"));
+  const form = b.form && b.form.key === key ? b.form : null;
+  return `<div class="fwork">${shown.map((r) => `<div class="fnote ${r.action}"><span class="ptag clinician">${esc(REVIEW[r.action])}</span> <span class="muted">${dt(r.at)}</span>${r.correction ? `<div>“${esc(r.correction)}” <span class="muted">(clinician-entered; the record above is unchanged)</span></div>` : ""}${r.comment ? `<div class="muted">${esc(r.comment)}</div>` : ""}</div>`).join("")}
+    ${qs.map((q) => `<div class="fnote"><span class="ptag">Your question · ${q.status === "answered" ? "answered" : "waiting"}</span> ${esc(q.question)}${q.answer ? `<div><b>Patient:</b> ${esc(q.answer)}</div>` : ""}</div>`).join("")}
+    ${form ? `<div class="fform"><label class="f" for="ff-${esc(src.id)}">${form.type === "correction" ? "Your correction (kept beside the original, which is not changed)" : "Your question to the patient"}</label>
+      <textarea id="ff-${esc(src.id)}" maxlength="500" rows="2"></textarea><p class="err" id="fferr" role="alert"></p>
+      <div class="row" style="gap:6px"><button class="btn sm primary" type="button" data-fsave="${esc(key)}">${form.type === "correction" ? "Save correction" : "Send question"}</button><button class="btn sm ghost" type="button" data-fcancel>Cancel</button></div></div>`
+    : `<div class="row factions" style="gap:4px"><button class="btn sm ghost" type="button" data-rev="${esc(key)}|reviewed">Mark reviewed</button><button class="btn sm ghost" type="button" data-rev="${esc(key)}|confirmed" title="Only if you have checked it yourself">Confirm</button><button class="btn sm ghost" type="button" data-fform="${esc(key)}|correction">Correct</button><button class="btn sm ghost" type="button" data-fform="${esc(key)}|ask">Ask patient</button></div>`}</div>`;
+}
+const factRow = (f) => `<li class="fact"><span class="ftext">${esc(f.text)}${factWork(f)}</span><span class="fmeta">${prov(f.provenance)}${srcBtn(f.source)}</span></li>`;
 const factList = (list, empty) => list && list.length ? `<ul class="facts">${list.map(factRow).join("")}</ul>` : `<p class="hint">${esc(empty)}</p>`;
 const sect = (id, title, count, inner, open = true) => `<details class="bsec" id="${id}" ${open ? "open" : ""}><summary><h3>${esc(title)}</h3>${count != null ? `<span class="muted">${esc(count)}</span>` : ""}</summary><div class="bsec-b">${inner}</div></details>`;
 
@@ -230,7 +250,7 @@ async function openBrief(shareId) {
   try {
     const j = await api("POST", { action: "brief", share_id: shareId });
     if (!S.brief || S.brief.share_id !== shareId) return;                     // the doctor left meanwhile
-    Object.assign(S.brief, { loading: false, data: j.brief });
+    Object.assign(S.brief, { loading: false, data: j.brief, ann: j.annotations || null, form: null, note: null });
     S.brief.overview = j.brief.context.ai_overview_allowed ? { state: "writing" } : { state: "not_allowed" };
     render();
     if (j.brief.context.ai_overview_allowed) loadOverview(shareId);
@@ -240,7 +260,7 @@ async function loadOverview(shareId) {
   try {
     const o = await api("POST", { action: "brief_overview", share_id: shareId });
     if (!S.brief || S.brief.share_id !== shareId) return;
-    S.brief.overview = { state: o.status, statements: o.statements || [], rejected: o.rejected || 0 };
+    S.brief.overview = { state: o.status, statements: o.statements || [], rejected: o.rejected || 0, model: o.model || "" };
   } catch (e) { if (e.status === 404) return briefFailed(e); if (S.brief) S.brief.overview = { state: "unavailable" }; }
   if (S.brief && S.brief.share_id === shareId) render();
 }
@@ -272,8 +292,8 @@ function renderBrief() {
   const d = b.data, c = d.context, m = d.medicines, L = d.labs;
   const ov = b.overview || { state: "not_allowed" };
   const ovBody = ov.state === "writing" ? `<p role="status" class="muted">Writing a short overview from the facts below… The facts are complete without it.</p>`
-    : ov.state === "ok" ? `<ul class="facts">${ov.statements.map((x) => `<li class="fact"><span class="ftext">${esc(x.text)}</span><span class="fmeta"><span class="ptag ai" title="${esc(x.provenance_label)}">AI · not reviewed</span>${x.sources.map(srcBtn).join("")}</span></li>`).join("")}</ul>
-        <p class="hint">Written by Doctine's AI from the facts it cites, and checked against them by software before it was shown${ov.rejected ? `; ${ov.rejected} statement(s) failed the check and were left out` : ""}. Not a clinical opinion and not reviewed by a doctor.</p>`
+    : ov.state === "ok" ? `<ul class="facts">${ov.statements.map((x, i) => `<li class="fact"><span class="ftext">${esc(x.text)}${b.ann ? `<div class="row factions" style="gap:6px;margin-top:4px"><label class="muted small" for="aif-${i}">Rate this statement</label><select id="aif-${i}" data-aifb="${i}">${AIFB.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>${(b.aifb || {})[i] ? `<span class="muted small" role="status">Thanks: recorded</span>` : ""}</div>` : ""}</span><span class="fmeta"><span class="ptag ai" title="${esc(x.provenance_label)}">AI · not reviewed</span>${x.sources.map(srcBtn).join("")}</span></li>`).join("")}</ul>
+        <p class="hint">Written by Doctine's AI from the facts it cites, and checked against them by software before it was shown${ov.rejected ? `; ${ov.rejected} statement(s) failed the check and were left out` : ""}. Your ratings are kept as evaluation data only; Doctine doesn't train any model on them or on patient records. Not a clinical opinion and not reviewed by a doctor.</p>`
     : ov.state === "rejected" ? `<p class="hint">The AI overview didn't pass Doctine's checks, so it isn't shown. Everything below comes straight from the record.</p>`
     : ov.state === "not_allowed" ? `<p class="hint">The patient didn't allow an AI-written overview. Everything below comes straight from the record, without AI.</p>`
     : `<p class="hint">The AI overview isn't available right now. Everything below comes straight from the record.</p>`;
@@ -291,6 +311,7 @@ function renderBrief() {
     </div></section>
     <section class="card dsec"><div class="card-h"><div><h3>Overview</h3></div></div><div class="card-b">${ovBody}</div></section>
     <section class="card dsec bclar"><div class="card-h"><div><h3>Information to clarify</h3><p>Missing, conflicting, unread or unchecked information. Shown, not resolved.</p></div></div><div class="card-b">${clar}</div></section>
+    ${b.ann ? workSections(b) : ""}
     ${src}
     ${m ? sect("bmed", "Medicines", `${m.current.length} on the current list`, `<h4>On the patient's current list</h4>${factList(m.current, "None on the current list.")}${m.paused.length ? `<h4>Paused</h4>${factList(m.paused, "")}` : ""}<h4>Stopped</h4>${factList(m.stopped, "None recorded as stopped.")}<h4>From prescriptions read from documents (history)</h4>${factList(m.from_prescriptions, "No prescriptions read from documents.")}<p class="hint">“Current” means the patient's own medicine list says so. A medicine on an old prescription is history unless the patient lists it.</p>`) : ""}
     ${d.allergies ? sect("ball", "Allergies and reactions", d.allergies.status ? null : `${d.allergies.items.length} recorded`, d.allergies.status ? `<p class="allergy-none">${esc(d.allergies.status)}</p>${d.allergies.items.length ? factList(d.allergies.items, "") : ""}` : factList(d.allergies.items, "")) : ""}
@@ -317,7 +338,48 @@ function sourcePanel(sp) {
   const pages = sp.pages && sp.pages.length && doc ? `<div class="row" style="gap:4px">${sp.pages.map((p) => `<button class="btn sm" type="button" data-page="${esc(doc.id)}|${esc(p)}">Read page ${esc(p)}</button>`).join("")}</div>` : (doc && !j.report_text ? `<p class="hint">The patient didn't share the text of their reports.</p>` : "");
   return head + docLine + (rows ? `<dl class="dl ro">${rows}</dl>` : "") + items + changes + text + pages + `<p class="hint">Opened just now; recorded in the patient's access log.</p></div></section>`;
 }
+function workSections(b) {
+  const a = b.ann, general = (a.clarifications || []).filter((c) => !c.kind && c.status !== "withdrawn"), notes = a.notes || [], n = notes[0], nf = b.note || {};
+  return `<section class="card dsec" id="bqs"><div class="card-h"><div><h3>Your questions to the patient</h3><p>The patient sees each question in Doctine and can answer it. Questions about one fact appear beside that fact.</p></div></div><div class="card-b">
+    ${general.length ? `<ul class="facts">${general.map((q) => `<li class="fact"><span class="ftext">${esc(q.question)}${q.answer ? `<div><b>Patient:</b> ${esc(q.answer)}</div>` : ""}</span><span class="fmeta"><span class="ptag">${q.status === "answered" ? "answered" : "waiting"}</span>${q.status === "open" ? `<button class="btn sm ghost" type="button" data-qwd="${esc(q.id)}">Withdraw</button>` : ""}</span></li>`).join("")}</ul>` : `<p class="hint">No general questions yet.</p>`}
+    <label class="f" for="qnew">Ask the patient something</label><textarea id="qnew" maxlength="500" rows="2" placeholder="For example: Are there any medicines you take that aren't listed?"></textarea><p class="err" id="qerr" role="alert"></p>
+    <div class="row"><button class="btn sm" type="button" id="qsend">Send question</button></div></div></section>
+  <section class="card dsec" id="bnote"><div class="card-h"><div><h3>Your review note</h3><p>Written by you, kept as your record and shown to the patient. Every edit is saved as a new version; nothing rewrites it. Not a consultation record or a prescription.</p></div></div><div class="card-b">
+    ${n ? `<p class="muted small">Version ${esc(n.version)} · last saved ${dt(n.updated_at)}</p>` : ""}
+    <label class="f" for="ntext">Note</label><textarea id="ntext" maxlength="4000" rows="5">${esc(nf.draft ?? (n ? n.body : ""))}</textarea><p class="err" id="nerr" role="alert"></p>
+    <div class="row"><button class="btn sm primary" type="button" id="nsave">${n ? "Save as a new version" : "Save note"}</button></div></div></section>`;
+}
+async function briefWork(body) {
+  const b = S.brief; if (!b) return null;
+  try { const j = await api("POST", { share_id: b.share_id, ...body }); if (S.brief === b && j.annotations) b.ann = j.annotations; return j; }
+  catch (e) { if (e.status === 404) { briefFailed(e); return null; } throw e; }
+}
 function wireBrief() {
+  const b = S.brief;
+  $$("[data-rev]").forEach((x) => x.onclick = async () => { const [k, id, review] = x.dataset.rev.split("|"); x.disabled = true;
+    try { await briefWork({ action: "fact_review", kind: k, id, review }); render(); toast(review === "confirmed" ? "Recorded as confirmed by you." : "Marked as reviewed."); } catch (e) { x.disabled = false; toast(e.message || "Not saved.", true); } });
+  $$("[data-fform]").forEach((x) => x.onclick = () => { const [k, id, type] = x.dataset.fform.split("|"); b.form = { key: k + "|" + id, kind: k, id, type }; render(); const t = $(`#ff-${id}`); if (t) t.focus(); });
+  $$("[data-fcancel]").forEach((x) => x.onclick = () => { b.form = null; render(); });
+  $$("[data-fsave]").forEach((x) => x.onclick = async () => {
+    const f = b.form; const t = $(`#ff-${f.id}`).value.trim(); const err = $("#fferr");
+    if (t.length < (f.type === "correction" ? 3 : 5)) { err.textContent = f.type === "correction" ? "Write the correction." : "Write the question."; return; }
+    x.disabled = true;
+    try { await briefWork(f.type === "correction" ? { action: "fact_review", kind: f.kind, id: f.id, review: "correction", correction: t } : { action: "clarify", kind: f.kind, id: f.id, question: t }); b.form = null; render(); toast(f.type === "correction" ? "Correction saved beside the original." : "Question sent to the patient."); }
+    catch (e) { x.disabled = false; err.textContent = e.message || "Not saved."; }
+  });
+  $$("[data-qwd]").forEach((x) => x.onclick = async () => { x.disabled = true; try { await briefWork({ action: "clarify_withdraw", id: x.dataset.qwd }); render(); } catch (e) { x.disabled = false; toast(e.message || "Not changed.", true); } });
+  const qs = $("#qsend"); if (qs) qs.onclick = async () => { const t = $("#qnew").value.trim(); if (t.length < 5) { $("#qerr").textContent = "Write the question."; return; } qs.disabled = true;
+    try { await briefWork({ action: "clarify", question: t }); render(); toast("Question sent to the patient."); } catch (e) { qs.disabled = false; $("#qerr").textContent = e.message || "Not sent."; } };
+  const nt = $("#ntext"); if (nt) nt.oninput = () => { b.note = { draft: nt.value }; };
+  const ns = $("#nsave"); if (ns) ns.onclick = async () => { const t = $("#ntext").value; if (!t.trim()) { $("#nerr").textContent = "Write the note first."; return; } ns.disabled = true;
+    const cur = (b.ann.notes || [])[0];
+    try { await briefWork({ action: "note_save", body: t, ...(cur ? { id: cur.id } : {}) }); b.note = null; render(); toast("Note saved."); } catch (e) { ns.disabled = false; $("#nerr").textContent = e.message || "Not saved."; } };
+  $$("[data-aifb]").forEach((x) => x.onchange = async () => { if (!x.value) return; const i = Number(x.dataset.aifb), st = (b.overview.statements || [])[i] || {};
+    try { await api("POST", { action: "ai_feedback", share_id: b.share_id, index: i, category: x.value, fact_ids: st.fact_ids || [], model: b.overview.model || "" }); b.aifb = { ...(b.aifb || {}), [i]: x.value }; render(); }
+    catch (e) { toast(e.message || "Not recorded.", true); } });
+  wireBriefBase();
+}
+function wireBriefBase() {
   const bk = $("#bback"); if (bk) bk.onclick = () => { S.brief = null; render(); };
   const rt = $("#bretry"); if (rt) rt.onclick = () => openBrief(S.brief.share_id);
   const sc = $("#srcclose"); if (sc) sc.onclick = () => { S.brief.source = null; render(); };

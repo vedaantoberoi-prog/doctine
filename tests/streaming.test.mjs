@@ -234,7 +234,7 @@ await t("medicine question with sections: each checked section is shown before t
   assert.ok(!deltas.map((e) => e.d.text).join("").includes("When to get help"), "the last section arrives only with the whole-answer check");
   assert.ok(events.some((e) => e.event === "status" && e.d.stage === "checking_more"));
   const done = events.find((e) => e.event === "done").d;
-  assert.equal(done.replaced, false); assert.equal(done.answer.sections.length, 2); assert.equal(done.answer.sections[1].title, "When to get help quickly");
+  assert.equal(done.replaced, false); assert.equal(done.rewritten, false); assert.equal(done.answer.sections.length, 2); assert.equal(done.answer.sections[1].title, "When to get help quickly");
 });
 await t("medicine question: a section the model check flags is never shown; generation stops; shown text withdrawn; rewritten answer", async () => {
   script = [
@@ -247,7 +247,7 @@ await t("medicine question: a section the model check flags is never shown; gene
   assert.ok(events.some((e) => e.event === "reset"), "shown text withdrawn");
   assert.equal(provider[0].signal.aborted, true, "generation cancelled");
   const done = events.find((e) => e.event === "done").d;
-  assert.equal(done.replaced, true); assert.match(done.answer.reply, /don.t stop it without your doctor/, JSON.stringify(done.answer).slice(0, 300) + " checks " + JSON.stringify(assessScript));
+  assert.equal(done.replaced, true); assert.equal(done.rewritten, true); assert.match(done.answer.reply, /don.t stop it without your doctor/, JSON.stringify(done.answer).slice(0, 300) + " checks " + JSON.stringify(assessScript));
   assessScript = [];
 });
 await t("medicine question: when the model check is unavailable nothing more is shown early; the answer still comes after the final check", async () => {

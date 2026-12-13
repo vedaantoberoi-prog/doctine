@@ -552,7 +552,8 @@ export default async (req, context) => {
       const replaced = !!shown && (!!f.guard || !finalText.replace(/\s+/g, " ").startsWith(((mixedPrefix ? mixedPrefix + " " : "") + shown).replace(/\s+/g, " ").trim()));
       if (replaced) send("reset", { reason: "safety_check" });
       Object.assign(outcome, metaFor(f), { error: undefined });
-      send("done", { answer: body200(f.ans), complete: true, replaced, timing: { server_ms: Date.now() - t0, ttft_ms: r.timing.ttft_ms, first_release_ms: firstRelease, ...marks } });
+      // `rewritten`: the safety check stopped or replaced the first draft (shown or not); `replaced`: text already shown was withdrawn.
+      send("done", { answer: body200(f.ans), complete: true, replaced, rewritten: !!f.guard, timing: { server_ms: Date.now() - t0, ttft_ms: r.timing.ttft_ms, first_release_ms: firstRelease, ...marks } });
     } catch (e) {
       outcome = { ...outcome, stream_end: "error", error: "server_error" };
       send("error", { error: "server_error", partial: false });

@@ -149,9 +149,22 @@ try {
   measures.medicine = qb.net.req ? { answer_shown_ms: shown ? shown.t - qb.net.req : null, response_finished_ms: qb.net.end - qb.net.req } : null;
   const firstMed = qb.samples.find((x) => x.live && x.len > 0), statusFirst = qb.samples.findIndex((x) => x.live && /Checking|Thinking/i.test(x.label));
   measures.medicine.first_visible_ms = firstMed && qb.net.req ? firstMed.t - qb.net.req : null;
-  check("a medicine question showed progress first, then checked sections before the answer finished",
-    sawStatus && statusFirst >= 0 && (!firstMed || qb.samples.indexOf(firstMed) > statusFirst) && !!(firstMed && qb.net.end && firstMed.t < qb.net.end - 500),
-    `progress shown: ${sawStatus}, first checked text at ${measures.medicine.first_visible_ms} ms, response finished at ${measures.medicine.response_finished_ms} ms`);
+  // Held answers are shown a checked part at a time (the opening, then each "## " section). An answer written as ONE part can only be shown once it is
+  // checked in full, so the early-text requirement applies only when there were at least two parts. Either way progress
+  // must come first and no text may appear before the progress state; the section count is recorded so a run that only
+  // ever gets one section is visible in the measures instead of passing silently.
+  const medSections = await pg.evaluate("(()=>{const m=S.msgs.filter(x=>x.r==='a').at(-1);const p=m&&m.p||{};const all=[p.reply||'',...(p.sections||[]).map(x=>'## '+x.title+'\\n\\n'+x.body)].join('\\n\\n');let cut=0,n=0;for(const h of all.matchAll(/\\n[ \\t]{0,3}#{1,3}[ \\t]+\\S/g))if(h.index+1>cut&&all.slice(cut,h.index+1).trim().length>=80){n++;cut=h.index+1}return n})()");
+  measures.medicine.early_release_points = medSections; // same rule as sectionReleaser (release.mjs): a heading after at least 80 characters
+  const progressFirst = sawStatus && statusFirst >= 0 && (!firstMed || qb.samples.indexOf(firstMed) > statusFirst);
+  if (medSections >= 1) {
+    check("a medicine question showed progress first, then checked sections before the answer finished",
+      progressFirst && !!(firstMed && qb.net.end && firstMed.t < qb.net.end - 500),
+      `${medSections} release point(s); progress shown: ${sawStatus}, first checked text at ${measures.medicine.first_visible_ms} ms, response finished at ${measures.medicine.response_finished_ms} ms`);
+  } else {
+    check("a medicine question with no point to release early (one part, or a short opening) showed progress first and no text until it was checked in full",
+      progressFirst && !!(firstMed && qb.net.end && firstMed.t >= qb.net.end - 500),
+      `no release point, so no early text is possible; progress shown: ${sawStatus}, text at ${measures.medicine.first_visible_ms} ms, finished at ${measures.medicine.response_finished_ms} ms`);
+  }
   check("the checked medicine answer then appeared complete", !/This answer is incomplete/.test(v2) && (await pg.evaluate("S.msgs.filter(m=>m.r==='a').length")) === assistantBefore + 1);
 
   // 3 · emergency: 112 first

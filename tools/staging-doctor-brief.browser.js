@@ -9,6 +9,8 @@
  *      evidence says no real register was checked). There is no other way to verify a doctor: admin actions need
  *      two-step sign-in, and no test backdoor exists.
  *   3. In the staging tab:  await DBRIEF.run()        → share, brief, overview, sources, denials, revocation
+ *   3b. await DBRIEF.prepareScreen(); go to /doctor/ in the same tab; run tools/staging-doctor-brief-screen.browser.js
+ *       (D opens the brief SCREEN on the second share; no AI call); go back to /, reload this script, DBRIEF.resume()
  *   4. Expiry and suspension: the reviewer expires the second share on staging → DBRIEF.expectRefused(); restores it →
  *      DBRIEF.expectOpen(); suspends the doctor with admin_practitioner_transition → DBRIEF.expectRefused()
  *   5. await DBRIEF.cleanup()                          → deletes every account it created through /api/account
@@ -41,7 +43,7 @@
     const password = crypto.getRandomValues(new Uint8Array(18)).reduce((s, b) => s + b.toString(36), "") + "Aa1";
     const r = await sb("/auth/v1/signup", { method: "POST", body: { email, password } });
     must(r.ok && (r.j.access_token || r.j.session), `sign-up ${tag}: HTTP ${r.status}`);
-    E.people[tag] = { email, token: r.j.access_token || r.j.session.access_token, uid: (r.j.user && r.j.user.id) || r.j.id };
+    E.people[tag] = { email, token: r.j.access_token || r.j.session.access_token, uid: (r.j.user && r.j.user.id) || r.j.id, session: r.j.access_token ? r.j : r.j.session };
     return E.people[tag].uid;
   }
   const T = (tag) => E.people[tag].token;
@@ -81,7 +83,7 @@
   }
 
   window.DBRIEF = {
-    E, get checks() { return E.checks; }, get metrics() { return E.metrics; },
+    E, signUp, get checks() { return E.checks; }, get metrics() { return E.metrics; },
     async setup() {
       const c = await cfg(); must(c.environment === "staging", "not the staging environment: " + c.environment);
       for (const t of ["p", "q", "d", "u"]) await signUp(t);
@@ -168,6 +170,26 @@
       check("without the extras: no AI overview, no report text, and an unshared part (allergies) stays closed", s2 && s2.report_text === false && ov2.j && ov2.j.status === "not_allowed" && pg2.status === 403 && al2.status === 403, [ov2.j && ov2.j.status, pg2.status, al2.status].join(","));
       return E.checks;
     },
+    /**
+     * Before the brief SCREEN step (run after run()). The doctor page refuses to be framed (frame-ancestors) and the
+     * browser pane opens window.open() in this same tab, so the screen is checked by tools/staging-doctor-brief-screen.browser.js
+     * in this tab after navigating to /doctor/. This puts D's session where the page's sign-in library keeps it and saves
+     * the run's state in sessionStorage (this staging tab only) so DBRIEF.resume() can pick it up afterwards; cleanup()
+     * clears both.
+     */
+    async prepareScreen() {
+      const c = await cfg(), key = `sb-${new URL(c.supabaseUrl).hostname.split(".")[0]}-auth-token`;
+      localStorage.setItem(key, JSON.stringify(E.people.d.session));
+      sessionStorage.setItem("dbrief-state", JSON.stringify({ run, E }));
+      return { next: "location.href = '/doctor/'; then run tools/staging-doctor-brief-screen.browser.js", share2: E.ids.share2 };
+    },
+    /** After the screen step: reload this script on the staging page, then DBRIEF.resume() restores the run's state. */
+    resume() {
+      const st = JSON.parse(sessionStorage.getItem("dbrief-state") || "null"); must(st, "no saved run");
+      Object.assign(E.people, st.E.people); Object.assign(E.ids, st.E.ids); E.checks.push(...st.E.checks, ...(JSON.parse(sessionStorage.getItem("dbrief-screen") || "[]")));
+      Object.assign(E.metrics, st.E.metrics);
+      return E.checks.length;
+    },
     async expectOpen(label) { const r = await api("/api/doctor", T("d"), { action: "brief", share_id: E.ids.share2 }); check(label, r.status === 200, "HTTP " + r.status); return r.status; },
     async expectRefused(label) {
       const r = await api("/api/doctor", T("d"), { action: "brief", share_id: E.ids.share2 });
@@ -181,6 +203,8 @@
       }
       check("every synthetic account is deleted through /api/account", Object.values(out).every((s) => s === 200), JSON.stringify(out));
       for (const t of Object.keys(E.people)) E.people[t].token = "(deleted)";
+      sessionStorage.removeItem("dbrief-state"); sessionStorage.removeItem("dbrief-screen");
+      for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k);
       return out;
     },
   };

@@ -143,3 +143,24 @@ register was checked. An applicant U submitted and was never verified.
 | All 5 synthetic accounts deleted through `/api/account`; nothing left in the database or storage | passed |
 
 The staging switches were switched on for the run and off again afterwards.
+
+## Staging run of the brief screen (13 Dec 2026, commit 3609e16)
+
+The synthetic verified doctor signed in to `/doctor/` on the deployed staging site and used the brief screen on a share of
+labs and medicines (no extras, so no AI call). Same synthetic set-up as above; the full API run passed again (29 of 29,
+AI overview: 4 statements accepted, 2 rejected by the checker, none diagnosing or repeating the hidden instruction).
+
+Screen: 13 checks, 12 passed first time. The patient is listed only after "Show patients sharing with me"; exactly one
+active share is listed (the revoked one isn't); the brief opened in 912 ms; current and stopped medicines are separate;
+unshared allergies are absent; the overview says the patient didn't allow AI; values are shown as printed and never
+called normal or abnormal; neither the report text nor its hidden instruction appears; all 5 fact rows carry provenance
+and a Source button; Source opens the exact value (HbA1c 8.1, scanned report B) in a panel that says it was logged and
+that the report text wasn't shared; Back returns to the list; no script errors. The one first-time failure was the
+test's own selector (it opened the other report's HbA1c row, 7.8); re-run with the value-specific selector, it passed.
+
+Found on the way: the doctor page can't be framed (its `frame-ancestors` setting, as intended) and the browser pane opens
+`window.open()` in the same tab, so the screen step is now a separate script (`tools/staging-doctor-brief-screen.browser.js`)
+with the run's state kept in the tab's sessionStorage (`DBRIEF.prepareScreen()` / `DBRIEF.resume()`). Because the first
+attempt lost the in-memory sign-in tokens, the four remaining synthetic accounts were given a throwaway password on the
+staging database and deleted through `/api/account`. Afterwards: 0 synthetic users, practitioners, shares, documents or
+orphaned files; the three staging switches are off again. Expiry and suspension weren't repeated (they passed on ce40e49).

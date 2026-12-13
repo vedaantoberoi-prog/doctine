@@ -1,8 +1,10 @@
 # Doctine doctor network and clinical intelligence
 
 Status: **phase 1 built (doctor identity, credentials, verification)** behind the `doctor_onboarding` switch, and
-**patient-controlled record sharing built** behind the `record_sharing` switch. Both switches are off. No doctor
-directory, consultations, prescriptions or payments exist. Last updated 26 Nov 2026.
+**patient-controlled record sharing built** behind the `record_sharing` switch, the **Doctor Intelligence Brief**
+behind `doctor_brief` (docs/DOCTOR_BRIEF.md) and an **opt-in doctor directory** behind `doctor_directory`
+(docs/DOCTOR_DIRECTORY.md). All are off in production. No consultations, bookings, prescriptions or payments exist.
+Last updated 14 Dec 2026.
 
 ## 1. Where this starts from (inspected 25–26 Nov 2026)
 
@@ -91,8 +93,8 @@ one yet). Specialties, languages, experience and the bio are self-reported and l
 
 ## 2b. Patient-controlled record sharing (built; switch `record_sharing`, off)
 
-A person shares parts of their own record with **one verified doctor**, by that doctor's sharing code. There is no
-directory and no searching for doctors.
+A person shares parts of their own record with **one verified doctor**, by that doctor's sharing code, or (with the
+`doctor_directory` switch on) by choosing a verified doctor who opted in to Doctine's list (docs/DOCTOR_DIRECTORY.md).
 
 - **What the patient chooses**:
   - which parts: basic details, allergies, medicines, medical history, test results, or the list of documents (titles

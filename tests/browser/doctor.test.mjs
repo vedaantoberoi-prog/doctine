@@ -108,7 +108,7 @@ await pg.reload(); await pg.waitForSelector("#shared", { timeout: 10000 });
 check("a verified doctor sees “Records shared with you”, and that each opening is visible to the patient", /each time you open something it's recorded/i.test(await text(pg, "#shared")));
 await pg.click("#getcode"); await settle(pg);
 check("…their sharing code, shown in two groups", (await text(pg, "#code")) === "ABCDE-FGHJK");
-await pg.click("#loadpts"); await settle(pg);
+await pg.click("#loadpts"); await settle(pg); await pg.waitForSelector("[data-pr]", { timeout: 5000 }).catch(() => {});
 check("…the patients sharing with them, with what they shared and why", /Asha Patient Fictional/.test(await text(pg, "#shared")) && /a second opinion/.test(await text(pg, "#shared")) && (await pg.$$("[data-pr]")).length === 2);
 await pg.click('[data-pr$="|labs"]'); await settle(pg);
 const lt = await text(pg, "#shared");

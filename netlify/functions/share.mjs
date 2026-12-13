@@ -6,6 +6,12 @@
  *   POST {action:"lookup", code}         the verified doctor behind a code: name, registration number, council
  *   POST {action:"create", code, scopes, days, purpose, note, confirm:true}
  *   POST {action:"revoke", id}           stop a share now
+ * With the `doctor_directory` switch on as well (20261214000000_doctor_directory):
+ *   POST {action:"directory", specialty, language, city, q, offset}   verified doctors who chose to be listed, A–Z
+ *   POST {action:"directory_doctor", id}                              one listed doctor's card (by directory id)
+ *   POST {action:"create", doctor: <directory id>, ...}               share with a listed doctor without a code
+ * The directory shows registration details and what the doctor wrote in their verified application; never an account
+ * id, email, documents, ratings or rankings. Nothing about who shares with whom is visible to other patients.
  *
  * The person is always the one in the sign-in token. Doctors read shared records through /api/doctor, and every
  * opening is logged where the person can see it. See docs/DOCTOR_NETWORK.md.
@@ -14,7 +20,7 @@ import { json, readJson, refused } from "../lib/ai.mjs";
 import { getSettings } from "../lib/settings.mjs";
 import { checkRate } from "../lib/ratelimit.mjs";
 import { serviceHeaders } from "../lib/supabase-keys.mjs";
-import { SCOPES, PURPOSES, DAYS, CODE, cleanCode, cleanShare, EXTRAS } from "../lib/doctors/sharing.mjs";
+import { SCOPES, PURPOSES, DAYS, CODE, cleanCode, cleanShare, cleanSearch, EXTRAS, DIRECTORY_ID } from "../lib/doctors/sharing.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,6 +28,12 @@ export async function sharingOn(env = process.env, fetchImpl = fetch) {
   const st = await getSettings({ env, fetchImpl });
   if (st.source === "none") return true;
   return st.flags.record_sharing === true;
+}
+
+export async function directoryOn(env = process.env, fetchImpl = fetch) {
+  const st = await getSettings({ env, fetchImpl });
+  if (st.source === "none") return true;
+  return st.flags.record_sharing === true && st.flags.doctor_directory === true;
 }
 
 const userCache = new Map();
@@ -74,7 +86,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   const rate = await checkRate(req, context, "share", { env, fetchImpl });
   if (!rate.allowed) return done("rate", refused(rate, { error: rate.error, retry_after: rate.retryAfter }));
   try {
-    if (req.method === "GET") return done("list", json({ ...(await rpc("share_list", { p_patient: uid })), options: OPTIONS }));
+    if (req.method === "GET") return done("list", json({ ...(await rpc("share_list", { p_patient: uid })), options: OPTIONS, directory: await directoryOn(env, fetchImpl) }));
     const parsed = await readJson(req, 8_000);
     if (parsed.error) return done("body", json({ error: "invalid" }, parsed.status));
     const b = parsed.body && typeof parsed.body === "object" && !Array.isArray(parsed.body) ? parsed.body : {};
@@ -82,12 +94,27 @@ export default async function handler(req, context, { env = process.env, fetchIm
       if (!CODE.test(String(b.code || "")) || cleanCode(b.code).length !== 10) return done("lookup", json({ error: "invalid", message: "That code doesn't look right. It has 10 letters and numbers." }, 400));
       return done("lookup", json({ doctor: await rpc("share_lookup", { p_patient: uid, p_code: cleanCode(b.code) }) }));
     }
+    if (b.action === "directory" || b.action === "directory_doctor") {
+      if (!(await directoryOn(env, fetchImpl))) return done(b.action, json({ error: "switched_off", message: "The list of doctors isn't available yet. You can still share using your doctor's code." }, 503));
+      if (b.action === "directory_doctor") {
+        if (!DIRECTORY_ID.test(String(b.id || ""))) return done(b.action, json({ error: "invalid" }, 400));
+        try { return done(b.action, json({ doctor: await rpc("directory_doctor", { p_patient: uid, p_id: String(b.id).toLowerCase() }) })); }
+        catch (e) { if (e && e.code === "not_found") return done(b.action, json({ error: "not_found", message: "This doctor isn't listed any more." }, 404)); throw e; }
+      }
+      const f = cleanSearch(b);
+      if (!f.ok) return done(b.action, json({ error: "invalid", message: f.error }, 400));
+      const r = await rpc("directory_search", { p_patient: uid, p: f.filters });
+      // Only which filters were used is logged, never what was typed.
+      return done(b.action, json(r), { filters: Object.keys(f.filters).filter((k) => k !== "offset"), results: r && r.total });
+    }
     if (b.action === "create") {
       const c = cleanShare(b);
       if (!c.ok) return done("create", json({ error: "invalid", message: c.error }, 400));
       const { code, ...rest } = c.share;
-      await rpc("share_create", { p_patient: uid, p_code: code, p: rest });
-      return done("create", json({ ok: true, ...(await rpc("share_list", { p_patient: uid })) }), { scopes: rest.scopes.length, days: rest.days, report_text: rest.report_text, ai_summary: rest.ai_summary });
+      if (rest.doctor && !(await directoryOn(env, fetchImpl))) return done("create", json({ error: "switched_off", message: "The list of doctors isn't available yet. You can still share using your doctor's code." }, 503));
+      try { await rpc("share_create", { p_patient: uid, p_code: code, p: rest }); }
+      catch (e) { if (rest.doctor && e && e.code === "not_found") return done("create", json({ error: "not_found", message: "This doctor isn't listed any more." }, 404)); throw e; }
+      return done("create", json({ ok: true, ...(await rpc("share_list", { p_patient: uid })) }), { via: rest.doctor ? "directory" : "code", scopes: rest.scopes.length, days: rest.days, report_text: rest.report_text, ai_summary: rest.ai_summary });
     }
     if (b.action === "revoke") {
       if (!UUID.test(String(b.id || ""))) return done("revoke", json({ error: "invalid" }, 400));
@@ -98,7 +125,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   } catch (e) {
     const code = (e && e.code) || "server_error";
     if (code === "not_found") return done("db", json({ error: "not_found", message: "No verified doctor has that code. Check it with your doctor." }, 404));
-    if (code === "invalid") return done("db", json({ error: "invalid", message: /already sharing|at most|please confirm|1, 7 or 30/i.test(e.message || "") ? e.message : "That wasn't accepted." }, 400));
+    if (code === "invalid") return done("db", json({ error: "invalid", message: /already sharing|at most|please confirm|1, 7 or 30|too long|report text/i.test(e.message || "") ? e.message : "That wasn't accepted." }, 400));
     if (code === "not_installed") return done("db", json({ error: "not_configured", message: "Sharing isn't set up on this site yet." }, 503));
     return done("error", json({ error: "server_error" }, 500), { code });
   }

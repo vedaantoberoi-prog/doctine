@@ -23,6 +23,15 @@ insert into private.practitioners (user_id, status, full_name, registration_numb
   ('f7000000-0000-0000-0000-0000000000c5', 'VERIFIED', 'Synthetic Later Suspended', 'SYN-X5', 'Delhi Medical Council', 2014, '[]', '{General physician}', '{English}', '{}', 5, null, now(), now() + interval '12 months'),
   ('f7000000-0000-0000-0000-0000000000c6', 'VERIFIED', 'Synthetic Later Lapsed', 'SYN-Y6', 'Delhi Medical Council', 2015, '[]', '{General physician}', '{English}', '{}', 6, null, now(), now() + interval '12 months');
 update private.practitioners set share_code = 'ABCDEFGH23' where user_id = 'f7000000-0000-0000-0000-0000000000c3';
+-- every verified fixture doctor was verified with all five checks (20261215000000_doctor_pilot); the specialty of L2 was checked
+update private.practitioners set verification_checks = '{"checks":{"identity":"verified","registration":"verified","qualification":"verified","specialty":"self_declared","contact":"verified"}}'
+ where status = 'VERIFIED' and user_id::text like 'f7000000-%';
+update private.practitioners set specialty_verified = true, verification_checks = jsonb_set(verification_checks, '{checks,specialty}', '"verified"') where user_id = 'f7000000-0000-0000-0000-0000000000c2';
+-- W8: verified before the five checks existed (no qualification or contact check recorded)
+insert into auth.users (id, email, email_confirmed_at) values ('f7000000-0000-0000-0000-0000000000c8', 'dir.w8@example.test', now()) on conflict do nothing;
+insert into private.practitioners (user_id, status, full_name, registration_number, registration_council, registration_year, qualifications, specialties, languages, verified_at, expires_at, verification_checks) values
+  ('f7000000-0000-0000-0000-0000000000c8', 'VERIFIED', 'Synthetic Without Checks', 'SYN-W8', 'Delhi Medical Council', 2012, '[]', '{General physician}', '{English}', now(), now() + interval '12 months',
+   '{"checks":{"identity":"verified","registration":"verified"}}');
 
 \set P '''f7000000-0000-0000-0000-0000000000a1'''
 \set L1 '''f7000000-0000-0000-0000-0000000000c1'''
@@ -45,6 +54,11 @@ select pg_temp.expect((public.directory_search(:P, '{}'))->>'total' = '0', 'an e
 select pg_temp.expect((select count(distinct directory_id) = count(*) from private.practitioners), 'every doctor has a distinct directory id');
 
 -- the doctor's own choice
+select pg_temp.expect((public.practitioner_listing('f7000000-0000-0000-0000-0000000000c8'))->>'can_list' = 'false' and (public.practitioner_listing('f7000000-0000-0000-0000-0000000000c8'))->>'why_not' = 'checks', 'a doctor verified without the qualification and contact checks can''t list (TPG 5.2)');
+select pg_temp.raises($$select public.practitioner_set_listing('f7000000-0000-0000-0000-0000000000c8', '{"listed":true,"confirm":true}')$$, '22023', '…and is refused if they try');
+update private.practitioners set listed = true where user_id = 'f7000000-0000-0000-0000-0000000000c8';
+select pg_temp.expect(not (public.directory_search('f7000000-0000-0000-0000-0000000000a1', '{}'))::text ~ 'Without Checks', 'even if marked listed directly, they never appear in the directory');
+update private.practitioners set listed = false where user_id = 'f7000000-0000-0000-0000-0000000000c8';
 select pg_temp.raises($$select public.practitioner_set_listing('f7000000-0000-0000-0000-0000000000c4', '{"listed":true,"confirm":true}')$$, '22023', 'an applicant can''t be listed');
 select pg_temp.raises($$select public.practitioner_set_listing('f7000000-0000-0000-0000-0000000000c1', '{"listed":true}')$$, '22023', 'listing needs an explicit confirmation');
 select pg_temp.raises($$select public.practitioner_set_listing('f7000000-0000-0000-0000-0000000000c1', '{"confirm":true}')$$, '22023', 'listing needs a yes or no');
@@ -69,6 +83,7 @@ select pg_temp.expect(not (public.directory_search(:P, '{}'))::text ~ 'SYN-V3|SY
 select pg_temp.expect((select bool_and(not (d ? 'user_id') and not (d ? 'email') and not (d ? 'consultation_modes') and not (d ? 'share_code') and d ? 'registration_number' and d ? 'registration_council' and d ? 'verified_until')
   from jsonb_array_elements((public.directory_search(:P, '{}'))->'doctors') d), 'cards show registration details and never the account id, email, code or consultation modes');
 select pg_temp.expect(not (public.directory_search(:P, '{}'))::text ~ 'f7000000-0000-0000-0000-0000000000c', 'no account id appears anywhere in the result');
+select pg_temp.expect((public.directory_search(:P, '{}'))->'doctors'->1->>'specialty_verified' = 'true' and (public.directory_search(:P, '{}'))->'doctors'->0->>'specialty_verified' = 'false' and (public.directory_search(:P, '{}'))->'doctors'->0->>'consultations' = 'false', 'each card says whether the specialty was checked, and that consultations are not offered');
 select pg_temp.expect((public.directory_search(:P, '{"specialty":"Paediatrics"}'))->'doctors'->0->>'name' = 'Synthetic Bina Rao' and (public.directory_search(:P, '{"specialty":"Paediatrics"}'))->>'total' = '1', 'filter by specialty');
 select pg_temp.expect((public.directory_search(:P, '{"language":"Hindi"}'))->>'total' = '1' and (public.directory_search(:P, '{"language":"Hindi"}'))->'doctors'->0->>'name' = 'Synthetic Asha Menon', 'filter by language');
 select pg_temp.expect((public.directory_search(:P, '{"city":"delhi"}'))->>'total' = '1', 'filter by city, ignoring case');

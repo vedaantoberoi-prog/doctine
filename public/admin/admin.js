@@ -1296,11 +1296,11 @@ VIEWS.alerts = async (v, seq) => {
 };
 
 /* Doctor network (phase 1): verification queue. Credential files open through 60-second links; every opening is logged. */
-const DOC_ST = { NOT_STARTED: ["Not submitted", "none"], DOCUMENTS_SUBMITTED: ["Submitted", "info"], UNDER_REVIEW: ["Under review", "warn"], VERIFIED: ["Verified", "good"],
+const DOC_ST = { NOT_STARTED: ["Not submitted", "none"], DOCUMENTS_SUBMITTED: ["Submitted", "info"], UNDER_REVIEW: ["Under review", "warn"], INFO_REQUIRED: ["More information needed", "warn"], VERIFIED: ["Verified", "good"],
   REJECTED: ["Not verified", "bad"], SUSPENDED: ["Suspended", "bad"], EXPIRED_REQUIRES_REVERIFICATION: ["Needs re-verification", "warn"] };
 // Cosmetic copy of the allowed staff moves; the database enforces the real list (netlify/lib/doctors/verification.mjs).
-const DOC_MOVES = { DOCUMENTS_SUBMITTED: [["UNDER_REVIEW", "Start review"], ["REJECTED", "Reject"]],
-  UNDER_REVIEW: [["VERIFIED", "Verify…"], ["REJECTED", "Reject"], ["DOCUMENTS_SUBMITTED", "Return to queue"]],
+const DOC_MOVES = { DOCUMENTS_SUBMITTED: [["UNDER_REVIEW", "Start review"], ["INFO_REQUIRED", "Ask for more information"], ["REJECTED", "Reject"]],
+  UNDER_REVIEW: [["VERIFIED", "Verify…"], ["INFO_REQUIRED", "Ask for more information"], ["REJECTED", "Reject"], ["DOCUMENTS_SUBMITTED", "Return to queue"]],
   VERIFIED: [["SUSPENDED", "Suspend"], ["EXPIRED_REQUIRES_REVERIFICATION", "Require re-verification"]], SUSPENDED: [["VERIFIED", "Reinstate"], ["REJECTED", "Reject"]] };
 const DOC_KIND = { registration_certificate: "Registration certificate", degree_certificate: "Degree certificate", photo_id: "Photo ID", other: "Other" };
 const docSt = (k) => { const [t, c] = DOC_ST[k] || [k, "none"]; return `<span class="st ${c}">${esc(t)}</span>`; };
@@ -1351,6 +1351,7 @@ async function openDoctor(id, after) {
     if (to === "VERIFIED" && p.status === "UNDER_REVIEW") payload = await verifyBox(p);
     else {
       const txt = { UNDER_REVIEW: ["Start the review?", "Shows the doctor that a reviewer is checking their application."], REJECTED: ["Mark as not verified?", "The doctor sees your reason and can correct their details and submit again."],
+        INFO_REQUIRED: ["Ask the doctor for more information?", "The doctor sees your note, can update their details or documents, and submits again. Say exactly what is missing."],
         DOCUMENTS_SUBMITTED: ["Return to the queue?", "Puts the application back in the waiting list (for example if someone else should review it). The doctor sees the reason."],
         SUSPENDED: ["Suspend this doctor's verification?", "Use when something needs investigating (a complaint, a register change). The doctor sees the reason."],
         EXPIRED_REQUIRES_REVERIFICATION: ["Require re-verification now?", "The doctor must submit again and be checked against the register again."], VERIFIED: ["Reinstate verification?", "Restores the earlier verification until its original expiry date. Check the register again first."] }[to];
@@ -1362,20 +1363,37 @@ async function openDoctor(id, after) {
     catch (e) { toast(e.code === "invalid" ? "Not accepted: check the reason (10+ characters) and, for a verification, every evidence item." : e.code === "forbidden" ? "Your permissions don't allow this (or it's your own application)." : ERR[e.code] || "Not changed.", true); }
   });
 }
+// Verification records five separate checks and the documents reviewed (20261215000000_doctor_pilot). Identity,
+// registration, qualification and contact details must each be verified (Telemedicine Practice Guidelines 2020, 5.2);
+// the specialty is verified or recorded as self-declared, and patients are told which. The database enforces this.
+const V_CHECKS = [["identity", "Identity", "The photo ID belongs to the applicant (name and photo)."], ["registration", "Medical registration", "On the register: name, number, council and active status match (tick each below)."],
+  ["qualification", "Qualification", "The degree certificate matches the qualification declared (and the register, where it shows it)."], ["contact", "Contact details", "The account email is confirmed; any phone given was checked."]];
 function verifyBox(p) {
   return new Promise((res) => {
     const d = document.createElement("dialog"); const today = new Date(Date.now() + IST).toISOString().slice(0, 10);
-    const isNmc = /National Medical Commission/.test(p.registration_council || "");
-    d.innerHTML = `<form method="dialog" style="max-width:560px"><h3>Verify ${esc(p.full_name || "this doctor")}</h3>
-      <p style="color:var(--ink-2);margin:0 0 8px">Record what you checked on the official register. Every item must be true; if anything doesn't match, reject with a reason instead.</p>
-      <label class="f">Register checked</label><div class="row"><label class="row" style="gap:6px"><input type="radio" name="reg" value="nmr" ${isNmc ? "checked" : ""}> NMC National Medical Register</label><label class="row" style="gap:6px"><input type="radio" name="reg" value="state_council" ${isNmc ? "" : "checked"}> State Medical Council register</label></div>
-      <label class="f" for="vrn">Register name</label><input id="vrn" maxlength="120" value="${esc(p.registration_council || "")}">
+    const docs = (p.documents || []).filter((x) => !x.removed_at);
+    const sel = (k, opts) => `<select id="vc-${k}" data-ck="${k}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>`;
+    const ok3 = [["not_checked", "Not checked"], ["verified", "Verified"], ["not_verified", "Could not verify"]];
+    d.innerHTML = `<form method="dialog" style="max-width:620px"><h3>Verify ${esc(p.full_name || "this doctor")}</h3>
+      <p style="color:var(--ink-2);margin:0 0 8px">Record each check separately. Identity, registration, qualification and contact details must all be verified; if one can't be, ask for more information or reject instead. You are the one deciding: nothing here is automatic.</p>
+      <label class="f">Official source checked</label><div style="display:flex;flex-direction:column;gap:4px">
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="upir" checked> NMC Unified Pan-India Registration Portal: Search Doctor (upir.nmc.org.in/search-doctor)</label>
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="nmr"> NMC National Medical Register</label>
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="state_council"> State Medical Council register</label></div>
+      <label class="f" for="vrn">Register name as shown</label><input id="vrn" maxlength="120" value="${esc(p.registration_council || "")}">
       <label class="f" for="vdt">Date checked (IST)</label><input id="vdt" type="date" value="${today}" max="${today}">
-      <label class="f" for="vref">Register reference (record ID or page address, optional)</label><input id="vref" maxlength="200">
+      <label class="f" for="vref">Register reference (record ID or NMR ID, optional)</label><input id="vref" maxlength="200">
       <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">On the register, I confirmed</legend>
-        ${[["name", `the name matches: ${esc(p.full_name || "—")}`], ["registration_number", `the registration number matches: ${esc(p.registration_number || "—")}`], ["council", `the council matches: ${esc(p.registration_council || "—")}`], ["active", "the registration is active (not suspended, removed or lapsed)"], ["photo_id", "the photo ID belongs to the same person (name, photo)"]].map(([k, t]) => `<label class="row" style="gap:8px;align-items:flex-start;margin:4px 0"><input type="checkbox" data-m="${k}"> <span>${t}</span></label>`).join("")}</fieldset>
+        ${[["name", `the name matches: ${esc(p.full_name || "—")}`], ["registration_number", `the registration number matches: ${esc(p.registration_number || "—")}`], ["council", `the council matches: ${esc(p.registration_council || "—")}`], ["active", "the registration is active (not suspended, removed or lapsed)"]].map(
+          ([k, t]) => `<label class="row" style="gap:6px;align-items:flex-start"><input type="checkbox" data-m="${k}"> <span>${t}</span></label>`).join("")}</fieldset>
+      <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">The five checks</legend>
+        ${V_CHECKS.map(([k, t, h]) => `<div class="row" style="justify-content:space-between;gap:8px;margin-top:6px"><label for="vc-${k}"><b>${t}</b><div class="hint" style="margin:0">${esc(h)}</div></label>${sel(k, ok3)}</div>`).join("")}
+        <div class="row" style="justify-content:space-between;gap:8px;margin-top:6px"><label for="vc-specialty"><b>Specialty</b> <span class="muted">${esc((p.specialties || []).join(", ") || "none declared")}</span><div class="hint" style="margin:0">Verified only if a postgraduate degree or the register supports it; otherwise patients see it as self-declared.</div></label>${sel("specialty", [["self_declared", "Self-declared"], ["verified", "Verified"]])}</div></fieldset>
+      <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">Documents I reviewed</legend>
+        ${docs.length ? docs.map((x) => `<label class="row" style="gap:6px"><input type="checkbox" data-doc="${esc(x.id)}"> ${esc(DOC_KIND[x.kind] || x.kind)}: ${esc(x.file_name)}</label>`).join("") : `<p class="hint">No files on this application.</p>`}</fieldset>
+      <label class="f" for="vnv">What could not be verified (shown to later reviewers)</label><textarea id="vnv" maxlength="1000" placeholder="For example: specialty not checked, self-declared."></textarea>
       <label class="f" for="vnotes">Notes (optional)</label><textarea id="vnotes" maxlength="1000" placeholder="Anything a later reviewer should know. No patient details."></textarea>
-      <p class="err" id="verr" role="alert"></p><p class="hint">Verification lasts 12 months. Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
+      <p class="err" id="verr" role="alert"></p><p class="hint">Verification lasts 12 months; the next review is due then. Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="vc">Cancel</button><button class="btn primary" id="vo">Verify</button></div></form>`;
     document.body.appendChild(d); d.showModal();
     const done = (val) => { d.close(); d.remove(); res(val); };
@@ -1383,17 +1401,25 @@ function verifyBox(p) {
     d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
     $("form", d).onsubmit = (e) => {
       e.preventDefault();
-      const matched = Object.fromEntries($$("[data-m]", d).map((x) => [x.dataset.m, x.checked]));
-      const ev = { register: ($("input[name=reg]:checked", d) || {}).value, register_name: $("#vrn", d).value.trim(), checked_on: $("#vdt", d).value, register_reference: $("#vref", d).value.trim(), notes: $("#vnotes", d).value.trim(), matched };
-      if (Object.values(matched).some((x) => !x)) { $("#verr", d).textContent = "Every item must be confirmed on the register. If one doesn't match, reject instead."; return; }
-      if (ev.register_name.length < 3 || !ev.checked_on) { $("#verr", d).textContent = "Give the register's name and the date you checked it."; return; }
-      done({ evidence: ev, reason: "Registration checked on " + ev.register_name + " on " + ev.checked_on });
+      const registration_matched = Object.fromEntries($$("[data-m]", d).map((x) => [x.dataset.m, x.checked]));
+      const checks = Object.fromEntries($$("[data-ck]", d).map((x) => [x.dataset.ck, x.value]));
+      const documents_reviewed = $$("[data-doc]", d).filter((x) => x.checked).map((x) => x.dataset.doc);
+      const ev = { register: ($("input[name=reg]:checked", d) || {}).value, register_name: $("#vrn", d).value.trim(), checked_on: $("#vdt", d).value, register_reference: $("#vref", d).value.trim(),
+        notes: $("#vnotes", d).value.trim(), not_verified: $("#vnv", d).value.trim(), registration_matched, checks, documents_reviewed };
+      const err = (t) => { $("#verr", d).textContent = t; };
+      if (Object.values(registration_matched).some((x) => !x)) return err("Every register item must be confirmed. If one doesn't match, ask for more information or reject instead.");
+      if (V_CHECKS.some(([k]) => checks[k] !== "verified")) return err("Identity, registration, qualification and contact details must each be verified. If one can't be, don't verify.");
+      const kinds = new Set(docs.filter((x) => documents_reviewed.includes(x.id)).map((x) => x.kind));
+      if (!["registration_certificate", "degree_certificate", "photo_id"].every((k) => kinds.has(k))) return err("Tick the documents you reviewed: the registration certificate, degree certificate and photo ID.");
+      if (ev.register_name.length < 3 || !ev.checked_on) return err("Give the register's name and the date you checked it.");
+      done({ evidence: ev, reason: "Verified: checked on " + ev.register_name + " on " + ev.checked_on });
     };
   });
 }
 
 /* Feature switches */
 const FLAG_INFO = {
+  consultation_requests: { label: "Consultation requests (backend only)", on: "Nothing visible yet: the database accepts consultation requests and the doctor's decisions (review, accept, decline, more information, mode agreed, scheduled, completed, cancelled, referred for in-person care). No screen, booking, payment, call or prescription exists.", off: "No request can be made.", deps: "Migration 20261215000000_doctor_pilot; legal and clinical review before any screen is built.", layer: "Database (consultation_request_create / consultation_move; the doctor alone decides)." },
   doctor_directory: { label: "Doctor directory", on: "Signed-in people can browse verified doctors who chose to be listed (alphabetical, no ratings or ranking), read each doctor's registration details, and start a share with one without a code. Verified doctors see a “List me” choice at /doctor; leaving verified status unlists them automatically.", off: "The list is hidden and /api/share refuses directory searches and sharing by directory id; sharing by code works as before. Listing choices are kept.", deps: "Migration 20261214000000_doctor_directory; Patients share records with a doctor (on).", layer: "Server (/api/share, /api/doctor) and database (only verified, listed doctors are ever returned)." },
   doctor_brief: { label: "Doctor Intelligence Brief", on: "A verified doctor with an active share sees “Open brief”: one structured, read-only summary of what the patient shared (medicines current vs stopped, allergies, test results with dates and units, documents and whether they were read, and “Information to clarify”), every fact linked to its source. If the patient ticked it, a short AI overview is added, checked against the facts before it is shown.", off: "“Open brief” is hidden and /api/doctor refuses the brief actions. Doctors can still open each shared part on its own.", deps: "record_sharing on (and verified doctors). The AI overview also needs the AI key; it is only ever written for shares where the patient allowed it.", layer: "Server (/api/doctor) and database (doctor_brief_data / doctor_brief_source re-check the share, the doctor's verification and the scope on every request)" },
   record_sharing: { label: "Patients share records with a doctor", on: "Signed-in people see “Share with a doctor”: they enter a verified doctor's code, choose which parts of their record (basic details, allergies, medicines, history, test results, list of documents), for 1, 7 or 30 days, and can stop at any time. The doctor reads the live record at /doctor while the share lasts; every opening is logged and shown to the patient. Files are not shared.", off: "The screen is hidden, /api/share refuses requests, and doctors can't open shared records. Shares and the access log are kept.", deps: "Doctor verification (doctor_onboarding) with at least one verified doctor, migration 20261127000000_record_sharing, and consent wording reviewed by counsel.", layer: "Backend (server and database refuse)", sensitive: true },
@@ -1422,8 +1448,8 @@ VIEWS.flags = async (v, seq) => {
   v.innerHTML = `<p class="lead">Each switch changes what Doctine actually does, at the layer shown. Every change needs a reason, is recorded in the audit log, and is confirmed against the live app.</p>
   <div class="grid cols-2">${flags.map((f) => { const i = FLAG_INFO[f.key] || { label: f.key, on: "", off: "", deps: "", layer: "" };
     return `<section class="card flag" data-flag="${esc(f.key)}"><div><h3>${esc(i.label)} ${i.sensitive ? `<span class="st warn">Sensitive</span>` : ""}</h3><div class="row" style="margin-top:4px">${f.enabled ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`}<span class="muted" style="font-size:12px">${f.updated_by ? `changed by ${esc(f.updated_by)} ` : ""}${f.updated_at ? ago(f.updated_at) : "never changed"}</span></div><div id="prop-${esc(f.key)}" style="margin-top:6px"></div></div>
-      <button class="switch" role="switch" aria-checked="${f.enabled}" aria-label="${esc(i.label)}" data-k="${esc(f.key)}" ${can(f.key === "ai_assistant" || f.key === "ai_gateway" || f.key === "ai_orchestrator" || f.key === "ai_actions" || f.key === "guardian" || f.key === "doctor_onboarding" || f.key === "record_sharing" || f.key === "doctor_brief" || f.key === "doctor_directory" ? "ai.manage" : "flags.manage") ? "" : "disabled"}></button>
-      ${f.key === "ai_assistant" || f.key === "ai_gateway" || f.key === "ai_orchestrator" || f.key === "ai_actions" || f.key === "guardian" || f.key === "doctor_onboarding" || f.key === "record_sharing" || f.key === "doctor_brief" || f.key === "doctor_directory" ? `<p class="hint" style="grid-column:1/-1;margin:0">Founder only. Never switched on automatically.</p>` : ""}
+      <button class="switch" role="switch" aria-checked="${f.enabled}" aria-label="${esc(i.label)}" data-k="${esc(f.key)}" ${can(f.key === "ai_assistant" || f.key === "ai_gateway" || f.key === "ai_orchestrator" || f.key === "ai_actions" || f.key === "guardian" || f.key === "doctor_onboarding" || f.key === "record_sharing" || f.key === "doctor_brief" || f.key === "doctor_directory" || f.key === "consultation_requests" ? "ai.manage" : "flags.manage") ? "" : "disabled"}></button>
+      ${f.key === "ai_assistant" || f.key === "ai_gateway" || f.key === "ai_orchestrator" || f.key === "ai_actions" || f.key === "guardian" || f.key === "doctor_onboarding" || f.key === "record_sharing" || f.key === "doctor_brief" || f.key === "doctor_directory" || f.key === "consultation_requests" ? `<p class="hint" style="grid-column:1/-1;margin:0">Founder only. Never switched on automatically.</p>` : ""}
       <div class="grid2"><div><b>When on</b>${esc(i.on)}</div><div><b>When off</b>${esc(i.off)}</div><div><b>Depends on</b>${esc(i.deps)}</div><div><b>Enforced by</b>${esc(i.layer)}</div></div></section>`; }).join("")}</div>
   ${can("flags.manage") ? "" : `<p class="hint" style="margin-top:10px">Your permissions show switches but do not change them.</p>`}`;
   $$(".switch[data-k]", v).forEach((b) => b.onclick = async () => {

@@ -58,3 +58,12 @@
 .ptext{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:var(--panel-2);border:1px solid var(--line-2);border-radius:8px;padding:10px;font:13px/1.5 var(--mono,ui-monospace,monospace)}
 @media (max-width:600px){.bmeta{grid-template-columns:1fr}.fact{grid-template-columns:1fr}.fmeta{justify-content:flex-start}.clar li{grid-template-columns:auto minmax(0,1fr)}.clar li .srcb{grid-column:2;justify-self:start}}
 @media (prefers-reduced-motion:reduce){.bsec > summary::before{transition:none}}
+/* the doctor's own work beside a fact (reviews, corrections, questions) */
+.fwork{margin-top:4px}
+.fnote{font-size:13px;margin-top:4px;padding:4px 8px;border-left:3px solid var(--line);background:var(--panel)}
+.fnote.correction{border-left-color:var(--good)}
+.fform{margin-top:6px}
+.fform textarea{width:100%}
+.factions{margin-top:4px;flex-wrap:wrap}
+.factions .btn.sm{padding:2px 8px;font-size:12px}
+.small{font-size:12px}

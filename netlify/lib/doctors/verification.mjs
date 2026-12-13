@@ -1,35 +1,50 @@
 /**
  * Doctine · doctor network, phase 1: the rules for a doctor's application and its verification.
  *
- * The same transition list is enforced by the database (supabase/migrations/20261126000000_doctor_onboarding.sql,
+ * The same transition list is enforced by the database (latest: supabase/migrations/20261215000000_doctor_pilot.sql,
  * between "transitions:begin" and "transitions:end"); tests check the two are identical.
  *
- * VERIFIED means only this: a Doctine staff member checked the person's registration against an official register
- * (the NMC's National Medical Register or the State Medical Council's register), found the name, registration number,
- * council and active status matched, matched the photo ID, and recorded that evidence. It is not a quality rating, and
- * nothing in phase 1 shows a doctor to patients or lets anyone book a consultation.
+ * VERIFIED means only this: a Doctine staff member recorded five separate checks (20261215000000_doctor_pilot): identity
+ * (photo ID), medical registration on an official register (the NMC's Unified Pan-India Registration Portal "Search
+ * Doctor", the NMR or a State Medical Council register: name, number, council and active status), qualification, contact
+ * details, and the specialty (checked, or recorded as self-declared), naming the documents reviewed. It is not a quality
+ * rating and does not mean the doctor offers consultations through Doctine.
  */
 
-export const STATUSES = Object.freeze(["NOT_STARTED", "DOCUMENTS_SUBMITTED", "UNDER_REVIEW", "VERIFIED", "REJECTED", "SUSPENDED", "EXPIRED_REQUIRES_REVERIFICATION"]);
-export const EDITABLE = Object.freeze(["NOT_STARTED", "REJECTED", "EXPIRED_REQUIRES_REVERIFICATION"]);
+export const STATUSES = Object.freeze(["NOT_STARTED", "DOCUMENTS_SUBMITTED", "UNDER_REVIEW", "INFO_REQUIRED", "VERIFIED", "REJECTED", "SUSPENDED", "EXPIRED_REQUIRES_REVERIFICATION"]);
+export const EDITABLE = Object.freeze(["NOT_STARTED", "REJECTED", "EXPIRED_REQUIRES_REVERIFICATION", "INFO_REQUIRED"]);
 
 // [from, to, by]: who may make each change. "system" is the 12-month expiry.
 export const TRANSITION_LIST = Object.freeze([
-  ["NOT_STARTED", "DOCUMENTS_SUBMITTED", "doctor"], ["REJECTED", "DOCUMENTS_SUBMITTED", "doctor"], ["EXPIRED_REQUIRES_REVERIFICATION", "DOCUMENTS_SUBMITTED", "doctor"],
-  ["DOCUMENTS_SUBMITTED", "UNDER_REVIEW", "staff"], ["DOCUMENTS_SUBMITTED", "REJECTED", "staff"],
-  ["UNDER_REVIEW", "VERIFIED", "staff"], ["UNDER_REVIEW", "REJECTED", "staff"], ["UNDER_REVIEW", "DOCUMENTS_SUBMITTED", "staff"],
+  ["NOT_STARTED", "DOCUMENTS_SUBMITTED", "doctor"], ["REJECTED", "DOCUMENTS_SUBMITTED", "doctor"], ["EXPIRED_REQUIRES_REVERIFICATION", "DOCUMENTS_SUBMITTED", "doctor"], ["INFO_REQUIRED", "DOCUMENTS_SUBMITTED", "doctor"],
+  ["DOCUMENTS_SUBMITTED", "UNDER_REVIEW", "staff"], ["DOCUMENTS_SUBMITTED", "REJECTED", "staff"], ["DOCUMENTS_SUBMITTED", "INFO_REQUIRED", "staff"],
+  ["UNDER_REVIEW", "VERIFIED", "staff"], ["UNDER_REVIEW", "REJECTED", "staff"], ["UNDER_REVIEW", "DOCUMENTS_SUBMITTED", "staff"], ["UNDER_REVIEW", "INFO_REQUIRED", "staff"],
   ["VERIFIED", "SUSPENDED", "staff"], ["VERIFIED", "EXPIRED_REQUIRES_REVERIFICATION", "staff"], ["VERIFIED", "EXPIRED_REQUIRES_REVERIFICATION", "system"],
   ["SUSPENDED", "VERIFIED", "staff"], ["SUSPENDED", "REJECTED", "staff"], ["SUSPENDED", "EXPIRED_REQUIRES_REVERIFICATION", "system"],
 ]);
 export const canMove = (from, to, by) => TRANSITION_LIST.some(([f, t, b]) => f === from && t === to && b === by);
 export const staffMoves = (from) => TRANSITION_LIST.filter(([f, , b]) => f === from && b === "staff").map(([, t]) => t);
 export const VERIFICATION_VALID_MONTHS = 12;
+// The five checks a verification records, and the values each may take (the database enforces the same rules).
+export const CHECKS = Object.freeze({
+  identity: { label: "Identity", hint: "The photo ID belongs to the applicant (name and photo).", values: ["verified", "not_verified", "not_checked"], required: "verified" },
+  registration: { label: "Medical registration", hint: "On the official register: name, number, council and active status all match.", values: ["verified", "not_verified", "not_checked"], required: "verified" },
+  qualification: { label: "Qualification", hint: "The degree certificate matches the qualification declared (and the register, where it shows it).", values: ["verified", "not_verified", "not_checked"], required: "verified" },
+  contact: { label: "Contact details", hint: "The applicant's contact details were confirmed (the account email is confirmed; any phone given was checked).", values: ["verified", "not_verified", "not_checked"], required: "verified" },
+  specialty: { label: "Specialty", hint: "A postgraduate degree or register entry supports the specialty; otherwise record it as self-declared (patients are told).", values: ["verified", "self_declared"], required: null },
+});
+export const REGISTERS = Object.freeze({
+  upir: "NMC Unified Pan-India Registration Portal: Search Doctor (upir.nmc.org.in)",
+  nmr: "NMC National Medical Register",
+  state_council: "State Medical Council register",
+});
 
 export const STATUS_TEXT = Object.freeze({
   NOT_STARTED: { label: "Not submitted", doctor: "Fill in your details and upload your documents, then submit them for verification." },
   DOCUMENTS_SUBMITTED: { label: "Submitted", doctor: "Your application is in the queue. A Doctine reviewer will check your registration against the official register." },
   UNDER_REVIEW: { label: "Under review", doctor: "A Doctine reviewer is checking your registration and documents." },
-  VERIFIED: { label: "Verified", doctor: "Your registration was checked against the official register. Consultations aren't open on Doctine yet; we'll write to you before they are." },
+  INFO_REQUIRED: { label: "More information needed", doctor: "The reviewer needs something more from you. See their note below, update your details or documents, and submit again." },
+  VERIFIED: { label: "Verified", doctor: "Your identity, registration, qualification and contact details were checked. Consultations aren't open on Doctine yet; we'll write to you before they are." },
   REJECTED: { label: "Not verified", doctor: "We couldn't verify your application. See the reason below, correct your details or documents, and submit again." },
   SUSPENDED: { label: "Suspended", doctor: "Your verification is suspended. See the reason below." },
   EXPIRED_REQUIRES_REVERIFICATION: { label: "Needs re-verification", doctor: "Verification lasts 12 months. Please check your details and submit again so we can re-check your registration." },

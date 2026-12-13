@@ -22,6 +22,11 @@
  *   POST {action:"listing"}                            whether this doctor is listed, and a preview of what patients see
  *   POST {action:"set_listing", listed, confirm, city} list or unlist (only a VERIFIED doctor can list; leaving VERIFIED
  *                                                      unlists automatically and re-verification never re-lists)
+ *   POST {action:"fact_review", share_id, kind, id, review:"reviewed"|"confirmed"|"correction", correction?, comment?}
+ *   POST {action:"clarify", share_id, question, kind?, id?}  /  {action:"clarify_withdraw", share_id, id}
+ *   POST {action:"note_save", share_id, body, id?}     a clinician review note; an edit is a new version
+ *   POST {action:"notes_mine"}                          the doctor's own notes, also after a share ended
+ *   POST {action:"ai_feedback", share_id, index, category, fact_ids, comment?}   evaluation data only; nothing trains on it
  * Every one of these re-checks in the database that the share is active, belongs to this doctor, the doctor is verified,
  * and the item is the share's patient's and within what was shared. Nothing is stored; medical content is never logged.
  *
@@ -58,6 +63,8 @@ export async function briefOn(env = process.env, fetchImpl = fetch) {
   return st.flags.doctor_brief === true;
 }
 const SOURCE_KINDS = new Set(["lab", "record", "medicine", "prescription", "document", "page"]);
+const ANNOTATABLE = new Set(["lab", "record", "medicine", "prescription", "document"]);
+export const FEEDBACK = Object.freeze(["correct", "incorrect_fact", "missing_info", "misleading", "wrong_source", "poor_priority"]);
 
 const userCache = new Map();
 async function verifiedUser(token, { env, fetchImpl }) {
@@ -159,6 +166,38 @@ export default async function handler(req, context, { env = process.env, fetchIm
       if (r && r.ok === false) return done(action, json({ error: r.error || "incomplete", missing: r.missing || [] }, 400));
       return done(action, json({ application: await db.rpc("practitioner_get", { p_user: uid }) }));
     }
+    // The doctor's own work on a share (20261215000000_doctor_pilot): mark a fact reviewed or confirmed, record a
+    // clinician correction (the original record is never changed), ask the patient a question, write a review note
+    // (every edit is a new version), rate an AI overview statement. Each re-checks the share, the doctor's verification and
+    // the item's scope in the database; text the doctor writes is never logged.
+    if (["fact_review", "clarify", "clarify_withdraw", "note_save", "notes_mine", "ai_feedback"].includes(action)) {
+      if (!(await sharingOn(env, fetchImpl)) || !(await briefOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "The doctor brief isn't available yet." }, 503));
+      if (action === "notes_mine") return done(action, json({ items: (await db.rpc("clinician_notes_mine", { p_doctor: uid })) || [] }));
+      if (!UUID.test(String(body.share_id || ""))) return done(action, json({ error: "invalid" }, 400));
+      const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+      const factOk = (k, id) => ANNOTATABLE.has(k) && UUID.test(String(id || ""));
+      let rpcName, p;
+      if (action === "fact_review") {
+        if (!factOk(body.kind, body.id) || !["reviewed", "confirmed", "correction"].includes(body.review)) return done(action, json({ error: "invalid" }, 400));
+        rpcName = "brief_fact_review"; p = { kind: body.kind, id: body.id, action: body.review, correction: str(body.correction, 500), comment: str(body.comment, 500) };
+      } else if (action === "clarify") {
+        if (body.kind != null && !factOk(body.kind, body.id)) return done(action, json({ error: "invalid" }, 400));
+        rpcName = "brief_clarify"; p = { kind: body.kind || "", id: body.kind ? body.id : "", question: str(body.question, 500) };
+      } else if (action === "clarify_withdraw") {
+        if (!UUID.test(String(body.id || ""))) return done(action, json({ error: "invalid" }, 400));
+        rpcName = "brief_clarify"; p = { action: "withdraw", id: body.id };
+      } else if (action === "note_save") {
+        if (body.id != null && !UUID.test(String(body.id))) return done(action, json({ error: "invalid" }, 400));
+        if (typeof body.body !== "string" || body.body.length > 4000) return done(action, json({ error: "invalid", message: "A note can be at most 4000 characters." }, 400));
+        rpcName = "clinician_note_save"; p = { id: body.id || "", body: body.body };
+      } else {
+        if (!FEEDBACK.includes(body.category) || !Number.isInteger(body.index)) return done(action, json({ error: "invalid" }, 400));
+        rpcName = "brief_ai_feedback_add"; p = { index: body.index, category: body.category, comment: str(body.comment, 500), version: BRIEF_VERSION, model: str(body.model, 80),
+          fact_ids: (Array.isArray(body.fact_ids) ? body.fact_ids : []).filter((x) => typeof x === "string" && /^[a-z0-9_-]{1,40}$/i.test(x)).slice(0, 12) };
+      }
+      const out = await db.rpc(rpcName, { p_doctor: uid, p_share: body.share_id, p });
+      return done(action, json(action === "ai_feedback" ? { ok: true } : { annotations: out }), { kind: body.kind || null, review: body.review || null, category: body.category || null });
+    }
     if (["brief", "brief_overview", "brief_source"].includes(action)) {
       if (!(await sharingOn(env, fetchImpl)) || !(await briefOn(env, fetchImpl))) return done(action, json({ error: "switched_off", message: "The doctor brief isn't available yet." }, 503));
       if (!UUID.test(String(body.share_id || ""))) return done(action, json({ error: "invalid" }, 400));
@@ -177,7 +216,9 @@ export default async function handler(req, context, { env = process.env, fetchIm
       const brief = buildBrief(data);
       const buildMs = Date.now() - t2;
       if (action === "brief") {
-        const res = json({ brief });
+        // the doctor's own reviews, questions and notes on this share, shown beside the facts (never merged into them)
+        let annotations = null; try { annotations = await db.rpc("brief_annotations", { p_doctor: uid, p_share: body.share_id }); } catch (e) { if (e && e.code !== "not_installed") throw e; }
+        const res = json({ brief, annotations });
         return done(action, res, { facts: brief.counts.facts, clarify: brief.counts.clarify, db_ms: dbMs, build_ms: buildMs });
       }
       // The AI overview: one bounded request, only the brief's own facts as input, every statement checked; never repaired.
@@ -210,7 +251,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
     return done("unknown", json({ error: "invalid_action" }, 400));
   } catch (e) {
     const code = (e && e.code) || "server_error";
-    if (code === "invalid") return done("db", json({ error: "invalid", message: e.message && /can not|cannot|at most|qualification|only a verified|please confirm|the city|yes or no|whether to be listed/i.test(e.message) ? e.message : "That wasn't accepted." }, 400));
+    if (code === "invalid") return done("db", json({ error: "invalid", message: e.message && /can not|cannot|at most|qualification|only a verified|please confirm|the city|yes or no|whether to be listed|write the|the note must|reason|closed|withdrawn/i.test(e.message) ? e.message : "That wasn't accepted." }, 400));
     if (code === "not_found") return done("db", json({ error: "not_found", message: "This share has ended or doesn't exist." }, 404));
     if (code === "forbidden") return done("db", json({ error: "forbidden", message: "Only a verified doctor can do this, and only for what was shared." }, 403));
     if (code === "not_installed") return done("db", json({ error: "not_configured", message: "Doctor sign-up isn't set up on this site yet." }, 503));

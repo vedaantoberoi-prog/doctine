@@ -28,6 +28,7 @@ function database() {
     if (url.endsWith("/rpc/public_settings")) return ok({ flags: { record_sharing: true }, maintenance: { on: false }, announcements: [] });
     if (url.endsWith("/rpc/rate_limit_hit")) return ok([{ allowed: true, hits: 1, reset_at: new Date(Date.now() + 6e5).toISOString() }]);
     st.calls.push({ fn: url.split("/rpc/")[1], body });
+    if (url.endsWith("/rpc/patient_clinician_items")) return ok({ questions: [], notes: [] });
     if (url.endsWith("/rpc/share_list")) return ok(list());
     if (url.endsWith("/rpc/share_lookup")) return body.p_code === CODE ? ok(DOCTOR) : err("P0002", 404);
     if (url.endsWith("/rpc/share_create")) {

@@ -64,7 +64,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith("/rpc/admin_practitioner_document")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ path: "c0000000-0000-0000-0000-00000000d0c1/a b.pdf", mime: "application/pdf", file_name: "reg.pdf" })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.includes("/storage/v1/object/sign/practitioner-credentials/")) return new Response(JSON.stringify({ signedURL: "/object/sign/practitioner-credentials/x.pdf?token=fictional" }));
   if (url.endsWith("/rpc/admin_practitioner_transition")) return body.p_actor === body.p_user ? new Response(JSON.stringify({ code: "42501" }), { status: 403 })
-    : body.p_to === "VERIFIED" && !(body.p_evidence && body.p_evidence.matched && body.p_evidence.matched.active) ? new Response(JSON.stringify({ code: "22023" }), { status: 400 }) : new Response(JSON.stringify({ ok: true, status: body.p_to, got: body }));
+    : body.p_to === "VERIFIED" && !(body.p_evidence && body.p_evidence.registration_matched && body.p_evidence.registration_matched.active && body.p_evidence.checks.qualification === "verified") ? new Response(JSON.stringify({ code: "22023" }), { status: 400 }) : new Response(JSON.stringify({ ok: true, status: body.p_to, got: body }));
   if (url.endsWith("/rpc/admin_ai_traces")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ days: body.p_days, total: 0 })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/rpc/ai_provider_check_add")) return new Response("true");
   if (url.endsWith("/rpc/admin_ai_chat_activity")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ replies: 12, failed: 1, errors: { ai_timeout: 1 }, context: { server: 9, none: 4 }, hourly: [] })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
@@ -332,10 +332,13 @@ await test("doctor verification: list filter, 60-second credential links, eviden
   assert.equal((await read(await post(admin, tok("analyst"), { action: "doctor_document", id: "c0000000-0000-0000-0000-00000000d0c1", doc: "c0000000-0000-0000-0000-0000000000f1" }, "10.4.0.6"))).status, 403);
   calls = [];
   const v = await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "c0000000-0000-0000-0000-00000000d0c1", to: "VERIFIED", reason: "Checked on the register",
-    evidence: { register: "nmr", register_name: "National Medical Register", checked_on: "2026-11-26", matched: { name: true, registration_number: true, council: true, active: true, photo_id: true, extra: "x" }, injected: "<script>" } }, "10.4.0.7"));
+    evidence: { register: "upir", register_name: "NMC portal", checked_on: "2026-11-26", registration_matched: { name: true, registration_number: true, council: true, active: true, extra: "x" },
+      checks: { identity: "verified", registration: "verified", qualification: "verified", contact: "verified", specialty: "self_declared", wishful: "verified" }, documents_reviewed: ["c0000000-0000-0000-0000-0000000000f1"], injected: "<script>" } }, "10.4.0.7"));
   assert.equal(v.status, 200); const sent = v.j.data.got.p_evidence;
-  assert.deepEqual(Object.keys(sent.matched).sort(), ["active", "council", "name", "photo_id", "registration_number"]); assert.equal(sent.injected, undefined, "only known evidence fields reach the database");
-  assert.equal((await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "c0000000-0000-0000-0000-00000000d0c1", to: "VERIFIED", reason: "x", evidence: { matched: { active: "yes" } } }, "10.4.0.8"))).status, 400, "'yes' is not true");
+  assert.deepEqual(Object.keys(sent.registration_matched).sort(), ["active", "council", "name", "registration_number"]); assert.equal(sent.injected, undefined, "only known evidence fields reach the database");
+  assert.deepEqual(Object.keys(sent.checks).sort(), ["contact", "identity", "qualification", "registration", "specialty"], "only the five checks");
+  assert.equal((await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "c0000000-0000-0000-0000-00000000d0c1", to: "VERIFIED", reason: "x", evidence: { registration_matched: { active: "yes" }, checks: { qualification: "yes" } } }, "10.4.0.8"))).status, 400, "'yes' is not true, and an unknown check value becomes not_checked");
+  assert.equal((await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "c0000000-0000-0000-0000-00000000d0c1", to: "VERIFIED", reason: "x", evidence: { documents_reviewed: ["../etc/passwd"] } }, "10.4.0.81"))).status, 400, "document ids must be ids");
   assert.equal((await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "c0000000-0000-0000-0000-00000000d0c1", to: "APPROVED" }, "10.4.0.9"))).status, 400, "unknown statuses are refused before the database");
   assert.equal((await read(await post(admin, tok("owner"), { action: "doctor_set_status", id: "a0000000-0000-0000-0000-000000000001", to: "REJECTED", reason: "trying my own" }, "10.4.1.0"))).status, 403, "never your own application");
 });

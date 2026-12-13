@@ -19,7 +19,7 @@ const test = async (name, fn) => { try { await fn(); passed++; results.push({ na
 
 console.log("doctor verification rules");
 await test("the code's transition list is exactly the database's", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/20261126000000_doctor_onboarding.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../supabase/migrations/20261215000000_doctor_pilot.sql", import.meta.url), "utf8");
   const block = sql.slice(sql.indexOf("-- transitions:begin"), sql.indexOf("-- transitions:end"));
   const fromSql = [...block.matchAll(/\('([A-Z_]+)', '([A-Z_]+)', '([a-z]+)'\)/g)].map((m) => m.slice(1, 4).join(">")).sort();
   assert.deepEqual(fromSql, TRANSITION_LIST.map((t) => t.join(">")).sort());
@@ -29,7 +29,7 @@ await test("only staff verify; doctors only submit; nobody jumps straight to VER
   assert.ok(canMove("NOT_STARTED", "DOCUMENTS_SUBMITTED", "doctor"));
   assert.ok(!canMove("NOT_STARTED", "VERIFIED", "doctor")); assert.ok(!canMove("DOCUMENTS_SUBMITTED", "VERIFIED", "staff"), "a review must start first");
   assert.ok(!TRANSITION_LIST.some(([, t, b]) => t === "VERIFIED" && b !== "staff"));
-  assert.deepEqual(staffMoves("UNDER_REVIEW").sort(), ["DOCUMENTS_SUBMITTED", "REJECTED", "VERIFIED"]);
+  assert.deepEqual(staffMoves("UNDER_REVIEW").sort(), ["DOCUMENTS_SUBMITTED", "INFO_REQUIRED", "REJECTED", "VERIFIED"]);
   assert.ok(canMove("VERIFIED", "EXPIRED_REQUIRES_REVERIFICATION", "system") && canMove("EXPIRED_REQUIRES_REVERIFICATION", "DOCUMENTS_SUBMITTED", "doctor"));
 });
 await test("profile cleaning: trims, uppercases the registration number, and refuses values outside the lists", () => {

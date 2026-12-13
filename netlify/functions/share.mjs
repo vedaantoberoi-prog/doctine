@@ -6,6 +6,7 @@
  *   POST {action:"lookup", code}         the verified doctor behind a code: name, registration number, council
  *   POST {action:"create", code, scopes, days, purpose, note, confirm:true}
  *   POST {action:"revoke", id}           stop a share now
+ *   POST {action:"answer", id, answer}   answer a doctor's question (GET also returns doctors' questions and review notes)
  * With the `doctor_directory` switch on as well (20261214000000_doctor_directory):
  *   POST {action:"directory", specialty, language, city, q, offset}   verified doctors who chose to be listed, A–Z
  *   POST {action:"directory_doctor", id}                              one listed doctor's card (by directory id)
@@ -86,7 +87,11 @@ export default async function handler(req, context, { env = process.env, fetchIm
   const rate = await checkRate(req, context, "share", { env, fetchImpl });
   if (!rate.allowed) return done("rate", refused(rate, { error: rate.error, retry_after: rate.retryAfter }));
   try {
-    if (req.method === "GET") return done("list", json({ ...(await rpc("share_list", { p_patient: uid })), options: OPTIONS, directory: await directoryOn(env, fetchImpl) }));
+    if (req.method === "GET") {
+      // questions doctors asked and their review notes (20261215000000_doctor_pilot); absent until that migration is applied
+      let clinician = null; try { clinician = await rpc("patient_clinician_items", { p_patient: uid }); } catch (e) { if (!e || e.code !== "not_installed") throw e; }
+      return done("list", json({ ...(await rpc("share_list", { p_patient: uid })), clinician, options: OPTIONS, directory: await directoryOn(env, fetchImpl) }));
+    }
     const parsed = await readJson(req, 8_000);
     if (parsed.error) return done("body", json({ error: "invalid" }, parsed.status));
     const b = parsed.body && typeof parsed.body === "object" && !Array.isArray(parsed.body) ? parsed.body : {};
@@ -116,6 +121,11 @@ export default async function handler(req, context, { env = process.env, fetchIm
       catch (e) { if (rest.doctor && e && e.code === "not_found") return done("create", json({ error: "not_found", message: "This doctor isn't listed any more." }, 404)); throw e; }
       return done("create", json({ ok: true, ...(await rpc("share_list", { p_patient: uid })) }), { via: rest.doctor ? "directory" : "code", scopes: rest.scopes.length, days: rest.days, report_text: rest.report_text, ai_summary: rest.ai_summary });
     }
+    if (b.action === "answer") {
+      if (!UUID.test(String(b.id || "")) || typeof b.answer !== "string" || !b.answer.trim() || b.answer.length > 1000) return done("answer", json({ error: "invalid", message: "Write an answer of up to 1000 characters." }, 400));
+      try { return done("answer", json({ clinician: await rpc("patient_clarification_answer", { p_patient: uid, p_id: b.id, p_answer: b.answer }) })); }
+      catch (e) { if (e && e.code === "not_found") return done("answer", json({ error: "not_found", message: "That question isn't there any more." }, 404)); throw e; }
+    }
     if (b.action === "revoke") {
       if (!UUID.test(String(b.id || ""))) return done("revoke", json({ error: "invalid" }, 400));
       await rpc("share_revoke", { p_patient: uid, p_id: b.id });
@@ -125,7 +135,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   } catch (e) {
     const code = (e && e.code) || "server_error";
     if (code === "not_found") return done("db", json({ error: "not_found", message: "No verified doctor has that code. Check it with your doctor." }, 404));
-    if (code === "invalid") return done("db", json({ error: "invalid", message: /already sharing|at most|please confirm|1, 7 or 30|too long|report text/i.test(e.message || "") ? e.message : "That wasn't accepted." }, 400));
+    if (code === "invalid") return done("db", json({ error: "invalid", message: /already sharing|at most|please confirm|1, 7 or 30|too long|report text|closed|write an answer/i.test(e.message || "") ? e.message : "That wasn't accepted." }, 400));
     if (code === "not_installed") return done("db", json({ error: "not_configured", message: "Sharing isn't set up on this site yet." }, 503));
     return done("error", json({ error: "server_error" }, 500), { code });
   }

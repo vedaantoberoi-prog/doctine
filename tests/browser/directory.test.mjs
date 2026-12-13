@@ -37,6 +37,7 @@ function database(listed = DOCS) {
     if (url.endsWith("/rpc/public_settings")) return ok({ flags: { record_sharing: true, doctor_directory: true }, maintenance: { on: false }, announcements: [] });
     if (url.endsWith("/rpc/rate_limit_hit")) return ok([{ allowed: true, hits: 1, reset_at: new Date(Date.now() + 6e5).toISOString() }]);
     st.calls.push({ fn: url.split("/rpc/")[1], body });
+    if (url.endsWith("/rpc/patient_clinician_items")) return ok({ questions: [], notes: [] });
     if (url.endsWith("/rpc/share_list")) return ok({ shares: st.shares.map((s) => ({ ...s, active: true, opened: 0 })), access: [] });
     if (url.endsWith("/rpc/directory_search")) {
       const p = body.p, hit = vis().filter((d) => (!p.specialty || d.specialties.includes(p.specialty)) && (!p.language || d.languages.includes(p.language)) && (!p.city || d.city.toLowerCase().includes(p.city.toLowerCase())) && (!p.q || d.name.toLowerCase().includes(p.q.toLowerCase())));

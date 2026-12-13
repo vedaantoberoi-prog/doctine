@@ -58,6 +58,8 @@ function sim({ sharing = true, directory = true, onboarding = true } = {}) {
     if (url.endsWith("/rpc/public_settings")) return ok({ flags: { record_sharing: sharing, doctor_onboarding: onboarding, doctor_brief: false, doctor_directory: directory }, maintenance: { on: false }, announcements: [] });
     if (url.endsWith("/rpc/rate_limit_hit")) return ok([{ allowed: true, hits: 1, reset_at: new Date(Date.now() + 6e5).toISOString() }]);
     if (url.endsWith("/rpc/share_list")) return ok({ shares: [], access: [] });
+    if (url.endsWith("/rpc/patient_clinician_items")) return ok({ questions: [], notes: [] });
+    if (url.endsWith("/rpc/brief_annotations")) return ok({ reviews: [], clarifications: [], notes: [] });
     if (url.endsWith("/rpc/directory_search")) return ok({ doctors: [CARD], total: 1, offset: body.p.offset, limit: 20, specialties: ["General physician"], languages: ["English"] });
     if (url.endsWith("/rpc/directory_doctor")) return body.p_id === DIR_ID ? ok({ ...CARD, already_sharing: false }) : err("P0002", 404, "not found");
     if (url.endsWith("/rpc/share_create")) return body.p.doctor === GONE_ID ? err("P0002", 404, "not found") : ok({ ok: true, id: "x" });

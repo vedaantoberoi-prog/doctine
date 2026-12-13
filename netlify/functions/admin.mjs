@@ -21,7 +21,7 @@ import { buildReport, toCsv, toPdf, REPORTS } from "../lib/reports.mjs";
 import { infrastructure } from "../lib/orchestrator/info.mjs";
 import { linkSecret } from "../lib/guardian/links.mjs";
 import { deliveryAdapter } from "../lib/guardian/delivery.mjs";
-import { STATUSES as DOCTOR_STATUSES } from "../lib/doctors/verification.mjs";
+import { STATUSES as DOCTOR_STATUSES, CHECKS as DOCTOR_CHECKS } from "../lib/doctors/verification.mjs";
 import { RELEASE_STATUS } from "../lib/release-status.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -230,9 +230,14 @@ const ACTIONS = {
   doctor_set_status: (uid, b, rid) => {
     if (!DOCTOR_STATUSES.includes(b.to)) throw httpError(400, "invalid");
     const e = b.evidence && typeof b.evidence === "object" && !Array.isArray(b.evidence) ? b.evidence : null;
-    const m = e && e.matched && typeof e.matched === "object" ? e.matched : {};
+    // Five separate checks (20261215000000_doctor_pilot); only known values pass through, and the database decides.
+    const m = e && e.registration_matched && typeof e.registration_matched === "object" ? e.registration_matched : {};
+    const c = e && e.checks && typeof e.checks === "object" ? e.checks : {};
     const evidence = e ? { register: s(e.register, 20), register_name: s(e.register_name, 120), checked_on: s(e.checked_on, 10), register_reference: s(e.register_reference, 200), notes: s(e.notes, 1000),
-      matched: Object.fromEntries(["name", "registration_number", "council", "active", "photo_id"].map((k) => [k, m[k] === true])) } : null;
+      not_verified: s(e.not_verified, 1000),
+      registration_matched: Object.fromEntries(["name", "registration_number", "council", "active"].map((k) => [k, m[k] === true])),
+      checks: Object.fromEntries(Object.entries(DOCTOR_CHECKS).map(([k, d]) => [k, d.values.includes(c[k]) ? c[k] : "not_checked"])),
+      documents_reviewed: (Array.isArray(e.documents_reviewed) ? e.documents_reviewed : []).slice(0, 20).map((x) => uuid(x)).filter(Boolean) } : null;
     return rpc("admin_practitioner_transition", { p_actor: uid, p_user: uuid(b.id), p_to: b.to, p_reason: s(b.reason, 1000) || null, p_evidence: evidence, p_request: rid });
   },
   // pilot accounts for the records assistant (Founder only; add/remove audited with a reason)

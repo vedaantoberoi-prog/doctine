@@ -1296,11 +1296,11 @@ VIEWS.alerts = async (v, seq) => {
 };
 
 /* Doctor network (phase 1): verification queue. Credential files open through 60-second links; every opening is logged. */
-const DOC_ST = { NOT_STARTED: ["Not submitted", "none"], DOCUMENTS_SUBMITTED: ["Submitted", "info"], UNDER_REVIEW: ["Under review", "warn"], VERIFIED: ["Verified", "good"],
+const DOC_ST = { NOT_STARTED: ["Not submitted", "none"], DOCUMENTS_SUBMITTED: ["Submitted", "info"], UNDER_REVIEW: ["Under review", "warn"], INFO_REQUIRED: ["More information needed", "warn"], VERIFIED: ["Verified", "good"],
   REJECTED: ["Not verified", "bad"], SUSPENDED: ["Suspended", "bad"], EXPIRED_REQUIRES_REVERIFICATION: ["Needs re-verification", "warn"] };
 // Cosmetic copy of the allowed staff moves; the database enforces the real list (netlify/lib/doctors/verification.mjs).
-const DOC_MOVES = { DOCUMENTS_SUBMITTED: [["UNDER_REVIEW", "Start review"], ["REJECTED", "Reject"]],
-  UNDER_REVIEW: [["VERIFIED", "Verify…"], ["REJECTED", "Reject"], ["DOCUMENTS_SUBMITTED", "Return to queue"]],
+const DOC_MOVES = { DOCUMENTS_SUBMITTED: [["UNDER_REVIEW", "Start review"], ["INFO_REQUIRED", "Ask for more information"], ["REJECTED", "Reject"]],
+  UNDER_REVIEW: [["VERIFIED", "Verify…"], ["INFO_REQUIRED", "Ask for more information"], ["REJECTED", "Reject"], ["DOCUMENTS_SUBMITTED", "Return to queue"]],
   VERIFIED: [["SUSPENDED", "Suspend"], ["EXPIRED_REQUIRES_REVERIFICATION", "Require re-verification"]], SUSPENDED: [["VERIFIED", "Reinstate"], ["REJECTED", "Reject"]] };
 const DOC_KIND = { registration_certificate: "Registration certificate", degree_certificate: "Degree certificate", photo_id: "Photo ID", other: "Other" };
 const docSt = (k) => { const [t, c] = DOC_ST[k] || [k, "none"]; return `<span class="st ${c}">${esc(t)}</span>`; };
@@ -1351,6 +1351,7 @@ async function openDoctor(id, after) {
     if (to === "VERIFIED" && p.status === "UNDER_REVIEW") payload = await verifyBox(p);
     else {
       const txt = { UNDER_REVIEW: ["Start the review?", "Shows the doctor that a reviewer is checking their application."], REJECTED: ["Mark as not verified?", "The doctor sees your reason and can correct their details and submit again."],
+        INFO_REQUIRED: ["Ask the doctor for more information?", "The doctor sees your note, can update their details or documents, and submits again. Say exactly what is missing."],
         DOCUMENTS_SUBMITTED: ["Return to the queue?", "Puts the application back in the waiting list (for example if someone else should review it). The doctor sees the reason."],
         SUSPENDED: ["Suspend this doctor's verification?", "Use when something needs investigating (a complaint, a register change). The doctor sees the reason."],
         EXPIRED_REQUIRES_REVERIFICATION: ["Require re-verification now?", "The doctor must submit again and be checked against the register again."], VERIFIED: ["Reinstate verification?", "Restores the earlier verification until its original expiry date. Check the register again first."] }[to];
@@ -1362,20 +1363,37 @@ async function openDoctor(id, after) {
     catch (e) { toast(e.code === "invalid" ? "Not accepted: check the reason (10+ characters) and, for a verification, every evidence item." : e.code === "forbidden" ? "Your permissions don't allow this (or it's your own application)." : ERR[e.code] || "Not changed.", true); }
   });
 }
+// Verification records five separate checks and the documents reviewed (20261215000000_doctor_pilot). Identity,
+// registration, qualification and contact details must each be verified (Telemedicine Practice Guidelines 2020, 5.2);
+// the specialty is verified or recorded as self-declared, and patients are told which. The database enforces this.
+const V_CHECKS = [["identity", "Identity", "The photo ID belongs to the applicant (name and photo)."], ["registration", "Medical registration", "On the register: name, number, council and active status match (tick each below)."],
+  ["qualification", "Qualification", "The degree certificate matches the qualification declared (and the register, where it shows it)."], ["contact", "Contact details", "The account email is confirmed; any phone given was checked."]];
 function verifyBox(p) {
   return new Promise((res) => {
     const d = document.createElement("dialog"); const today = new Date(Date.now() + IST).toISOString().slice(0, 10);
-    const isNmc = /National Medical Commission/.test(p.registration_council || "");
-    d.innerHTML = `<form method="dialog" style="max-width:560px"><h3>Verify ${esc(p.full_name || "this doctor")}</h3>
-      <p style="color:var(--ink-2);margin:0 0 8px">Record what you checked on the official register. Every item must be true; if anything doesn't match, reject with a reason instead.</p>
-      <label class="f">Register checked</label><div class="row"><label class="row" style="gap:6px"><input type="radio" name="reg" value="nmr" ${isNmc ? "checked" : ""}> NMC National Medical Register</label><label class="row" style="gap:6px"><input type="radio" name="reg" value="state_council" ${isNmc ? "" : "checked"}> State Medical Council register</label></div>
-      <label class="f" for="vrn">Register name</label><input id="vrn" maxlength="120" value="${esc(p.registration_council || "")}">
+    const docs = (p.documents || []).filter((x) => !x.removed_at);
+    const sel = (k, opts) => `<select id="vc-${k}" data-ck="${k}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>`;
+    const ok3 = [["not_checked", "Not checked"], ["verified", "Verified"], ["not_verified", "Could not verify"]];
+    d.innerHTML = `<form method="dialog" style="max-width:620px"><h3>Verify ${esc(p.full_name || "this doctor")}</h3>
+      <p style="color:var(--ink-2);margin:0 0 8px">Record each check separately. Identity, registration, qualification and contact details must all be verified; if one can't be, ask for more information or reject instead. You are the one deciding: nothing here is automatic.</p>
+      <label class="f">Official source checked</label><div style="display:flex;flex-direction:column;gap:4px">
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="upir" checked> NMC Unified Pan-India Registration Portal: Search Doctor (upir.nmc.org.in/search-doctor)</label>
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="nmr"> NMC National Medical Register</label>
+        <label class="row" style="gap:6px"><input type="radio" name="reg" value="state_council"> State Medical Council register</label></div>
+      <label class="f" for="vrn">Register name as shown</label><input id="vrn" maxlength="120" value="${esc(p.registration_council || "")}">
       <label class="f" for="vdt">Date checked (IST)</label><input id="vdt" type="date" value="${today}" max="${today}">
-      <label class="f" for="vref">Register reference (record ID or page address, optional)</label><input id="vref" maxlength="200">
+      <label class="f" for="vref">Register reference (record ID or NMR ID, optional)</label><input id="vref" maxlength="200">
       <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">On the register, I confirmed</legend>
-        ${[["name", `the name matches: ${esc(p.full_name || "—")}`], ["registration_number", `the registration number matches: ${esc(p.registration_number || "—")}`], ["council", `the council matches: ${esc(p.registration_council || "—")}`], ["active", "the registration is active (not suspended, removed or lapsed)"], ["photo_id", "the photo ID belongs to the same person (name, photo)"]].map(([k, t]) => `<label class="row" style="gap:8px;align-items:flex-start;margin:4px 0"><input type="checkbox" data-m="${k}"> <span>${t}</span></label>`).join("")}</fieldset>
+        ${[["name", `the name matches: ${esc(p.full_name || "—")}`], ["registration_number", `the registration number matches: ${esc(p.registration_number || "—")}`], ["council", `the council matches: ${esc(p.registration_council || "—")}`], ["active", "the registration is active (not suspended, removed or lapsed)"]].map(
+          ([k, t]) => `<label class="row" style="gap:6px;align-items:flex-start"><input type="checkbox" data-m="${k}"> <span>${t}</span></label>`).join("")}</fieldset>
+      <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">The five checks</legend>
+        ${V_CHECKS.map(([k, t, h]) => `<div class="row" style="justify-content:space-between;gap:8px;margin-top:6px"><label for="vc-${k}"><b>${t}</b><div class="hint" style="margin:0">${esc(h)}</div></label>${sel(k, ok3)}</div>`).join("")}
+        <div class="row" style="justify-content:space-between;gap:8px;margin-top:6px"><label for="vc-specialty"><b>Specialty</b> <span class="muted">${esc((p.specialties || []).join(", ") || "none declared")}</span><div class="hint" style="margin:0">Verified only if a postgraduate degree or the register supports it; otherwise patients see it as self-declared.</div></label>${sel("specialty", [["self_declared", "Self-declared"], ["verified", "Verified"]])}</div></fieldset>
+      <fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="f">Documents I reviewed</legend>
+        ${docs.length ? docs.map((x) => `<label class="row" style="gap:6px"><input type="checkbox" data-doc="${esc(x.id)}"> ${esc(DOC_KIND[x.kind] || x.kind)}: ${esc(x.file_name)}</label>`).join("") : `<p class="hint">No files on this application.</p>`}</fieldset>
+      <label class="f" for="vnv">What could not be verified (shown to later reviewers)</label><textarea id="vnv" maxlength="1000" placeholder="For example: specialty not checked, self-declared."></textarea>
       <label class="f" for="vnotes">Notes (optional)</label><textarea id="vnotes" maxlength="1000" placeholder="Anything a later reviewer should know. No patient details."></textarea>
-      <p class="err" id="verr" role="alert"></p><p class="hint">Verification lasts 12 months. Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
+      <p class="err" id="verr" role="alert"></p><p class="hint">Verification lasts 12 months; the next review is due then. Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="vc">Cancel</button><button class="btn primary" id="vo">Verify</button></div></form>`;
     document.body.appendChild(d); d.showModal();
     const done = (val) => { d.close(); d.remove(); res(val); };
@@ -1383,11 +1401,18 @@ function verifyBox(p) {
     d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
     $("form", d).onsubmit = (e) => {
       e.preventDefault();
-      const matched = Object.fromEntries($$("[data-m]", d).map((x) => [x.dataset.m, x.checked]));
-      const ev = { register: ($("input[name=reg]:checked", d) || {}).value, register_name: $("#vrn", d).value.trim(), checked_on: $("#vdt", d).value, register_reference: $("#vref", d).value.trim(), notes: $("#vnotes", d).value.trim(), matched };
-      if (Object.values(matched).some((x) => !x)) { $("#verr", d).textContent = "Every item must be confirmed on the register. If one doesn't match, reject instead."; return; }
-      if (ev.register_name.length < 3 || !ev.checked_on) { $("#verr", d).textContent = "Give the register's name and the date you checked it."; return; }
-      done({ evidence: ev, reason: "Registration checked on " + ev.register_name + " on " + ev.checked_on });
+      const registration_matched = Object.fromEntries($$("[data-m]", d).map((x) => [x.dataset.m, x.checked]));
+      const checks = Object.fromEntries($$("[data-ck]", d).map((x) => [x.dataset.ck, x.value]));
+      const documents_reviewed = $$("[data-doc]", d).filter((x) => x.checked).map((x) => x.dataset.doc);
+      const ev = { register: ($("input[name=reg]:checked", d) || {}).value, register_name: $("#vrn", d).value.trim(), checked_on: $("#vdt", d).value, register_reference: $("#vref", d).value.trim(),
+        notes: $("#vnotes", d).value.trim(), not_verified: $("#vnv", d).value.trim(), registration_matched, checks, documents_reviewed };
+      const err = (t) => { $("#verr", d).textContent = t; };
+      if (Object.values(registration_matched).some((x) => !x)) return err("Every register item must be confirmed. If one doesn't match, ask for more information or reject instead.");
+      if (V_CHECKS.some(([k]) => checks[k] !== "verified")) return err("Identity, registration, qualification and contact details must each be verified. If one can't be, don't verify.");
+      const kinds = new Set(docs.filter((x) => documents_reviewed.includes(x.id)).map((x) => x.kind));
+      if (!["registration_certificate", "degree_certificate", "photo_id"].every((k) => kinds.has(k))) return err("Tick the registration certificate, degree certificate and photo ID you reviewed.");
+      if (ev.register_name.length < 3 || !ev.checked_on) return err("Give the register's name and the date you checked it.");
+      done({ evidence: ev, reason: "Verified: checked on " + ev.register_name + " on " + ev.checked_on });
     };
   });
 }

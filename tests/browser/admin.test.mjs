@@ -110,7 +110,7 @@ function data(action, body) {
     doctors: { counts: { DOCUMENTS_SUBMITTED: 1, UNDER_REVIEW: 1, VERIFIED: 0 }, items: [{ user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", full_name: "Dr Asha Fictional", status: "UNDER_REVIEW", registration_council: "Maharashtra Medical Council", specialties: ["General physician"], submitted_at: iso(now - 864e5), updated_at: iso(now), expires_at: null, documents: 3 }] },
     doctor: { user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", status: "UNDER_REVIEW", full_name: "Dr Asha Fictional", registration_number: "MMC/2010/12345", registration_council: "Maharashtra Medical Council", registration_year: 2010,
       qualifications: [{ degree: "MBBS", institution: "Fictional Medical College", year: 2009 }], specialties: ["General physician"], languages: ["English"], consultation_modes: ["video"], experience_years: 12, bio: null, declaration_at: iso(now - 864e5),
-      documents: [{ id: "f3000000-0000-0000-0000-0000000000d1", kind: "photo_id", file_name: "id.pdf", mime: "application/pdf", size_bytes: 120000, sha256: "a".repeat(64), uploaded_at: iso(now - 864e5), removed_at: null }],
+      documents: [["d1", "photo_id", "id.pdf"], ["d2", "registration_certificate", "reg.pdf"], ["d3", "degree_certificate", "mbbs.pdf"]].map(([i, kind, file_name]) => ({ id: "f3000000-0000-0000-0000-0000000000" + i, kind, file_name, mime: "application/pdf", size_bytes: 120000, sha256: "a".repeat(64), uploaded_at: iso(now - 864e5), removed_at: null })),
       history: [{ from: "NOT_STARTED", to: "DOCUMENTS_SUBMITTED", by: "doctor", reason: null, at: iso(now - 864e5), actor_email: "dr.asha.fictional@example.test", evidence: null }], self: false, can_verify: ROLE.perms.includes("doctors.verify") },
     sharing_summary: { available: true, active_shares: 2, shares_30d: 3, stopped_30d: 1, openings_30d: 7 },
     doctor_set_status: { ok: true, status: body.to }, doctor_document: { url: BASE + "/robots.txt", mime: "application/pdf", file_name: "id.pdf", expires_in: 60 },
@@ -472,12 +472,20 @@ check("doctor verification: the queue lists applications with their status", (aw
 await pg.click("tr[data-doc]"); await pg.waitForSelector(".drawer [data-to=VERIFIED]");
 check("…the application shows registration details to check, files, history and the allowed actions", /MMC\/2010\/12345/.test(await text(pg, ".drawer")) && !!(await pg.$(".drawer [data-open]")) && !!(await pg.$(".drawer [data-to=REJECTED]")) && !(await pg.$(".drawer [data-to=SUSPENDED]")));
 await pg.click(".drawer [data-to=VERIFIED]"); await pg.waitForSelector("dialog [data-m]");
+check("…the dialog offers the NMC portal's Search Doctor as the default source, five separate checks and the documents reviewed", (await pg.isChecked("dialog input[name=reg][value=upir]")) && (await pg.$$("dialog [data-ck]")).length === 5 && (await pg.$$("dialog [data-doc]")).length === 3);
 await pg.click("dialog #vo"); await pg.waitForTimeout(150);
-check("…verifying refuses until every item is confirmed on the register (nothing sent)", (await text(pg, "#verr")).includes("Every item") && !log.calls.some((c) => c.action === "doctor_set_status"));
-for (const k of ["name", "registration_number", "council", "active", "photo_id"]) await pg.check(`dialog [data-m=${k}]`);
-await pg.fill("dialog #vref", "fictional record 12345"); await pg.click("dialog #vo"); await settle(pg);
+check("…verifying refuses until every register item is confirmed (nothing sent)", (await text(pg, "#verr")).includes("Every register item") && !log.calls.some((c) => c.action === "doctor_set_status"));
+for (const k of ["name", "registration_number", "council", "active"]) await pg.check(`dialog [data-m=${k}]`);
+await pg.click("dialog #vo"); await pg.waitForTimeout(150);
+check("…then until identity, registration, qualification and contact are each marked verified", (await text(pg, "#verr")).includes("must each be verified") && !log.calls.some((c) => c.action === "doctor_set_status"));
+for (const k of ["identity", "registration", "qualification", "contact"]) await pg.selectOption(`dialog [data-ck=${k}]`, "verified");
+await pg.click("dialog #vo"); await pg.waitForTimeout(150);
+check("…then until the three documents reviewed are ticked", (await text(pg, "#verr")).includes("documents") && !log.calls.some((c) => c.action === "doctor_set_status"));
+for (const el of await pg.$$("dialog [data-doc]")) await el.check();
+await pg.fill("dialog #vref", "fictional record 12345"); await pg.fill("dialog #vnv", "Specialty self-declared"); await pg.click("dialog #vo"); await settle(pg);
 const vs = log.calls.find((c) => c.action === "doctor_set_status");
-check("…and then sends the evidence with the change", !!vs && vs.to === "VERIFIED" && vs.evidence && Object.values(vs.evidence.matched).every((x) => x === true) && vs.evidence.register === "state_council" && vs.evidence.register_reference === "fictional record 12345" && /^\d{4}-\d{2}-\d{2}$/.test(vs.evidence.checked_on));
+check("…and then sends the evidence with the change", !!vs && vs.to === "VERIFIED" && vs.evidence && Object.values(vs.evidence.registration_matched).every((x) => x === true) && vs.evidence.register === "upir" && vs.evidence.register_reference === "fictional record 12345"
+  && vs.evidence.checks.specialty === "self_declared" && vs.evidence.checks.qualification === "verified" && vs.evidence.documents_reviewed.length === 3 && vs.evidence.not_verified === "Specialty self-declared" && /^\d{4}-\d{2}-\d{2}$/.test(vs.evidence.checked_on));
 await ctx.close();
 ({ ctx, pg, log } = await open("product@example.test"));
 check("doctor verification is hidden from a Co-Founder without doctors.view", !(await navKeys(pg)).includes("doctors"));

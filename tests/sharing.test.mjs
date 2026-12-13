@@ -62,6 +62,8 @@ function sim({ sharing = true, onboarding = true, brief = true, aiAllowed = true
     if (url.endsWith("/rpc/doctor_brief_source")) return body.p_kind === "page" ? err("42501", 403, "the patient did not share report text") : ok({ kind: body.p_kind, item: { id: body.p_id }, document: null });
     if (url.endsWith("/rpc/rate_limit_hit")) return ok([{ allowed: true, hits: 1, reset_at: new Date(Date.now() + 6e5).toISOString() }]);
     if (url.endsWith("/rpc/share_list")) return ok({ shares: [], access: [] });
+    if (url.endsWith("/rpc/patient_clinician_items")) return ok({ questions: [], notes: [] });
+    if (url.endsWith("/rpc/brief_annotations")) return ok({ reviews: [], clarifications: [], notes: [] });
     if (url.endsWith("/rpc/share_lookup")) return body.p_code === "ABCDEFGHJK" ? ok({ name: "Dr Meera Fictional", registration_number: "DMC/12345", verified: true }) : err("P0002", 404);
     if (url.endsWith("/rpc/share_create")) return body.p.scopes.includes("labs") ? err("22023", 400, "you are already sharing with this doctor; stop that share first to change it") : ok({ ok: true, id: "x" });
     if (url.endsWith("/rpc/share_revoke")) return ok({ ok: true });

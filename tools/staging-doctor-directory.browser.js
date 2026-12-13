@@ -1,7 +1,9 @@
 /**
  * Doctine · staging run of the doctor directory, through the DEPLOYED staging endpoints. Run in a tab on the STAGING
  * site (it refuses any other host). Synthetic people only; every account it creates is deleted at the end. It never
- * prints tokens or passwords, and it never navigates away (so nothing it holds is lost mid-run).
+ * prints tokens or passwords, and it never navigates away (so nothing it holds is lost mid-run). Don't open the staging
+ * site in another tab of the browser pane during a run: it replaces this tab and the in-memory sign-ins are lost.
+ * Results of the 14 Dec 2026 run: docs/DOCTOR_DIRECTORY.md.
  *
  *   1. await DDIR.setup()     → synthetic patients P and Q, doctors D (will list) and E (verified, never lists), reviewer R
  *   2. A reviewer verifies D and E on the STAGING database (admin_practitioner_transition; evidence says no real register

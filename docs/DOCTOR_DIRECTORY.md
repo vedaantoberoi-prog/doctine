@@ -63,6 +63,34 @@ test results or documents, no extras unless ticked.
 - Browser: `tests/browser/directory.test.mjs` (32 checks), patient and doctor sides, 390 px.
 - Staging: `tools/staging-doctor-directory.browser.js` (results below).
 
+## Staging run (14 Dec 2026 IST, commit e5df286)
+
+Migration applied to the staging database only (fingerprint checked; switch off, nobody listed, browsers can't call the
+functions). For the run the switches `doctor_onboarding`, `record_sharing` and `doctor_directory` were on; afterwards all
+four doctor switches were off again. Synthetic people only: patients P, Q and T, doctors D (lists) and E (verified, never
+lists), reviewer R; verification evidence was labelled "SYNTHETIC STAGING TEST - no real register was checked".
+
+API run, 31 of 31 passed: listing refused without confirmation and with a markup city; D listed with a city; the patient
+finds D and not E; cards carry registration details and no account id, email, code or consultation modes; filters
+(city any case, language, specialty); an over-long search refused; the database function refused to a browser (403);
+profile by directory id with markup returned as text; unknown id and account id both 404; D doesn't see themselves; the
+share from the directory (no code, no extras), a second share refused, "already sharing" shown; D sees exactly that
+patient; unlisting hides D from search, profile and sharing by id while the existing share continues; suspension unlists
+(history: `system:false:No longer verified (SUSPENDED)`) and D can't re-list; reinstatement leaves D unlisted until D
+chooses again. Search took 640 ms.
+
+Screen on the deployed site, 8 of 8 passed: a synthetic patient made through the page's own sign-up form saw "Or find a
+verified doctor" under the code box with the A–Z / no-rating / no-booking wording, found D only, saw the registration,
+council and year, languages, city and experience, saw the About markup as text, chose D, shared test results and saw D
+under "Sharing now"; no script errors. (The doctor's listing card was tested in the browser suite, not on staging.)
+
+Clean-up: all 7 synthetic accounts deleted through `/api/account` (5 of them after a throwaway password was set on the
+staging database, because opening the page in a second tab replaced the run's tab and its in-memory sign-ins); afterwards
+0 synthetic users, practitioners, listing events, shares, orphaned admin rows or orphaned files. Security advisor: no new
+warnings (the 8 existing ones are user-callable functions such as `feedback_submit`).
+
+Lesson for the next run: keep everything in one tab and never open the staging site in another tab during a run.
+
 ## Before production
 
 1. Counsel: the listing consent text above, and whether showing registration details to all signed-in users needs

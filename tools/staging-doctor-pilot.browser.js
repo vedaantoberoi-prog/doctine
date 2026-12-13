@@ -16,7 +16,9 @@
  *   (reviewer suspends D)        19
  *   await PILOT.afterSuspension() 20   D is out of the directory and can do nothing
  *   await PILOT.cleanup()               every account deleted through /api/account
- * Results: PILOT.checks.
+ * Screens: put PILOT.creds('d') / ('p') in localStorage for a second tab opened with the browser's own new-tab action
+ * (never a navigation of this tab), sign in through each page's own form there, then remove them. Results of the 14 Dec
+ * 2026 run: docs/DOCTOR_PILOT.md §7. Results: PILOT.checks.
  */
 (() => {
   if (!/^doctine-staging\.pages\.dev$|^[0-9a-f]{8}\.doctine-staging\.pages\.dev$/.test(location.hostname)) throw new Error("staging only");

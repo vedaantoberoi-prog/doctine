@@ -135,6 +135,48 @@ refused); malicious text in questions, notes, profiles and report text (rendered
 Prompt injection is mitigated, not solved: the overview never sees document titles or report text, and every statement
 is checked against facts before display.
 
-## 7. Staging pilot
+## 7. Staging pilot (14 Dec 2026, deployed commit ce2fdf2 + the database fix in c0f9ccf)
 
-See the results section added after the run.
+Synthetic people only: patient P, another patient Q, doctor D, reviewer R (verification evidence labelled
+"SYNTHETIC STAGING TEST - no real register was checked"). For the run the switches `doctor_onboarding`, `record_sharing`,
+`doctor_brief` and `doctor_directory` were on; `consultation_requests` stayed off; afterwards all were off.
+The reviewer acted on the staging database with `admin_practitioner_transition` (the admin console needs two-step
+sign-in, which a synthetic reviewer can't complete); the screens were the deployed staging pages in a real browser,
+signed in through their own sign-in forms. No AI was called (the patient didn't allow an AI overview).
+
+API run: 29 checks, 28 passed, 1 failed then fixed:
+- **Step 3 failed first**: the reviewer's "more information needed" note was not saved, so the doctor saw no reason
+  (`practitioner_move` kept reasons only for the older states). The database tests hadn't caught it because their
+  shared `expect` helper treated a NULL result as a pass. Fixed in the migration (c0f9ccf), the helper now requires
+  true in all 16 test files (only the two new files had been hiding a problem), re-applied to staging, and step 3 passed.
+- Steps 1–5 and 7–20 passed: two incomplete verifications refused (qualification not checked; only one document
+  named); verified with the five checks; listed with consent; found and opened in the directory (specialty
+  self-declared, no consultations, no account id or email); shared medicines, test results and documents (not
+  allergies); the doctor saw only that; brief and sources opened, the unshared allergy refused (403); unread document
+  and unchecked value flagged; question, clinician correction (original value 8.1 unchanged), note v1→v2; another
+  account refused; the patient saw the question, the note and each action in their access history, another patient
+  saw nothing; the doctor saw the answer; after the patient stopped sharing, the brief, source, question, note and
+  review were all refused on the next request (404 ×5) while the doctor could still read their own note; after
+  suspension the doctor left the directory, couldn't list, read notes (404) or see patients (403), and nobody could
+  share with them from the directory (404). Brief opened in under a second.
+
+Screens on the deployed site: 17 of 17 passed:
+- doctor (/doctor/, signed in through its form): the listing card (Listed, since when, Pune; specialty
+  "self-declared, not checked by Doctine"; "aren't Doctine employees or recommendations"; "consultations and
+  appointments aren't available"); the status naming the four checks; the brief without allergies; the question and
+  correction beside the HbA1c value with the original shown; note version 2; Mark reviewed on the medicine; a general
+  question sent; the note saved from the screen as version 3; no script errors;
+- patient (/, signed in through its form): "From your doctors" with both questions and who asked, the latest note
+  marked edited and "Not a consultation, diagnosis or prescription"; "Who opened what" naming the summary, a record,
+  the question, the review and the note; the answer sent from the screen and shown as Answered; the directory card
+  (self-declared specialty, not employees or recommendations, no booking); "already sharing" instead of a second share;
+  no script errors.
+
+Clean-up: all 4 accounts deleted through `/api/account`; afterwards 0 synthetic users, practitioners, shares,
+questions, notes, reviews, AI feedback, consultation requests, listing events, orphaned admin rows, documents or
+files; the temporary sign-in details kept in the staging tab's storage were removed. Security advisor: no new
+warnings.
+
+Not run in this stage: the paid live medical evaluation of the chat (AI credit about $4); the AI overview and AI
+feedback against the real model (covered by the browser and server tests with the real checker); the admin console's
+verification dialog on the deployed site (two-step sign-in; covered by the browser test).

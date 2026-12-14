@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=8f918757a5">
+<link rel="stylesheet" href="/assets/site.css?v=ff1ac6f393">
 <link rel="canonical" href="https://doctine.com/research/multimodal/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
@@ -20,6 +20,7 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Doctine: your health has a history.">
 <meta name="twitter:card" content="summary_large_image">
+<script src="/assets/demos.js?v=5e55d58bb6" defer></script>
 <script type="application/ld+json" data-gen="crumbs">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://doctine.com/research/multimodal/#page","url":"https://doctine.com/research/multimodal/","name":"Multimodal health research · Doctine","description":"Combining structured records, laboratory results, images, wearable signals, patient reports, clinical notes and genetic information: what each adds, what can go wrong, and the checks each needs.","inLanguage":"en-IN","isPartOf":{"@id":"https://doctine.com/#site"},"publisher":{"@id":"https://doctine.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://doctine.com/"},{"@type":"ListItem","position":2,"name":"Research","item":"https://doctine.com/research/"},{"@type":"ListItem","position":3,"name":"Multimodal health","item":"https://doctine.com/research/multimodal/"}]}]}</script>
 </head>
 <body>
@@ -144,24 +145,37 @@
         <p class="eyebrow">Multimodal health intelligence <span class="status research" data-cap="multimodal">Research direction</span></p>
         <h1 id="page-title">Different kinds of health data need different kinds of care.</h1>
         <p class="lede">A complete picture of health would combine many kinds of information. Each one has its own errors and its own standard of evidence, and combining them adds new ones.</p>
+        <p class="page-q"><strong>The question:</strong> What does combining laboratory results, history, medicines, clinical notes, device readings, reported symptoms, imaging reports and genetic information add, and what errors does combining them introduce?</p>
     </div>
   </section>
 
+  <section class="section" aria-labelledby="brief-title">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">In brief</p>
+        <h2 id="brief-title">This programme, in six questions.</h2>
+        <p class="muted small">Every Doctine research page answers the same questions, so programmes can be compared. The detail follows below.</p>
+      </div>
+      <div>
+        <ul class="reqs">
+          <li><b>The question</b><span>What does combining laboratory results, history, medicines, clinical notes, device readings, reported symptoms, imaging reports and genetic information add, and what errors does combining them introduce?</span></li>
+          <li><b>Why it matters</b><span>Clinicians already combine many sources. A record that keeps each source distinct, with its origin, could support that work if the errors are controlled.</span></li>
+          <li><b>What is known</b><span>WHO's 2024 guidance on large multi-modal models in health describes potential benefits alongside risks such as false or biased outputs and over-reliance on automation.</span></li>
+          <li><b>Data it would need</b><span>Each source with its origin, date and method; consent for each kind of data; and clinician-labelled test cases for any combined use.</span></li>
+          <li><b>Scientific limits</b><span>Errors compound across sources; missing data is rarely random; a combination needs its own validation, not only each part.</span></li>
+          <li><b>Validation required</b><span>Accuracy for each source, then for the combination, on held-out cases reviewed by clinicians, with results by subgroup and monitoring after any release.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+
   <section class="section" aria-labelledby="types-title">
     <div class="wrap">
-      <div class="section-head"><p class="eyebrow">Seven kinds of data</p><h2 id="types-title">What each adds, and what it needs.</h2></div>
-      <div class="table-wrap"><table class="stack-table matrix">
-        <thead><tr><th>Data</th><th>What it adds</th><th>What can go wrong</th><th>Checks it needs</th><th>In Doctine</th></tr></thead>
-        <tbody>
-          <tr><td>Structured records</td><td data-label="What it adds">Diagnoses, allergies, medicines with dates</td><td data-label="What can go wrong">Out of date; copied without source</td><td data-label="Checks it needs">Source and date on every item; stopped versus current</td><td data-label="In Doctine"><span class="status now" data-cap="records">Available now</span></td></tr>
-          <tr><td>Laboratory results</td><td data-label="What it adds">Measured values over time</td><td data-label="What can go wrong">Misread documents; unit or method changes</td><td data-label="Checks it needs">Person's confirmation; units and ranges kept</td><td data-label="In Doctine"><span class="status now" data-cap="documents">Available now</span></td></tr>
-          <tr><td>Medical images</td><td data-label="What it adds">Scans and X-rays</td><td data-label="What can go wrong">Interpretation needs specialists</td><td data-label="Checks it needs">Radiologist reports, not raw image analysis</td><td data-label="In Doctine"><span class="status later" data-cap="integrations">Planned</span></td></tr>
-          <tr><td>Wearable signals</td><td data-label="What it adds">Frequent, everyday measurements</td><td data-label="What can go wrong">Device error; fit; missing context</td><td data-label="Checks it needs">Device and accuracy recorded; never diagnostic alone</td><td data-label="In Doctine"><span class="status later" data-cap="wearables">Planned</span></td></tr>
-          <tr><td>Patient-reported information</td><td data-label="What it adds">Symptoms, habits, family history</td><td data-label="What can go wrong">Memory; uncertainty</td><td data-label="Checks it needs">Labelled as reported</td><td data-label="In Doctine"><span class="status now" data-cap="family-history">Available now</span></td></tr>
-          <tr><td>Clinical notes</td><td data-label="What it adds">A clinician's judgement</td><td data-label="What can go wrong">Shorthand; context lost</td><td data-label="Checks it needs">Authored and signed; kept as written</td><td data-label="In Doctine"><span class="status later" data-cap="clinician-notes">Planned</span></td></tr>
-          <tr><td>Genetic information</td><td data-label="What it adds">Inherited variation</td><td data-label="What can go wrong">Uncertain significance; privacy</td><td data-label="Checks it needs">Accredited labs, counselling, specific consent</td><td data-label="In Doctine"><span class="status research" data-cap="genetic-data">Research direction</span></td></tr>
-        </tbody>
-      </table></div>
+      <div class="section-head"><p class="eyebrow">Explore</p><h2 id="types-title">Seven kinds of data, seven kinds of care.</h2>
+      <p class="muted">Each kind of information has its own way of being wrong. Choose one to see a fictional example, what it adds and the checks it needs before it can be combined with anything else.</p></div>
+      <div class="seq-tabs" role="tablist" aria-label="Kinds of health data" data-tabs hidden style="grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))"><button type="button" role="tab" id="mmt-1" aria-controls="mmp-1" aria-selected="true"><span class="n">Kind 1</span><b>Records</b></button><button type="button" role="tab" id="mmt-2" aria-controls="mmp-2" aria-selected="false" tabindex="-1"><span class="n">Kind 2</span><b>Lab results</b></button><button type="button" role="tab" id="mmt-3" aria-controls="mmp-3" aria-selected="false" tabindex="-1"><span class="n">Kind 3</span><b>Readings</b></button><button type="button" role="tab" id="mmt-4" aria-controls="mmp-4" aria-selected="false" tabindex="-1"><span class="n">Kind 4</span><b>Reported</b></button><button type="button" role="tab" id="mmt-5" aria-controls="mmp-5" aria-selected="false" tabindex="-1"><span class="n">Kind 5</span><b>Imaging</b></button><button type="button" role="tab" id="mmt-6" aria-controls="mmp-6" aria-selected="false" tabindex="-1"><span class="n">Kind 6</span><b>Notes</b></button><button type="button" role="tab" id="mmt-7" aria-controls="mmp-7" aria-selected="false" tabindex="-1"><span class="n">Kind 7</span><b>Genetic</b></button></div>
+      <section class="seq-panel" id="mmp-1" role="tabpanel" aria-labelledby="mmt-1"><div><h3>Structured history <span class="status now" data-cap="records">Available now</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Entry</dt><dd>Allergy: penicillin</dd></div><div><dt>Recorded</dt><dd>12 Mar 2024</dd></div><div><dt>Source</dt><dd>Entered by the person</dd></div></dl></div><div><p><strong>What it adds:</strong> Diagnoses, allergies and medicines with dates: the frame everything else is read against.</p><p><strong>What can go wrong:</strong> Entries go out of date, or are copied forward without saying where they came from.</p><p><strong>Checks it needs:</strong> A source and date on every item; current and stopped kept apart.</p></div></section><section class="seq-panel" id="mmp-2" role="tabpanel" aria-labelledby="mmt-2"><div><h3>Laboratory results <span class="status now" data-cap="documents">Available now</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Test</dt><dd>HbA1c</dd></div><div><dt>Value</dt><dd>6.1 %</dd></div><div><dt>Printed range</dt><dd>4.0–5.6 %</dd></div><div><dt>Source</dt><dd>Read from a report, checked by the person</dd></div></dl></div><div><p><strong>What it adds:</strong> Measured values that can be followed over time.</p><p><strong>What can go wrong:</strong> Software misreads a document; units or methods change between laboratories.</p><p><strong>Checks it needs:</strong> The person confirms each value against the original; units, ranges and laboratory kept.</p></div></section><section class="seq-panel" id="mmp-3" role="tabpanel" aria-labelledby="mmt-3"><div><h3>Device and home readings <span class="status now" data-cap="vitals">Available now</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Reading</dt><dd>Blood pressure 128/82 mmHg</dd></div><div><dt>Taken</dt><dd>07:40, seated</dd></div><div><dt>Source</dt><dd>Entered by the person</dd></div></dl></div><div><p><strong>What it adds:</strong> Frequent everyday measurements between clinic visits.</p><p><strong>What can go wrong:</strong> Device error, cuff size, posture and timing; connected wearables add their own estimates.</p><p><strong>Checks it needs:</strong> Device and method recorded; never treated as a diagnosis. Connected wearables are planned, not built.</p></div></section><section class="seq-panel" id="mmp-4" role="tabpanel" aria-labelledby="mmt-4"><div><h3>Patient-reported information <span class="status now" data-cap="family-history">Available now</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Entry</dt><dd>Father: heart attack at 52</dd></div><div><dt>Status</dt><dd>Reported, not confirmed</dd></div></dl></div><div><p><strong>What it adds:</strong> Symptoms, habits and family history that no test records.</p><p><strong>What can go wrong:</strong> Memory is imperfect, and relatives' histories are often second-hand.</p><p><strong>Checks it needs:</strong> Labelled as reported, apart from anything a clinician confirmed.</p></div></section><section class="seq-panel" id="mmp-5" role="tabpanel" aria-labelledby="mmt-5"><div><h3>Imaging reports <span class="status now" data-cap="documents">Available now</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Document</dt><dd>Chest X-ray report</dd></div><div><dt>Kept as</dt><dd>The radiologist's written report</dd></div><div><dt>Images</dt><dd>Not read by Doctine</dd></div></dl></div><div><p><strong>What it adds:</strong> A specialist's description of a scan or X-ray.</p><p><strong>What can go wrong:</strong> Reading images needs trained specialists; a summary can lose the radiologist's qualifications.</p><p><strong>Checks it needs:</strong> The written report is kept as issued. Doctine doesn't analyse the images themselves.</p></div></section><section class="seq-panel" id="mmp-6" role="tabpanel" aria-labelledby="mmt-6"><div><h3>Clinical notes <span class="status later" data-cap="clinician-notes">Planned</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Entry</dt><dd>Assessment by a verified doctor</dd></div><div><dt>Status</dt><dd>Signed by its author</dd></div></dl></div><div><p><strong>What it adds:</strong> A clinician's judgement, which no measurement replaces.</p><p><strong>What can go wrong:</strong> Shorthand and lost context.</p><p><strong>Checks it needs:</strong> Authored and signed by the doctor, kept as written. Not yet possible in Doctine.</p></div></section><section class="seq-panel" id="mmp-7" role="tabpanel" aria-labelledby="mmt-7"><div><h3>Genetic information <span class="status research" data-cap="genetic-data">Research direction</span></h3><p class="muted small">Fictional example, as it would sit in a record:</p><dl class="kv"><div><dt>Document</dt><dd>Laboratory genetic report</dd></div><div><dt>Interpreted by Doctine</dt><dd>No</dd></div></dl></div><div><p><strong>What it adds:</strong> Inherited variation that can matter for some conditions and medicines.</p><p><strong>What can go wrong:</strong> Many variants are of uncertain significance; results identify relatives too.</p><p><strong>Checks it needs:</strong> Accredited laboratories, genetic counselling and specific consent. A research direction only.</p></div></section>
     </div>
   </section>
 
@@ -179,6 +193,19 @@
           <li>AI that reads many kinds of data can sound confident when it shouldn't. WHO's guidance on large multi-modal models names false outputs and automation bias as risks.</li>
         </ul>
       </div>
+    </div>
+  </section>
+
+    <section class="section" aria-labelledby="have-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Status</p>
+        <h2 id="have-title">What exists, and what doesn't yet.</h2>
+      </div>
+        <div class="two-col">
+          <div><h3>What Doctine has today</h3><ul class="ticks"><li>Records, laboratory results and reported history, each kept with its source. <span class="status now" data-cap="records">Available now</span></li><li>Answers that say which records they used. <span class="status now" data-cap="source-attribution">Available now</span></li></ul></div>
+          <div><h3>What remains unbuilt</h3><ul class="not-list"><li>No combined analysis of different data types. <span class="status research" data-cap="multimodal">Research direction</span></li><li>No doctor-written notes in the record. <span class="status later" data-cap="clinician-notes">Planned</span></li><li>No wearable or genetic data. <span class="status later" data-cap="wearables">Planned</span></li></ul></div>
+        </div>
     </div>
   </section>
 

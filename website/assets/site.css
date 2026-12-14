@@ -506,6 +506,8 @@ html.rv main > section:not(.hero) > .wrap.in { opacity: 1; transform: none; }
 .page-hero .eyebrow { color: #9CC2BC; }
 .page-hero h1 { color: #FFFFFF; font-size: clamp(2.4rem, 6vw, 4.4rem); max-width: 16ch; margin-bottom: var(--s5); }
 .page-hero .lede { color: #DAE2EC; max-width: 40rem; }
+.page-hero .page-q { color: #DAE2EC; max-width: 40rem; margin-top: var(--s4); padding-left: var(--s4); border-left: 2px solid #8DB5AE; }
+.page-hero .page-q strong { color: #FFFFFF; }
 .page-hero .actions { margin-top: var(--s6); }
 .page-hero a:not(.btn) { color: #FFFFFF; }
 .page-hero .btn.ghost { color: #FFFFFF; border-color: rgba(255,255,255,.55); }

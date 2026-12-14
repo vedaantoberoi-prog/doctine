@@ -764,3 +764,38 @@ main > section.page-hero, main > section.cta-band { background-color: var(--band
 }
 /* The series chart keeps a readable size on phones and scrolls inside its own frame */
 @media (max-width: 599px) { #series-ctx { overflow-x: auto; margin-inline: calc(-1 * var(--s3)); } #series-ctx svg { min-width: 540px; } }
+
+/* ---- Institutional evolution (Dec 2026): key-value readouts, references, have/not-yet, research programme grid ---- */
+.kv { display: grid; gap: 0; margin: 0 0 var(--s4); border-top: 1px solid var(--line); }
+.kv > div { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.kv dt { color: var(--ink-soft); }
+.kv dd { margin: 0; font-weight: 600; color: var(--ink-strong); font-variant-numeric: tabular-nums slashed-zero; text-align: right; }
+.seq-panel .paper { margin-bottom: var(--s4); overflow-x: auto; white-space: pre; }
+.refs { margin: 0; padding-left: 1.4rem; display: grid; gap: var(--s3); }
+.refs li { padding-left: .25rem; }
+.refs a { overflow-wrap: anywhere; }
+.two-col { display: grid; gap: var(--s6); }
+@media (min-width: 800px) { .two-col { grid-template-columns: 1fr 1fr; } }
+.two-col h3 { font: 500 1.35rem/1.25 var(--serif); margin: 0 0 var(--s4); }
+.prog-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+@media (min-width: 720px) { .prog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s6); } }
+@media (min-width: 1100px) { .prog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.prog-grid li { border-bottom: 1px solid var(--line); }
+.prog-grid a { display: grid; gap: var(--s2); padding: var(--s5) 0; color: var(--ink); text-decoration: none; height: 100%; }
+.prog-grid a:hover h3 { text-decoration: underline; text-underline-offset: .2em; }
+.prog-grid h3 { font: 500 1.3rem/1.25 var(--serif); margin: 0; }
+.prog-grid p { margin: 0; color: var(--ink-soft); }
+.prog-grid .status { justify-self: start; }
+/* Long navigation groups open as two columns, centred under the navigation rather than under their own button */
+@media (min-width: 861px) {
+  .nav { position: relative; }
+  .nav-group:has(.nav-panel.wide) { position: static; }
+  .nav-panel.wide { width: min(46rem, calc(100vw - 2rem)); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nav-panel.wide .nav-lead { grid-column: 1 / -1; }
+}
+.prog-tag { justify-self: start; font: 600 .6875rem/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); padding: .3rem 0; }
+.seq-panel > div { min-width: 0; }
+/* Anything marked hidden stays hidden, whatever its display rule (tab panels set display:grid, which beat the
+   browser's own [hidden] style and left every panel showing) */
+[hidden] { display: none !important; }
+.demo-frame + p { margin-top: var(--s4); }

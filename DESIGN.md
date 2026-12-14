@@ -112,3 +112,17 @@ It has no cross or heart, works at 16px, and has a one-colour version.
   changes an element's shape.
 - Tap targets ≥ 40px; no horizontal scrolling from 320px up (tested).
 - `prefers-reduced-motion` disables smooth scrolling and transitions.
+
+## Institutional components (December 2026)
+
+- **Tabbed explorers** (`[data-tabs]` + `.seq-tabs`/`.seq-panel`, driven by `website/assets/demos.js`): step-by-step
+  explanations such as the consultation journey, the DNA explainer, the architecture and the report reader. Every
+  panel is readable without script; with script one panel shows at a time. Tab labels are one or two words so they
+  never wrap; the panel heading carries the full title. Each step that describes a capability carries its status.
+- **Research programme grid** (`.prog-grid`): one card per programme, status first, then the question it asks.
+- **Readouts** (`.kv`): label and value rows with tabular numbers, for fictional examples and measured results.
+- **References** (`.refs`): numbered, with the source's domain visible; only checked links, never invented ones.
+- **Have / not yet** (`.two-col`): what exists beside what remains unbuilt, on every research page.
+- **Navigation**: long groups open as a two-column panel centred under the navigation.
+- **Research pages** follow one structure: question, why it matters, what is known, data needed, limits, what
+  Doctine has and hasn't built, validation required, references, and a status label.

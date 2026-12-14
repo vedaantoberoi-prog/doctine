@@ -166,5 +166,9 @@
   "health-models": {
     "status": "research",
     "name": "Specialised health models"
+  },
+  "specialists": {
+    "status": "later",
+    "name": "Specialist care through Doctine"
   }
 }

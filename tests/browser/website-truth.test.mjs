@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const root = fileURLToPath(new URL("../../website/", import.meta.url));
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/ai/", "/connected-care/", "/doctors/", "/preventive-health/", "/family-health/", "/genomics/", "/research/", "/trust/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 700) : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(join(root, p, "index.html"), "utf8")]));
 const status = JSON.parse(readFileSync(join(root, "status.json"), "utf8"));
@@ -37,10 +37,10 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
     }
   }
   check("every status label on every page comes from status.json, in its own colour and words", bad.length === 0, bad.join(" | "));
-  const NOT_AVAILABLE = ["sharing", "doctor-network", "doctor-brief", "directory", "consult-requests", "guardian", "consultations", "booking", "payments", "prescriptions", "clinician-notes", "family-accounts", "integrations", "wearables", "knowledge", "ecosystem", "longitudinal", "risk-models", "genomics", "pgx", "clinical-review"];
+  const NOT_AVAILABLE = ["sharing", "doctor-network", "doctor-brief", "directory", "consult-requests", "guardian", "consultations", "booking", "payments", "prescriptions", "clinician-notes", "family-accounts", "integrations", "wearables", "knowledge", "ecosystem", "longitudinal", "risk-models", "genomics", "pgx", "clinical-review", "doctor-review", "audio-consultations", "video-consultations", "monitoring", "genetic-data", "cardiometabolic", "multimodal", "health-models"];
   const wrong = NOT_AVAILABLE.filter((k) => !status[k] || status[k].status === "now");
   check("capabilities verified as not available (production, 14 Dec 2026) are not marked available", wrong.length === 0, wrong.join(" "));
-  check("research capabilities are labelled research, not planned or available", ["longitudinal", "risk-models", "genomics", "pgx"].every((k) => status[k].status === "research"));
+  check("research capabilities are labelled research, not planned or available", ["longitudinal", "risk-models", "genomics", "pgx", "genetic-data", "cardiometabolic", "multimodal", "health-models"].every((k) => status[k].status === "research"));
   const strays = PAGES.filter((p) => /Available now/.test(html[p].replace(/<span class="status[^>]*>Available now<\/span>|<small data-cap="[\w-]+">Available now<\/small>|<text[^>]* data-cap="[\w-]+">Available now<\/text>/g, "")));
   const tabs = [...html["/"].matchAll(/<small data-cap="([\w-]+)">([^<]*)<\/small>/g)];
   const svgWords = PAGES.flatMap((p) => [...html[p].matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => [...m[0].matchAll(/<text([^>]*)>(Available now|In development|Research direction|Planned)<\/text>/g)].filter((t) => !/data-cap=/.test(t[1])).map((t) => `${p}: ${t[2]}`)));
@@ -64,13 +64,13 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   check("claims about predicting disease, decoding DNA, AI that learns from everyone or prevents all illness appear only as denials", found.length === 0, found.join(" | "));
   const promo = PAGES.flatMap((p) => [...html[p].matchAll(/<a [^>]*class="btn[^"]*"[^>]*>([^<]*)/g)].map((m) => [p, m[1]])).filter(([, t]) => /\b(book|booking|consult(ation)? now|waitlist|wait list|pre-?order|subscribe)\b/i.test(t));
   check("no button offers booking, a consultation or a waitlist", promo.length === 0, promo.map(([p, t]) => `${p}: ${t}`).join(" | "));
-  check("no form collects anything on the public website", !PAGES.some((p) => /<form[\s>]|<input[\s>]|<textarea[\s>]/.test(html[p])));
+  check("no form collects anything on the public website (a demonstration's slider, with no name and no form, is the only input)", !PAGES.some((p) => /<form[\s>]|<textarea[\s>]|<select[\s>]|<input(?![^>]*type="range")[\s>]|<input[^>]*\bname=/.test(html[p])));
 }
 
 // ---- fictional data is labelled --------------------------------------------------------------------------------------
 {
   const unlabelled = [];
-  for (const p of PAGES) for (const m of html[p].matchAll(/<figure class="fig[\s\S]*?<\/figure>|<div class="demo[\s\S]*?<p class="demo-note">[\s\S]*?<\/p>/g)) {
+  for (const p of PAGES) for (const m of html[p].matchAll(/<figure class="fig[\s\S]*?<\/figure>|<div class="demo[\s\S]*?<p class="demo-note">[\s\S]*?<\/p>|<div class="demo-frame"[\s\S]*?<\/(?:ol|svg)>/g)) {
     const t = m[0].replace(/<[^>]+>/g, " ");
     if (/\d/.test(t.replace(/viewBox[^>]*/g, "")) && !/fictional|made-up|made up|illustration/i.test(t)) unlabelled.push(`${p}: ${t.replace(/\s+/g, " ").trim().slice(0, 60)}`);
   }

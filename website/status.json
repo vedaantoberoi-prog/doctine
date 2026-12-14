@@ -1,33 +1,170 @@
 {
-  "_about": "Doctine feature status: the single source for every status label on doctine.com. tools/build-website.mjs writes each <span class=\"status\" data-cap=\"key\"> from this file. Change a status here only after checking production (switch on, used, verified). Verified against production on 2026-12-14.",
-  "_labels": { "now": "Available now", "dev": "In development", "research": "Research direction", "later": "Planned" },
-  "records":          { "status": "now",      "name": "Personal health record" },
-  "profile":          { "status": "now",      "name": "Health profile" },
-  "timeline":         { "status": "now",      "name": "Health timeline" },
-  "documents":        { "status": "now",      "name": "Medical documents and reading" },
-  "medicines":        { "status": "now",      "name": "Medicines, schedules and reminders" },
-  "vitals":           { "status": "now",      "name": "Health readings and simple trends" },
-  "family-history":   { "status": "now",      "name": "Family history, as you record it" },
-  "ai":               { "status": "now",      "name": "Doctine AI" },
-  "clinical-review":  { "status": "dev",      "name": "Doctor review of Doctine AI", "label": "Not yet reviewed by a doctor" },
-  "sharing":          { "status": "dev",      "name": "Sharing your record with a verified doctor" },
-  "doctor-network":   { "status": "dev",      "name": "Doctor registration and verification" },
-  "doctor-brief":     { "status": "dev",      "name": "Patient summary for doctors, with sources" },
-  "directory":        { "status": "dev",      "name": "Directory of verified doctors" },
-  "consult-requests": { "status": "dev",      "name": "Consultation requests" },
-  "guardian":         { "status": "dev",      "name": "Guardian safety tools" },
-  "consultations":    { "status": "later",    "name": "Consultations (video, audio, chat)" },
-  "booking":          { "status": "later",    "name": "Booking, fees and availability" },
-  "payments":         { "status": "later",    "name": "Payments and payouts" },
-  "prescriptions":    { "status": "later",    "name": "Prescriptions written and signed by doctors" },
-  "clinician-notes":  { "status": "later",    "name": "Doctor-approved notes returning to your record" },
-  "family-accounts":  { "status": "later",    "name": "Linked family accounts" },
-  "integrations":     { "status": "later",    "name": "Records from labs and hospitals" },
-  "wearables":        { "status": "later",    "name": "Wearables and health devices" },
-  "knowledge":        { "status": "later",    "name": "Curated, source-linked medical knowledge" },
-  "ecosystem":        { "status": "later",    "name": "Connected care with labs, clinics and hospitals" },
-  "longitudinal":     { "status": "research", "name": "Longitudinal health patterns" },
-  "risk-models":      { "status": "research", "name": "Validated risk models" },
-  "genomics":         { "status": "research", "name": "Genomic information" },
-  "pgx":              { "status": "research", "name": "Pharmacogenomics" }
+  "_about": "Doctine feature status: the single source for every status label on doctine.com. tools/build-website.mjs writes each <span class=\"status\" data-cap=\"key\"> from this file. Change a status here only after checking production (switch on, used, verified). Verified against production on 2026-12-14 (switches, tables and code; see the website build report).",
+  "_labels": {
+    "now": "Available now",
+    "dev": "In development",
+    "research": "Research direction",
+    "later": "Planned"
+  },
+  "records": {
+    "status": "now",
+    "name": "Personal health record"
+  },
+  "profile": {
+    "status": "now",
+    "name": "Health profile"
+  },
+  "timeline": {
+    "status": "now",
+    "name": "Health timeline"
+  },
+  "documents": {
+    "status": "now",
+    "name": "Medical documents and reading"
+  },
+  "medicines": {
+    "status": "now",
+    "name": "Medicines, schedules and reminders"
+  },
+  "vitals": {
+    "status": "now",
+    "name": "Health readings and simple trends"
+  },
+  "family-history": {
+    "status": "now",
+    "name": "Family history, as you record it"
+  },
+  "ai": {
+    "status": "now",
+    "name": "Doctine AI"
+  },
+  "clinical-review": {
+    "status": "dev",
+    "name": "Doctor review of Doctine AI",
+    "label": "Not yet reviewed by a doctor"
+  },
+  "sharing": {
+    "status": "dev",
+    "name": "Sharing your record with a verified doctor"
+  },
+  "doctor-network": {
+    "status": "dev",
+    "name": "Doctor registration and verification"
+  },
+  "doctor-brief": {
+    "status": "dev",
+    "name": "Patient summary for doctors, with sources"
+  },
+  "directory": {
+    "status": "dev",
+    "name": "Directory of verified doctors"
+  },
+  "consult-requests": {
+    "status": "dev",
+    "name": "Consultation requests"
+  },
+  "guardian": {
+    "status": "dev",
+    "name": "Guardian safety tools"
+  },
+  "consultations": {
+    "status": "later",
+    "name": "Consultations (video, audio, chat)"
+  },
+  "booking": {
+    "status": "later",
+    "name": "Booking, fees and availability"
+  },
+  "payments": {
+    "status": "later",
+    "name": "Payments and payouts"
+  },
+  "prescriptions": {
+    "status": "later",
+    "name": "Prescriptions written and signed by doctors"
+  },
+  "clinician-notes": {
+    "status": "later",
+    "name": "Doctor-approved notes returning to your record"
+  },
+  "family-accounts": {
+    "status": "later",
+    "name": "Linked family accounts"
+  },
+  "integrations": {
+    "status": "later",
+    "name": "Records from labs and hospitals"
+  },
+  "wearables": {
+    "status": "later",
+    "name": "Wearables and health devices"
+  },
+  "knowledge": {
+    "status": "later",
+    "name": "Curated, source-linked medical knowledge"
+  },
+  "ecosystem": {
+    "status": "later",
+    "name": "Connected care with labs, clinics and hospitals"
+  },
+  "longitudinal": {
+    "status": "research",
+    "name": "Longitudinal health patterns"
+  },
+  "risk-models": {
+    "status": "research",
+    "name": "Validated risk models"
+  },
+  "genomics": {
+    "status": "research",
+    "name": "Genomic information"
+  },
+  "pgx": {
+    "status": "research",
+    "name": "Pharmacogenomics"
+  },
+  "confirmed-extraction": {
+    "status": "now",
+    "name": "Values confirmed by you before they're saved"
+  },
+  "ai-records": {
+    "status": "now",
+    "name": "Doctine AI using your saved records, with permission"
+  },
+  "source-attribution": {
+    "status": "now",
+    "name": "Answers that say where each fact came from"
+  },
+  "doctor-review": {
+    "status": "dev",
+    "name": "Doctor review and corrections beside the original"
+  },
+  "audio-consultations": {
+    "status": "later",
+    "name": "Live audio consultations"
+  },
+  "video-consultations": {
+    "status": "later",
+    "name": "Video consultations"
+  },
+  "monitoring": {
+    "status": "later",
+    "name": "Continuous health monitoring"
+  },
+  "genetic-data": {
+    "status": "research",
+    "name": "Genetic data in your record"
+  },
+  "cardiometabolic": {
+    "status": "research",
+    "name": "Cardiovascular and metabolic risk research"
+  },
+  "multimodal": {
+    "status": "research",
+    "name": "Multimodal health intelligence"
+  },
+  "health-models": {
+    "status": "research",
+    "name": "Specialised health models"
+  }
 }

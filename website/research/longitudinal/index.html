@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Longitudinal health research · Doctine</title>
+<meta name="description" content="Doctine's research direction in longitudinal health: following indicators over time, the data quality a series needs, and the research question it raises. An interactive demonstration with fictional values.">
+<meta name="theme-color" content="#101C2B">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
+<link rel="stylesheet" href="/assets/site.css?v=f357e76f7f">
+<link rel="canonical" href="https://doctine.com/research/longitudinal/">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta property="og:site_name" content="Doctine">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://doctine.com/research/longitudinal/">
+<meta property="og:title" content="Longitudinal health research · Doctine">
+<meta property="og:description" content="Doctine's research direction in longitudinal health: following indicators over time, the data quality a series needs, and the research question it raises. An interactive demonstration with fictional values.">
+<meta property="og:image" content="https://doctine.com/assets/brand/og-image.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Doctine: your health has a history.">
+<meta name="twitter:card" content="summary_large_image">
+<script src="/assets/demos.js?v=5e55d58bb6" defer></script>
+<script type="application/ld+json" data-gen="crumbs">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://doctine.com/research/longitudinal/#page","url":"https://doctine.com/research/longitudinal/","name":"Longitudinal health research · Doctine","description":"Doctine's research direction in longitudinal health: following indicators over time, the data quality a series needs, and the research question it raises. An interactive demonstration with fictional values.","inLanguage":"en-IN","isPartOf":{"@id":"https://doctine.com/#site"},"publisher":{"@id":"https://doctine.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://doctine.com/"},{"@type":"ListItem","position":2,"name":"Research","item":"https://doctine.com/research/"},{"@type":"ListItem","position":3,"name":"Longitudinal health","item":"https://doctine.com/research/longitudinal/"}]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Doctine home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101C2B"/><path d="M11.5 8.5v15h4.2c4.2 0 6.8-3 6.8-7.5s-2.6-7.5-6.8-7.5z" fill="none" stroke="#F3F1EB" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="7.6" r="2.3" fill="#8DB5AE"/></svg><span>Doctine</span></a>
+    <nav class="nav" aria-label="Main">
+      <details class="nav-group">
+        <summary>Platform</summary>
+        <div class="nav-panel">
+          <a class="nav-lead" href="/platform/"><b>The Doctine platform</b><span>How the record, the assistant and doctors fit together</span></a>
+          <a href="/personal-health-record/"><b>Personal health record <span class="status now" data-cap="records">Available now</span></b><span>Reports, medicines, readings and history in one place</span></a>
+          <a href="/platform/timeline/"><b>Health timeline <span class="status now" data-cap="timeline">Available now</span></b><span>Your history in date order, with every source kept</span></a>
+          <a href="/ai/"><b>Doctine AI <span class="status now" data-cap="ai">Available now</span></b><span>Answers that use your own records and say which</span></a>
+          <a href="/platform/doctor-intelligence/"><b>Doctor intelligence <span class="status dev" data-cap="doctor-brief">In development</span></b><span>A sourced summary of what you choose to share</span></a>
+        </div>
+      </details>
+      <details class="nav-group">
+        <summary>Care</summary>
+        <div class="nav-panel">
+          <a class="nav-lead" href="/connected-care/"><b>Connected care</b><span>From your record to a verified doctor and back</span></a>
+          <a href="/doctors/"><b>For doctors <span class="status dev" data-cap="doctor-network">In development</span></b><span>What Doctine is building for registered practitioners</span></a>
+          <a href="/doctors/verification/"><b>Doctor verification <span class="status dev" data-cap="doctor-network">In development</span></b><span>Five checks by a person against the official register</span></a>
+          <a href="/care/consultations/"><b>Consultations <span class="status later" data-cap="consultations">Planned</span></b><span>The intended experience, and the rules it follows</span></a>
+          <a href="/family-health/"><b>Family health <span class="status later" data-cap="family-accounts">Planned</span></b><span>Family history, each adult with their own consent</span></a>
+        </div>
+      </details>
+      <details class="nav-group" data-current="">
+        <summary>Research</summary>
+        <div class="nav-panel">
+          <a class="nav-lead" href="/research/"><b>Research and intelligence</b><span>Our research programme, stated as research</span></a>
+          <a href="/research/longitudinal/" aria-current="page"><b>Longitudinal health <span class="status research" data-cap="longitudinal">Research direction</span></b><span>Following indicators over time, not single results</span></a>
+          <a href="/research/cardiometabolic/"><b>Heart and metabolic health <span class="status research" data-cap="cardiometabolic">Research direction</span></b><span>Risk factors, risk models and what they can't do</span></a>
+          <a href="/research/multimodal/"><b>Multimodal health <span class="status research" data-cap="multimodal">Research direction</span></b><span>Why each kind of data needs its own checks</span></a>
+          <a href="/research/health-models/"><b>Future health models <span class="status research" data-cap="health-models">Research direction</span></b><span>A disciplined path to specialised models</span></a>
+          <a href="/genomics/"><b>Genomics and precision health <span class="status research" data-cap="genomics">Research direction</span></b><span>What genetic information can and can't establish</span></a>
+          <a href="/research/methodology/"><b>Methods and references</b><span>Our standards, and the guidance we follow</span></a>
+        </div>
+      </details>
+      <details class="nav-group">
+        <summary>Institution</summary>
+        <div class="nav-panel">
+          <a href="/about/"><b>About Doctine</b><span>Why we exist and how we build</span></a>
+          <a href="/partners/"><b>Institutions and partners</b><span>How hospitals, labs and researchers could work with us</span></a>
+          <a href="/trust/"><b>Trust centre</b><span>Consent, data, providers and security</span></a>
+          <a href="/trust/ai-transparency/"><b>AI transparency</b><span>What the AI is, what it sees and its limits</span></a>
+          <a href="/insights/"><b>Insights</b><span>Writing on health records and health information</span></a>
+          <a href="/contact/"><b>Contact</b><span>Support, partnerships, research and media</span></a>
+        </div>
+      </details>
+    </nav>
+    <div class="head-actions">
+      <a class="signin" href="https://app.doctine.com/">Sign in</a>
+      <a class="btn sm" href="https://app.doctine.com/">Create account</a>
+      <details class="menu">
+        <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
+        <div class="panel">
+          <p class="menu-h">Platform</p>
+          <a href="/platform/">The Doctine platform</a>
+          <a href="/personal-health-record/">Personal health record</a>
+          <a href="/platform/timeline/">Health timeline</a>
+          <a href="/ai/">Doctine AI</a>
+          <a href="/platform/doctor-intelligence/">Doctor intelligence</a>
+          <p class="menu-h">Care</p>
+          <a href="/connected-care/">Connected care</a>
+          <a href="/doctors/">For doctors</a>
+          <a href="/doctors/verification/">Doctor verification</a>
+          <a href="/care/consultations/">Consultations</a>
+          <a href="/family-health/">Family health</a>
+          <p class="menu-h">Research</p>
+          <a href="/research/">Research and intelligence</a>
+          <a href="/research/longitudinal/" aria-current="page">Longitudinal health</a>
+          <a href="/research/cardiometabolic/">Heart and metabolic health</a>
+          <a href="/research/multimodal/">Multimodal health</a>
+          <a href="/research/health-models/">Future health models</a>
+          <a href="/genomics/">Genomics and precision health</a>
+          <a href="/research/methodology/">Methods and references</a>
+          <p class="menu-h">Institution</p>
+          <a href="/about/">About Doctine</a>
+          <a href="/partners/">Institutions and partners</a>
+          <a href="/trust/">Trust centre</a>
+          <a href="/trust/ai-transparency/">AI transparency</a>
+          <a href="/medical-safety/">Medical safety</a>
+          <a href="/insights/">Insights</a>
+          <a href="/contact/">Contact</a>
+          <a href="/privacy/">Privacy</a>
+          <hr>
+          <a href="https://app.doctine.com/">Create account</a>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="page-hero scene" aria-labelledby="page-title">
+    <div class="wrap">
+      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/research/">Research</a></li><li><span aria-current="page">Longitudinal health</span></li></ol></nav>
+        <p class="eyebrow">Longitudinal biomarker research <span class="status research" data-cap="longitudinal">Research direction</span></p>
+        <h1 id="page-title">Health is a series, not a snapshot.</h1>
+        <p class="lede">Laboratory results, readings and medicines recorded over years can show change that no single result reveals. Doing that honestly needs careful data: the right dates, the same units, and the context behind each value.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="demo-title">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Try it</p>
+        <h2 id="demo-title">Watch a series build, and its caveats appear.</h2>
+        <p style="margin-top:var(--s5)" class="muted">One fictional indicator, measured once a year for eight years. Move the slider to add results, and show the context to see what a chart alone would hide.</p>
+      </div>
+      <div class="demo-frame" data-series>
+        <p class="demo-label"><b>Indicator A · fictional</b><span>Illustration, not a real test or person</span></p>
+        <div id="series-ctx">
+        <svg viewBox="0 0 620 300" role="img" aria-label="Eight fictional yearly results, all inside the reference range, rising gently; a laboratory change in year 4 and a new medicine in year 6 are marked" font-size="12.5" style="width:100%;height:auto;font-family:var(--sans)">
+          <rect x="40" y="82.0" width="560" height="126.0" class="v-band"/>
+          <text x="48" y="98.0" class="v-soft" font-size="11.5">Reference range</text>
+          <line x1="40" y1="262" x2="600" y2="262" class="v-axis"/>
+          <g class="ctx"><line x1="292" y1="40" x2="292" y2="262" class="v-axis" stroke-dasharray="3 4"/><text x="298" y="52" class="v-txt" font-size="11.5">New laboratory</text>
+            <line x1="440" y1="40" x2="440" y2="262" class="v-axis" stroke-dasharray="3 4"/><text x="446" y="70" class="v-txt" font-size="11.5">Medicine started</text></g>
+          <polyline points="70,157.6 144,149.2 218,136.6 292,145.0 366,128.2 440,115.6 514,124.0 588,107.2" data-points="70,157.6 144,149.2 218,136.6 292,145.0 366,128.2 440,115.6 514,124.0 588,107.2" class="v-accent"/>
+          <circle data-i="0" cx="70" cy="157.6" r="6" class="v-dot"/><circle data-i="1" cx="144" cy="149.2" r="6" class="v-dot"/><circle data-i="2" cx="218" cy="136.6" r="6" class="v-dot"/><circle data-i="3" cx="292" cy="145.0" r="6" class="v-dot"/><circle data-i="4" cx="366" cy="128.2" r="6" class="v-dot"/><circle data-i="5" cx="440" cy="115.6" r="6" class="v-dot"/><circle data-i="6" cx="514" cy="124.0" r="6" class="v-dot"/><circle data-i="7" cx="588" cy="107.2" r="6" class="v-dot"/>
+          <text x="70" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 1</text><text x="144" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 2</text><text x="218" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 3</text><text x="292" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 4</text><text x="366" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 5</text><text x="440" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 6</text><text x="514" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 7</text><text x="588" y="282" text-anchor="middle" class="v-soft" font-size="12">Year 8</text>
+        </svg>
+        </div>
+        <div class="series-ctrl" hidden>
+          <label for="series-n">Results</label>
+          <input id="series-n" type="range" min="1" max="8" step="1" value="8">
+          <output for="series-n">8 results</output>
+          <button type="button" class="btn sm ghost" data-toggle="series-ctx" data-toggle-class="with-context" aria-pressed="false" hidden>Show the context</button>
+        </div>
+        <p class="series-note" data-note="1">One result, inside the printed range. On its own, it says little about direction.</p><p class="series-note" data-note="3">Three results, all inside the range, rising slowly.</p><p class="series-note" data-note="4">Year 4 came from a different laboratory. Results from different methods aren't always directly comparable, so the dip may be the method, not the person.</p><p class="series-note" data-note="6">A new medicine started in year 6. Context like this can change what a value means.</p><p class="series-note" data-note="8">Eight results, all still inside the range. Whether the direction matters is a question for a doctor, not for software.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="question-title">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">The research question</p>
+        <h2 id="question-title">Could a well-kept record help people notice change earlier?</h2>
+      </div>
+      <div>
+        <p class="statement">Can a structured, reliable, consented record of a person's health over years help identify <em>meaningful</em> change earlier, and support a better conversation with a doctor?</p>
+        <p style="margin-top:var(--s5)" class="muted">This is a question, not a capability. Doctine doesn't interpret trends or score risk today. Answering it would take the evidence described on the <a href="/preventive-health/">preventive health</a> page.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="inputs-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Potential inputs</p>
+        <h2 id="inputs-title">What a series could draw on, with consent and checks.</h2>
+      </div>
+        <ul class="reqs">
+          <li><b>Blood test history</b><span>Values with units, printed ranges and laboratories. <span class="status now" data-cap="documents">Available now</span></span></li>
+          <li><b>Readings</b><span>Blood pressure, glucose, heart rate, oxygen saturation, weight. <span class="status now" data-cap="vitals">Available now</span></span></li>
+          <li><b>Medicines over time</b><span>Starts, stops and doses as recorded. <span class="status now" data-cap="medicines">Available now</span></span></li>
+          <li><b>Clinician-recorded diagnoses and notes</b><span>From verified doctors, with consent. <span class="status later" data-cap="clinician-notes">Planned</span></span></li>
+          <li><b>Wearable, sleep and activity data</b><span>From devices a person chooses to connect. <span class="status later" data-cap="wearables">Planned</span></span></li>
+          <li><b>Family history and genetic information</b><span>Reported history today; genetic data only as research. <span class="status research" data-cap="genetic-data">Research direction</span></span></li>
+        </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="quality-title">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Data quality</p>
+        <h2 id="quality-title">Why a chart can mislead.</h2>
+      </div>
+      <div>
+        <ul class="ticks">
+          <li><strong>Units and methods change.</strong> The same test from two laboratories can differ; a series must record which.</li>
+          <li><strong>Dates matter.</strong> A value belongs to the day of the sample, not the day it was uploaded.</li>
+          <li><strong>Context changes meaning.</strong> A new medicine, an illness or pregnancy can explain a change.</li>
+          <li><strong>Gaps are information.</strong> Years without a result are shown as gaps, never smoothed over.</li>
+          <li><strong>Unchecked values are labelled.</strong> Software can misread a document; a series marks what a person hasn't confirmed.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="related-title">
+    <div class="wrap">
+      <div class="section-head"><p class="eyebrow">Related</p><h2 id="related-title">Continue reading.</h2></div>
+      <ul class="related"><li><a href="/preventive-health/"><b>Preventive health</b><span>What responsible prediction would require.</span></a></li><li><a href="/research/cardiometabolic/"><b>Heart and metabolic research</b><span>Where longitudinal data meets known risk factors.</span></a></li><li><a href="/platform/timeline/"><b>Health timeline</b><span>How the record keeps dates and sources today.</span></a></li></ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="/" aria-label="Doctine home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101C2B"/><path d="M11.5 8.5v15h4.2c4.2 0 6.8-3 6.8-7.5s-2.6-7.5-6.8-7.5z" fill="none" stroke="#F3F1EB" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="7.6" r="2.3" fill="#8DB5AE"/></svg><span>Doctine</span></a>
+        <p class="foot-line">One evolving record of your health: understood today, connected to your doctors next, and the ground for better health intelligence later.</p>
+        <p class="foot-line small">Doctine Private Limited, India. Records stored in India.</p>
+      </div>
+      <div>
+        <h2>Platform</h2>
+        <ul><li><a href="/platform/">Overview</a></li><li><a href="/personal-health-record/">Personal health record</a></li><li><a href="/platform/timeline/">Health timeline</a></li><li><a href="/ai/">Doctine AI</a></li><li><a href="/platform/doctor-intelligence/">Doctor intelligence</a></li><li><a href="https://app.doctine.com/?sample=1">Sample records</a></li><li><a href="https://app.doctine.com/">Sign in</a></li></ul>
+      </div>
+      <div>
+        <h2>Care</h2>
+        <ul><li><a href="/connected-care/">Connected care</a></li><li><a href="/doctors/">For doctors</a></li><li><a href="/doctors/verification/">Doctor verification</a></li><li><a href="/care/consultations/">Consultations</a></li><li><a href="/family-health/">Family health</a></li></ul>
+      </div>
+      <div>
+        <h2>Research</h2>
+        <ul><li><a href="/research/">Research programme</a></li><li><a href="/research/longitudinal/">Longitudinal health</a></li><li><a href="/research/cardiometabolic/">Heart and metabolic</a></li><li><a href="/research/multimodal/">Multimodal health</a></li><li><a href="/research/health-models/">Future health models</a></li><li><a href="/preventive-health/">Preventive health</a></li><li><a href="/genomics/">Genomics</a></li><li><a href="/research/methodology/">Methods and references</a></li></ul>
+      </div>
+      <div>
+        <h2>Institution</h2>
+        <ul><li><a href="/about/">About</a></li><li><a href="/partners/">Institutions and partners</a></li><li><a href="/insights/">Insights</a></li><li><a href="/contact/">Contact</a></li><li><a href="/trust/">Trust centre</a></li><li><a href="/trust/ai-transparency/">AI transparency</a></li><li><a href="/medical-safety/">Medical safety</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/terms/">Terms</a></li></ul>
+      </div>
+    </div>
+    <div class="foot-safety">
+      <span><strong>In a medical emergency, call 112.</strong> Mental-health support: Tele-MANAS, <strong>14416</strong>.</span>
+      <span>© 2026 Doctine</span>
+    </div>
+  </div>
+</footer>
+<script src="/assets/site.js?v=81c796cd83" defer></script>
+</body>
+</html>

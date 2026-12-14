@@ -28,7 +28,7 @@ const resolve = (p) => { let f = decodeURIComponent(p.split(/[?#]/)[0]); if (f.e
 const srv = createServer((q, r) => { const f = resolve(q.url); if (!f) { r.writeHead(404); return r.end("not found"); } r.writeHead(200, { "content-type": types[extname(f)] || "application/octet-stream" }); r.end(readFileSync(f)); });
 await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
 const BASE = `http://127.0.0.1:${srv.address().port}`;
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/ai/", "/connected-care/", "/doctors/", "/preventive-health/", "/family-health/", "/genomics/", "/research/", "/trust/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
 
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 600) : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(resolve(p), "utf8")]));
@@ -92,8 +92,8 @@ const inlineStyles = Object.values(html).map((h) => [...h.matchAll(/style="([^"]
 {
   const scene = readFileSync(join(repo, "bolt-3d/src/components/hero/HeroScene.tsx"), "utf8");
   const embed = readFileSync(join(repo, "bolt-3d/src/embed.tsx"), "utf8");
-  check("3D scene: measures its frame rate and gives up below 24 fps at its lowest resolution",
-    /const MIN_FPS = 24;/.test(scene) && /<FrameRateFloor atFloor=\{dpr <= DPR_FLOOR\} onTooSlow=\{onTooSlow\} \/>/.test(scene) && /onTooSlow=\{\(\) => \{[\s\S]*?setLive\(false\);[\s\S]*?classList\.remove\('is-ready'\)/.test(embed));
+  check("3D scene: stays hidden until measured at 24 fps or more, and gives up below 24 fps (at once below 12)",
+    /const MIN_FPS = 24;/.test(scene) && /<FrameRateFloor atFloor=\{dpr <= DPR_FLOOR\} onTooSlow=\{onTooSlow\} onSmooth=\{onSmooth\} \/>/.test(scene) && /onSmooth=\{\(\) => host\.classList\.add\('is-ready'\)\}/.test(embed) && /if \(fps < MIN_FPS \/ 2\)/.test(scene) && /onTooSlow=\{\(\) => \{[\s\S]*?setLive\(false\);[\s\S]*?classList\.remove\('is-ready'\)/.test(embed));
   const bundle = readFileSync(join(root, "assets/hero3d/hero3d.js"), "utf8");
   check("…and the published bundle is built from that source (the website 3D build workflow rebuilds it)", /classList\.remove\("is-ready"\)/.test(bundle));
 }

@@ -14,7 +14,7 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".svg":
 const resolve = (p) => { let f = decodeURIComponent(p.split(/[?#]/)[0]); if (f.endsWith("/")) f += "index.html"; f = normalize(join(root, f)); return f.startsWith(root) && existsSync(f) && statSync(f).isFile() ? f : null; };
 const srv = createServer((q, r) => { const f = resolve(q.url); if (!f) { r.writeHead(404); return r.end("not found"); } r.writeHead(200, { "content-type": types[extname(f)] || "application/octet-stream" }); r.end(readFileSync(f)); }).listen(0);
 const BASE = `http://127.0.0.1:${srv.address().port}`;
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/ai/", "/connected-care/", "/doctors/", "/preventive-health/", "/family-health/", "/genomics/", "/research/", "/trust/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
 
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + detail : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(resolve(p), "utf8")]));
@@ -90,6 +90,8 @@ for (const w of [320, 360, 390, 430, 768, 1280]) {
     check("…which opens and links to every main page", (await pg.isVisible('.menu .panel a[href="/medical-safety/"]')) && (await pg.isVisible('.menu .panel a[href="/about/"]')));
     const small = await pg.evaluate(`[...document.querySelectorAll('.btn,.menu summary,.signin')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<40).length`);
     check("buttons are at least 40px tall on phones", small === 0, String(small));
+    await pg.keyboard.press("Escape");
+    check("Escape closes the phone menu (the grouped menu is tall enough to cover the page)", !(await pg.evaluate("document.querySelector('.menu').open")));
     await pg.click("#ct-3");
     const tabOk = await pg.evaluate(() => !document.getElementById("cp-3").hidden && document.getElementById("cp-1").hidden && document.getElementById("ct-3").getAttribute("aria-selected") === "true");
     await pg.focus("#ct-3"); await pg.keyboard.press("ArrowRight");

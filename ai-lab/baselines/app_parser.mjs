@@ -9,6 +9,11 @@
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
+// The app refuses report dates in the future (iso() compares with Date.now()), so the score would drift with the day
+// the benchmark runs. Pin the clock to the benchmark's evaluation date so a committed report always reproduces.
+const EVAL_NOW = Date.parse(process.env.LAB_EVAL_NOW || "2026-11-27T00:00:00Z");
+Date.now = () => EVAL_NOW;
+
 const html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
 const start = html.indexOf("const NUM="), end = html.indexOf("/* Libraries from public CDNs");
 if (start < 0 || end < start) { console.error("app_parser: parseText not found in public/index.html"); process.exit(2); }

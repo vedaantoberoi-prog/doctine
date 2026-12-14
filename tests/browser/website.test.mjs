@@ -90,6 +90,8 @@ for (const w of [320, 360, 390, 430, 768, 1280]) {
     check("…which opens and links to every main page", (await pg.isVisible('.menu .panel a[href="/medical-safety/"]')) && (await pg.isVisible('.menu .panel a[href="/about/"]')));
     const small = await pg.evaluate(`[...document.querySelectorAll('.btn,.menu summary,.signin')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<40).length`);
     check("buttons are at least 40px tall on phones", small === 0, String(small));
+    await pg.keyboard.press("Escape");
+    check("Escape closes the phone menu (the grouped menu is tall enough to cover the page)", !(await pg.evaluate("document.querySelector('.menu').open")));
     await pg.click("#ct-3");
     const tabOk = await pg.evaluate(() => !document.getElementById("cp-3").hidden && document.getElementById("cp-1").hidden && document.getElementById("ct-3").getAttribute("aria-selected") === "true");
     await pg.focus("#ct-3"); await pg.keyboard.press("ArrowRight");

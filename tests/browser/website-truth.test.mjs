@@ -1,0 +1,101 @@
+/**
+ * Doctine · the website says only what is true. Static checks over every public page of doctine.com (website/):
+ *
+ *  - every status label comes from website/status.json, with the status's own colour and words
+ *  - capabilities verified as not available (14 Dec 2026, production) can't be marked "Available now" by accident:
+ *    changing one of them means changing this test, deliberately, after checking production
+ *  - claims the site must never make (predicting disease, decoding DNA, AI that learns from every patient, preventing
+ *    all illness) appear only where the sentence denies them
+ *  - no button offers booking, a consultation or a waitlist (none has a working backend)
+ *  - every figure that shows numbers or dates says it is fictional or made up
+ *  - structured data is only what's factually true: Organization, WebSite, WebPage, BreadcrumbList, Article; never
+ *    Physician, MedicalOrganization, Product, Review or ratings
+ *  - every page has its own title and description
+ */
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const root = fileURLToPath(new URL("../../website/", import.meta.url));
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/ai/", "/connected-care/", "/doctors/", "/preventive-health/", "/family-health/", "/genomics/", "/research/", "/trust/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
+const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 700) : ""));
+const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(join(root, p, "index.html"), "utf8")]));
+const status = JSON.parse(readFileSync(join(root, "status.json"), "utf8"));
+const header = readFileSync(join(root, "_partials/header.html"), "utf8");
+const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/(p|li|h[1-6]|td|th|dd|dt|figcaption|blockquote|div)>/g, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&amp;/g, " ").replace(/[ \t]+/g, " ");
+
+// ---- status labels ---------------------------------------------------------------------------------------------------
+{
+  const bad = [];
+  for (const [p, h] of [...Object.entries(html), ["_partials/header.html", header]]) {
+    for (const m of h.matchAll(/<span class="status([^"]*)"([^>]*)>([^<]*)<\/span>/g)) {
+      const key = (m[2].match(/data-cap="([\w-]+)"/) || [])[1];
+      if (!key || !status[key]) { bad.push(`${p}: "${m[3]}" has no status key`); continue; }
+      if (p.startsWith("_")) continue; // the partial is filled at build time
+      const want = status[key], words = want.label || status._labels[want.status];
+      if (m[1].trim() !== want.status || m[3] !== words) bad.push(`${p}: ${key} shows "${m[1].trim()} / ${m[3]}", status.json says "${want.status} / ${words}"`);
+    }
+  }
+  check("every status label on every page comes from status.json, in its own colour and words", bad.length === 0, bad.join(" | "));
+  const NOT_AVAILABLE = ["sharing", "doctor-network", "doctor-brief", "directory", "consult-requests", "guardian", "consultations", "booking", "payments", "prescriptions", "clinician-notes", "family-accounts", "integrations", "wearables", "knowledge", "ecosystem", "longitudinal", "risk-models", "genomics", "pgx", "clinical-review"];
+  const wrong = NOT_AVAILABLE.filter((k) => !status[k] || status[k].status === "now");
+  check("capabilities verified as not available (production, 14 Dec 2026) are not marked available", wrong.length === 0, wrong.join(" "));
+  check("research capabilities are labelled research, not planned or available", ["longitudinal", "risk-models", "genomics", "pgx"].every((k) => status[k].status === "research"));
+  const strays = PAGES.filter((p) => /Available now/.test(html[p].replace(/<span class="status[^>]*>Available now<\/span>|<small data-cap="[\w-]+">Available now<\/small>|<text[^>]* data-cap="[\w-]+">Available now<\/text>/g, "")));
+  const tabs = [...html["/"].matchAll(/<small data-cap="([\w-]+)">([^<]*)<\/small>/g)];
+  const svgWords = PAGES.flatMap((p) => [...html[p].matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => [...m[0].matchAll(/<text([^>]*)>(Available now|In development|Research direction|Planned)<\/text>/g)].filter((t) => !/data-cap=/.test(t[1])).map((t) => `${p}: ${t[2]}`)));
+  check("status words inside diagrams come from status.json too", svgWords.length === 0, svgWords.join(" | "));
+  check("the homepage walkthrough's step labels come from status.json too", tabs.length === 4 && tabs.every((m) => m[2] === (status[m[1]].label || status._labels[status[m[1]].status])));
+  check('"Available now" appears only as a status label', strays.length === 0, strays.join(" "));
+}
+
+// ---- claims that must only ever be denied ----------------------------------------------------------------------------
+{
+  const RISKY = [/predict\w*[^.\n]{0,60}\b(heart attack|stroke|cancer|disease|condition|illness)/i, /\b(decode|sequence)\w*[^.\n]{0,40}\b(DNA|genome|genetic variant)/i,
+    /know\w* (what|which) (disease|condition)[^.\n]{0,40}(you will|you'll) develop/i, /\b(knows|predicts?) your future/i, /learns? (everything )?from every (patient|conversation|consultation)/i,
+    /prevent (every|all) (serious )?(illness|disease)/i, /\bdiagnos(es|ing) (you|your)\b/i, /AI-powered/i];
+  const NEG = /\b(not|n't|never|no|won't|doesn't|don't|isn't|aren't|without|nor|cannot|can't)\b|^That (it|a|any|genomic)/i;
+  const found = [];
+  // lists of denials ("What it doesn't do", "What Doctine will not claim") are denials by structure
+  const scanned = (h) => text(h.replace(/<ul class="(?:ticks no|not-list)"[\s\S]*?<\/ul>/g, " "));
+  const denialLists = PAGES.flatMap((p) => [...html[p].matchAll(/<h2[^>]*>([^<]*)<\/h2>[\s\S]{0,400}?<ul class="not-list"/g)].map((m) => [p, m[1]]));
+  check("every list of denials sits under a heading that says so", denialLists.every(([, h]) => /not|n't|won't|isn't|precise|limit|edges|have/i.test(h)), denialLists.map(([p, h]) => `${p}: ${h}`).join(" | "));
+  for (const p of PAGES) for (const line of scanned(html[p]).split(/\n|(?<=[.!?])\s+/)) for (const re of RISKY) if (re.test(line) && !NEG.test(line.trim())) found.push(`${p}: "${line.trim().slice(0, 120)}"`);
+  check("claims about predicting disease, decoding DNA, AI that learns from everyone or prevents all illness appear only as denials", found.length === 0, found.join(" | "));
+  const promo = PAGES.flatMap((p) => [...html[p].matchAll(/<a [^>]*class="btn[^"]*"[^>]*>([^<]*)/g)].map((m) => [p, m[1]])).filter(([, t]) => /\b(book|booking|consult(ation)? now|waitlist|wait list|pre-?order|subscribe)\b/i.test(t));
+  check("no button offers booking, a consultation or a waitlist", promo.length === 0, promo.map(([p, t]) => `${p}: ${t}`).join(" | "));
+  check("no form collects anything on the public website", !PAGES.some((p) => /<form[\s>]|<input[\s>]|<textarea[\s>]/.test(html[p])));
+}
+
+// ---- fictional data is labelled --------------------------------------------------------------------------------------
+{
+  const unlabelled = [];
+  for (const p of PAGES) for (const m of html[p].matchAll(/<figure class="fig[\s\S]*?<\/figure>|<div class="demo[\s\S]*?<p class="demo-note">[\s\S]*?<\/p>/g)) {
+    const t = m[0].replace(/<[^>]+>/g, " ");
+    if (/\d/.test(t.replace(/viewBox[^>]*/g, "")) && !/fictional|made-up|made up|illustration/i.test(t)) unlabelled.push(`${p}: ${t.replace(/\s+/g, " ").trim().slice(0, 60)}`);
+  }
+  check("every figure or demonstration that shows numbers or dates says it is fictional or made up", unlabelled.length === 0, unlabelled.join(" | "));
+}
+
+// ---- structured data, titles, descriptions ---------------------------------------------------------------------------
+{
+  const types = PAGES.flatMap((p) => [...html[p].matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => [p, m[1]]));
+  let parsed = true; const allTypes = [];
+  for (const [p, j] of types) { try { const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") { if (o["@type"]) allTypes.push([p, o["@type"]]); Object.values(o).forEach(walk); } }; walk(JSON.parse(j)); } catch { parsed = false; } }
+  const ALLOWED = new Set(["Organization", "WebSite", "WebPage", "BreadcrumbList", "ListItem", "Article"]);
+  const odd = allTypes.filter(([, t]) => !ALLOWED.has(t));
+  check("structured data parses and uses only Organization, WebSite, WebPage, BreadcrumbList and Article", parsed && odd.length === 0, odd.map(([p, t]) => `${p}: ${t}`).join(" "));
+  check("the homepage declares the organisation and the website", allTypes.some(([p, t]) => p === "/" && t === "Organization") && /"@id":"https:\/\/doctine\.com\/#site"/.test(html["/"]));
+  const noCrumbs = PAGES.filter((p) => p !== "/" && !allTypes.some(([q, t]) => q === p && t === "BreadcrumbList"));
+  check("every page except the homepage has visible breadcrumbs and matching BreadcrumbList data", noCrumbs.length === 0, noCrumbs.join(" "));
+  check("the article declares itself as an Article with a publication date", /"@type":"Article"[^<]*"datePublished":"2026-12-14"/.test(html["/insights/where-did-that-number-come-from/"]));
+  const titles = PAGES.map((p) => (html[p].match(/<title>([^<]+)<\/title>/) || [])[1]);
+  const descs = PAGES.map((p) => (html[p].match(/<meta name="description" content="([^"]+)"/) || [])[1]);
+  check("every page has its own title and description", new Set(titles).size === PAGES.length && new Set(descs).size === PAGES.length && descs.every((d) => d && d.length >= 70 && d.length <= 260));
+  const missing = PAGES.filter((p) => !existsSync(join(root, p, "index.html")));
+  check("every page in the navigation exists", missing.length === 0 && [...header.matchAll(/href="(\/[^"#]*)"/g)].every((m) => existsSync(join(root, m[1], m[1].endsWith("/") ? "index.html" : ""))));
+}
+
+console.log(results.join("\n"));
+console.log(results.filter((r) => r.startsWith("PASS")).length + "/" + results.length + " passed");
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

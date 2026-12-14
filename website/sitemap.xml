@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://doctine.com/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://doctine.com/ai/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://doctine.com/doctors/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://doctine.com/about/</loc><lastmod>2026-11-11</lastmod></url>
-  <url><loc>https://doctine.com/medical-safety/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://doctine.com/contact/</loc><lastmod>2026-11-11</lastmod></url>
-  <url><loc>https://doctine.com/privacy/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://doctine.com/terms/</loc><lastmod>2026-11-11</lastmod></url>
+  <url><loc>https://doctine.com/</loc></url>
+  <url><loc>https://doctine.com/about/</loc></url>
+  <url><loc>https://doctine.com/ai/</loc></url>
+  <url><loc>https://doctine.com/connected-care/</loc></url>
+  <url><loc>https://doctine.com/contact/</loc></url>
+  <url><loc>https://doctine.com/doctors/</loc></url>
+  <url><loc>https://doctine.com/family-health/</loc></url>
+  <url><loc>https://doctine.com/genomics/</loc></url>
+  <url><loc>https://doctine.com/insights/</loc></url>
+  <url><loc>https://doctine.com/insights/where-did-that-number-come-from/</loc></url>
+  <url><loc>https://doctine.com/medical-safety/</loc></url>
+  <url><loc>https://doctine.com/personal-health-record/</loc></url>
+  <url><loc>https://doctine.com/platform/</loc></url>
+  <url><loc>https://doctine.com/preventive-health/</loc></url>
+  <url><loc>https://doctine.com/privacy/</loc></url>
+  <url><loc>https://doctine.com/research/</loc></url>
+  <url><loc>https://doctine.com/terms/</loc></url>
+  <url><loc>https://doctine.com/trust/</loc></url>
 </urlset>

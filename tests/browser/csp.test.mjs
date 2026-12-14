@@ -14,7 +14,8 @@ const PROD = "https://ggqctflfwpfkemgehizq.supabase.co", STAGING = "https://hmlx
 check("production and staging use the same policy, except that each may connect only to its own database",
   toml.includes(`Content-Security-Policy = "${CSP.replace(PROD, STAGING)}"`) && CSP.includes(PROD) && !CSP.includes(STAGING) && !toml.includes(PROD));
 // The website no longer holds a copy of the app, so it has its own, stricter policy (checked page by page in website-csp.test.mjs).
-check("the website's own policy is stricter than the app's: no eval, no outside scripts, no database", /Content-Security-Policy: default-src 'self'/.test(site) && !/unsafe-eval|supabase|https:\/\//.test((site.match(/Content-Security-Policy: (.*)/) || [])[1] || "x"));
+{ const p = (site.match(/Content-Security-Policy: (.*)/) || [])[1] || "x";
+  check("the website's own policy is stricter than the app's: no eval, no outside scripts, no database; its one outside address is the app, for the interest forms", /Content-Security-Policy: default-src 'self'/.test(site) && !/unsafe-eval|supabase/.test(p) && (p.match(/https:\/\//g) || []).length === 1 && /connect-src 'self' https:\/\/app\.doctine\.com;/.test(p) && !/script-src[^;]*https:/.test(p)); }
 const dir = (n) => (CSP.split(";").map((d) => d.trim()).find((d) => d.startsWith(n + " ")) || "");
 check("the policy allows scripts only from this site and the two library CDNs", /^script-src 'self' [^;]*https:\/\/cdnjs\.cloudflare\.com https:\/\/cdn\.jsdelivr\.net$/.test(dir("script-src")) && !/cloudflareinsights|\*/.test(dir("script-src")));
 check("the app can connect only to itself, its own Supabase project and the library CDNs; plugins, framing and outside forms are off",

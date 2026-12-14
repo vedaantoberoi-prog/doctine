@@ -14,7 +14,7 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".svg":
 const resolve = (p) => { let f = decodeURIComponent(p.split(/[?#]/)[0]); if (f.endsWith("/")) f += "index.html"; f = normalize(join(root, f)); return f.startsWith(root) && existsSync(f) && statSync(f).isFile() ? f : null; };
 const srv = createServer((q, r) => { const f = resolve(q.url); if (!f) { r.writeHead(404); return r.end("not found"); } r.writeHead(200, { "content-type": types[extname(f)] || "application/octet-stream" }); r.end(readFileSync(f)); }).listen(0);
 const BASE = `http://127.0.0.1:${srv.address().port}`;
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/individuals/", "/platform/records/", "/platform/knowledge/", "/care/clinical-notes/", "/care/specialists/", "/institutions/", "/research/wearables/", "/research/specialised-ai/", "/about/approach/", "/trust/security/"];
 
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + detail : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(resolve(p), "utf8")]));
@@ -103,6 +103,24 @@ for (const w of [320, 360, 390, 430, 768, 1280]) {
   await pg.close();
 }
 check("no page scrolls sideways from 320px to desktop", wide.length === 0, wide.join(" "));
+{ // every tabbed demonstration shows exactly one panel, and choosing a tab shows that tab's panel
+  const pg = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  await pg.route("**/*", (r) => (r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
+  const bad = [];
+  for (const p of PAGES) {
+    await pg.goto(BASE + p);
+    const lists = await pg.evaluate(() => [...document.querySelectorAll("[data-tabs]")].map((l, i) => i));
+    for (const i of lists) {
+      const shown = () => pg.evaluate((i) => { const l = document.querySelectorAll("[data-tabs]")[i]; return [...l.querySelectorAll('[role="tab"]')].map((t) => document.getElementById(t.getAttribute("aria-controls"))).filter((e) => e && e.offsetParent).map((e) => e.id); }, i);
+      const first = await shown();
+      const last = await pg.evaluate((i) => { const t = [...document.querySelectorAll("[data-tabs]")[i].querySelectorAll('[role="tab"]')].pop(); t.click(); return t.getAttribute("aria-controls"); }, i);
+      const after = await shown();
+      if (first.length !== 1 || after.length !== 1 || after[0] !== last) bad.push(`${p}#${i}: ${first.length} then ${after.join(",")}`);
+    }
+  }
+  check("every tabbed demonstration shows one panel at a time, and a tab shows its own panel", bad.length === 0, bad.join(" | "));
+  await pg.close();
+}
 check("no JavaScript errors", errs.length === 0, errs.join(" | "));
 await b.close(); srv.close();
 console.log(results.join("\n"));

@@ -2,8 +2,11 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://doctine.com/</loc></url>
   <url><loc>https://doctine.com/about/</loc></url>
+  <url><loc>https://doctine.com/about/approach/</loc></url>
   <url><loc>https://doctine.com/ai/</loc></url>
+  <url><loc>https://doctine.com/care/clinical-notes/</loc></url>
   <url><loc>https://doctine.com/care/consultations/</loc></url>
+  <url><loc>https://doctine.com/care/specialists/</loc></url>
   <url><loc>https://doctine.com/connected-care/</loc></url>
   <url><loc>https://doctine.com/contact/</loc></url>
   <url><loc>https://doctine.com/doctors/</loc></url>
@@ -12,13 +15,17 @@
   <url><loc>https://doctine.com/genomics/</loc></url>
   <url><loc>https://doctine.com/genomics/genetics-and-health/</loc></url>
   <url><loc>https://doctine.com/genomics/pharmacogenomics/</loc></url>
+  <url><loc>https://doctine.com/individuals/</loc></url>
   <url><loc>https://doctine.com/insights/</loc></url>
   <url><loc>https://doctine.com/insights/where-did-that-number-come-from/</loc></url>
+  <url><loc>https://doctine.com/institutions/</loc></url>
   <url><loc>https://doctine.com/medical-safety/</loc></url>
   <url><loc>https://doctine.com/partners/</loc></url>
   <url><loc>https://doctine.com/personal-health-record/</loc></url>
   <url><loc>https://doctine.com/platform/</loc></url>
   <url><loc>https://doctine.com/platform/doctor-intelligence/</loc></url>
+  <url><loc>https://doctine.com/platform/knowledge/</loc></url>
+  <url><loc>https://doctine.com/platform/records/</loc></url>
   <url><loc>https://doctine.com/platform/timeline/</loc></url>
   <url><loc>https://doctine.com/preventive-health/</loc></url>
   <url><loc>https://doctine.com/privacy/</loc></url>
@@ -28,7 +35,10 @@
   <url><loc>https://doctine.com/research/longitudinal/</loc></url>
   <url><loc>https://doctine.com/research/methodology/</loc></url>
   <url><loc>https://doctine.com/research/multimodal/</loc></url>
+  <url><loc>https://doctine.com/research/specialised-ai/</loc></url>
+  <url><loc>https://doctine.com/research/wearables/</loc></url>
   <url><loc>https://doctine.com/terms/</loc></url>
   <url><loc>https://doctine.com/trust/</loc></url>
   <url><loc>https://doctine.com/trust/ai-transparency/</loc></url>
+  <url><loc>https://doctine.com/trust/security/</loc></url>
 </urlset>

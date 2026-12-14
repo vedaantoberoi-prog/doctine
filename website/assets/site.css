@@ -704,7 +704,7 @@ main > section.page-hero, main > section.cta-band { background-color: var(--band
 .tl-list .src { display: inline-block; margin-top: .35rem; font: 600 .75rem/1 var(--sans); padding: .3rem .55rem; border-radius: var(--r-pill); background: color-mix(in srgb, var(--mist) 55%, var(--surface)); color: var(--ink-strong); }
 .tl-list .src.warn { background: var(--amber-wash); color: var(--amber-ink); }
 .tl-list .src.ok { background: var(--wash); color: var(--link); }
-.tl-list [data-kind="note"] { opacity: .85; }
+.tl-list [data-kind="note"] > div > b { font-style: italic; }
 .tl-list .yr { display: block; grid-column: 1 / -1; font: 500 1.15rem/1 var(--serif); color: var(--ink-strong); padding: var(--s4) 0 var(--s2); }
 
 /* A series revealed point by point */
@@ -905,3 +905,5 @@ figcaption.caption, .caption { margin-top: var(--s3); font-size: var(--t-xs); co
 .audiences { list-style: none; margin: 0; padding: 0; }
 .audiences li { display: contents; }
 .manifesto .audiences { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.page-hero h1.display { font-size: clamp(2.6rem, 6.6vw, 5.2rem); max-width: 15ch; line-height: 1.02; letter-spacing: -.03em; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pchip:not(.warn):not(.ok) { background: color-mix(in srgb, var(--line) 85%, var(--surface)); color: var(--ink-strong); } }

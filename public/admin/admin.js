@@ -228,7 +228,7 @@ const NAV = [
   ["Overview", [["dashboard", "Dashboard", "dashboard.view"], ["analytics", "Analytics", "analytics.view"], ["profile", "Health profile", "analytics.view"], ["reports", "Reports", "reports.export"]]],
   ["Operations", [["users", "Users", "users.view"], ["documents", "Documents", "documents.view"], ["data", "Database", "data.view"], ["health", "Platform health", "health.view"], ["errors", "Errors", "health.view"], ["incidents", "Incidents", "health.view"], ["alerts", "Alerts", "health.view"], ["ai", "AI infrastructure", "health.view"]]],
   ["Product", [["support", "Support", "support.view"], ["feedback", "Feedback", "feedback.view"], ["work", "Bugs and tasks", "bugs.view|feedback.view"], ["content", "Content and releases", "content.view|releases.view"]]],
-  ["Doctor network", [["doctors", "Doctor verification", "doctors.view"]]],
+  ["Doctor network", [["doctors", "Doctor verification", "doctors.view"], ["interest", "Interest list", "doctors.view"]]],
   ["Control", [["flags", "Feature switches", "flags.view"], ["maintenance", "Maintenance", "flags.view|maintenance.manage"], ["announcements", "Announcements", "content.view"]]],
   ["Leadership", [["team", "Leadership", "team.view"], ["audit", "Audit log", "audit.view"], ["security", "Security events", "security.view"]]],
   ["Settings", [["definitions", "Metric definitions", "dashboard.view"], ["settings", "Admin settings", "dashboard.view"]]],
@@ -1322,6 +1322,18 @@ VIEWS.doctors = async (v, seq) => {
   const again = () => VIEWS.doctors(v, A.seq);
   $$("[data-ds]", v).forEach((b) => b.onclick = () => { DQ.status = b.dataset.ds; again(); });
   $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = (e) => { if (e.key === "Enter") openDoctor(tr.dataset.doc, again); }; });
+};
+// Interest list (website forms): doctors registering interest, and people asking to hear when consultations open.
+// Read-only; every read is logged in the audit log. An entry is not an application and never makes anyone verified.
+const IQ = { kind: "doctor" };
+VIEWS.interest = async (v, seq) => {
+  const d = await api("interest_list", { kind: IQ.kind }); if (stale(seq)) return;
+  const doc = IQ.kind === "doctor", items = d.items || [];
+  v.innerHTML = `<div class="callout" style="margin-bottom:12px">${ic("info")}<span>${doc ? "Doctors who registered interest on doctine.com. Registering interest is not an application or verification: anyone you contact still goes through the five checks before being listed." : "People who asked to hear once when consultations open."} Entries are removed after 12 months. Opening this page is recorded in the audit log.</span></div>
+  <div class="card"><div class="toolbar"><div class="seg" role="group" aria-label="List">${[["doctor", "Doctors"], ["patient", "Consultation updates"]].map(([k, t]) => `<button data-ik="${k}" aria-pressed="${IQ.kind === k}">${t}</button>`).join("")}</div><span class="muted">${n(d.count || 0)} in total</span></div>
+  ${items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th>${doc ? "<th>Speciality</th><th>Qualification</th><th>Council</th><th>Registration no.</th>" : "<th>Interested in</th>"}<th>City</th><th>Received</th></tr></thead><tbody>${items.map((r) => `<tr><td><b>${esc(r.full_name)}</b>${r.phone ? `<div class="muted">${esc(r.phone)}</div>` : ""}</td><td>${esc(r.email)}</td>${doc ? `<td>${esc(r.speciality || "—")}</td><td>${esc(r.qualification || "—")}</td><td>${esc(r.council || "—")}</td><td class="mono">${esc(r.registration_number || "—")}</td>` : `<td>${esc(r.speciality || "—")}</td>`}<td>${esc(r.city || "—")}</td><td>${dt(r.created_at)}</td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="card-b">${none(doc ? "No doctor has registered interest yet." : "Nobody has asked for consultation updates yet.", "Nothing yet")}</div>`}</div>`;
+  $$("[data-ik]", v).forEach((b) => b.onclick = () => { IQ.kind = b.dataset.ik; VIEWS.interest(v, A.seq); });
 };
 async function openDoctor(id, after) {
   const D = drawer("Doctor application");

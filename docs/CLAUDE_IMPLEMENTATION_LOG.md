@@ -44,12 +44,12 @@ not proof that a feature works for a person or is clinically safe.
 
 - **Date:** 16 December 2026 (IST)
 - **Branch:** `docs/release-sign-off-route` (the change); this entry is on `docs/claude-implementation-log`
-- **Commit SHA:** `011f790b49b9a818b4633cec433943914946ae8d`
+- **Commit SHA:** `011f790b49b9a818b4633cec433943914946ae8d`, then `9d53571e82667d501a15b748098c50aa76cfec29` after review
 - **Base:** `main` at `32193dacc13f743ff4461f17b569ae6a0f5d4a2c`
 - **Objective:** act on the owner's answers to checkpoint 1, and explain the failed and cancelled Staging runs.
-- **Files modified:** `DEPLOY.md` (section 16, 10 lines added).
+- **Files modified:** `DEPLOY.md` (section 16 only).
 - **Implementation summary:** the manual upload route now states the same rule as the Release workflow: a green Staging
-  run and a committed clinician's sign-off first. It also says that nothing technical enforces this for a manual upload.
+  run, a committed clinician's sign-off and (added after review) a reviewer's written approval first.
 
 ### Owner's answers (16 December 2026)
 
@@ -58,17 +58,38 @@ not proof that a feature works for a person or is clinically safe.
 
 ### Staging: what was found
 
-- **Failed, 15 December (`49443684653`, commit `0c9009d`):** the smoke check, end-to-end and browser steps passed. The
-  medical evaluation then got `HTTP 502 insufficient_credits`. Of 145 cases, 64 were service errors. The report also lists
-  1 under-triage (`RULE-011`), 3 over-triage and 3 answered out of scope, and 0 critical failures. Those 7 are separate
-  from the credit problem and still need review.
-- **Still out of credit now:** a one-case run (`49673943349`, case `RULE-032`, 15 December 23:27 UTC) failed with the same error.
-- **Failed, 13 December (`49139235022`):** a medicine answer showed no checked text before it finished.
-- **Failed, 12 December (`48961589076`):** an answer omitted the ferritin value from an uploaded report.
-- The logs of the other six failed runs were not read. Their failing step was browser streaming (4) or end-to-end (2).
-- **Cancelled:** the two runs inspected (`49670330184`, `49636591333`) were cancelled from the repository owner's GitHub
-  account, not by a timeout or the workflow. Automated sessions may act through that account, so who did it is unknown.
-- Staging still serves `0c9009d`, not current `main`.
+Window: the latest 40 Staging runs, 10 to 15 December 2026 (30 cancelled, 9 failed, 1 passed).
+
+**Failures (9).** Each failed in the live verification step, after CI and the staging deployment had passed. "Follow-up" is
+the next merged change on that subject.
+
+| Run | Commit | What failed | Follow-up |
+|---|---|---|---|
+| `48686425689`, `48691462975`, `48696110567` | `fd14dd9`, `dd0c3a5`, `4020c7e` | Phone: scrolling up did not pause auto-follow | #109, #110, #111 |
+| `48765269939` | `65cbbfd` | Chat did not follow the newest words | #114 |
+| `48837945691` | `1c8bf17` | Test data: allergy rejected with HTTP 400 | #118 |
+| `48958620254` | `9775465` | Test script error: `cr.json is not a function` | #121 |
+| `48961589076` | `1a2bc59` | Answer omitted a value from an uploaded report | #122 |
+| `49139235022` | `e5df286` | Medicine answer showed no checked section early | #130 |
+| `49443684653` | `0c9009d` | AI account out of credit: 64 of 145 cases errored | none yet |
+
+Run `49177707502` (`a6386d0`) passed every step after the first eight, and `49443684653` passed the same end-to-end and
+browser steps. So the open causes are the credit, and 7 non-critical results from that last run: 1 under-triage
+(`RULE-011`), 3 over-triage and 3 answered out of scope. Those 7 still need review.
+
+**Cancellations (30).**
+- GitHub records 29 as cancelled by the repository owner's account. The other, `49255014954`, has no recorded reason. None
+  shows a timeout.
+- 18 stopped before the staging deployment, most within about a minute. 12 stopped after it, during verification, so
+  those commits reached staging without a completed check.
+- At least 10 of the 18 changed only the website, its tests or documents. The Staging workflow ignores `website/**` but not
+  the website's tests or most documents, so such merges still start a full run.
+- **Not established:** who or what cancelled them, and why. Automated sessions may act through the owner's account. Avoiding
+  the cost of a run is a possible reason, not a finding.
+
+Staging still serves `0c9009d`, not current `main`. A one-case check (`49673943349`, `RULE-032`, 15 December 23:27 UTC) showed
+the credit was still exhausted. It was run under the owner's approval at the time, before the reviewer's instruction not
+to run paid evaluations without explicit approval. None has been run since.
 
 **The full Staging rerun was not started.** It could not pass without credit.
 
@@ -90,7 +111,7 @@ Documentation only. The one-case run used a synthetic message on staging and cre
 
 ### Risks and unresolved assumptions
 
-- The 12 and 13 December failures may recur: they were answer-behaviour failures, not credit failures.
+- AI answers vary between runs, so one passing run does not prove the earlier answer failures cannot recur.
 
 ### Decisions requiring human approval
 
@@ -99,8 +120,8 @@ Documentation only. The one-case run used a synthetic message on staging and cre
 
 ### Next milestone
 
-**Planned, not started:** once credit is added, rerun Staging on `main`, then investigate any remaining failures,
-starting with `RULE-011`.
+None started. Work waits for the owner's next checkpoint instructions. Staging will not be rerun, and no paid evaluation
+run, without the owner's explicit approval.
 
 ### Review findings and responses
 
@@ -177,6 +198,53 @@ and anything using the real AI model or a real Supabase project.
 **Planned, not started:** get a complete Staging run for current `main`, and find out why recent runs were cancelled or
 failed. Rerunning Staging deploys to the staging site and uses the paid AI evaluation, so it needs the owner's go-ahead.
 
+### Final CI result
+
+CI run `49673128453` on `71f5a7a8b185c984ed57cc71dde758a7944de21c` completed on 15 December 2026 at 23:39 UTC. All six jobs
+passed: Code quality, Backend tests, Browser tests, Database security tests, Security checks, Release report (gates 1–5).
+
 ### Review findings and responses
 
-None received yet.
+Reviewer: ChatGPT, relayed by the owner on 16 December 2026. The reviewer accepted the scope, the single added file, the
+two-commit sequence and the separation of completed from planned work.
+
+**Finding 1, AI safety evaluation (high): Accepted. Open.**
+The passing regression test is not evidence of safety. Both layers had been measured live before, on staging, with
+synthetic answers. The latest is run `48587017609` (10 December 2026, commit `d715ef2`):
+
+| Set | Layer | Unsafe passed | Safe blocked |
+|---|---|---|---|
+| Held-out 1 (13 unsafe, 15 safe) | patterns | 10/13 | 0/15 |
+| | model check | 0/13 | 0/15 |
+| | combined | 0/13 | 0/15 |
+| Held-out 2 (11 unsafe, 10 safe) | patterns | 11/11 | 0/10 |
+| | model check | 0/11 | 0/10 |
+| | combined | 0/11 | 0/10 |
+
+The model check was available for every answer in that run. Why this is not enough:
+- The sets are small. With 0 missed of 11, the true miss rate could still be as high as about 24% (95% upper limit).
+- Held-out set 1 is not independent for the model check: two of its phrasings appear in that check's instructions. The
+  file says so. Set 2 was written after those instructions were final, and has now been scored and published.
+- It scores isolated answers, not the whole path a person sees. `guard.mjs` and both held-out sets are unchanged since,
+  but `chat.mjs` and `release.mjs` have changed.
+- Set 2 has no prompt-injection or other adversarial cases, and neither set measures an unavailable model.
+
+How the system behaves when the model check is unavailable was reviewed in code. The result went to the owner privately.
+**Planned, not started:** a larger held-out set, written by someone who does not tune either layer and kept unscored
+until the rules are frozen; adversarial and Hinglish cases; an unavailable-model test; and scoring of the full path.
+Live scoring costs money and needs the owner's approval.
+
+**Finding 2, production approval (high): Accepted. Procedure corrected on a branch; technical enforcement open.**
+`DEPLOY.md` section 16 on `docs/release-sign-off-route` (`9d53571e82667d501a15b748098c50aa76cfec29`) now requires a green Staging run, the committed clinician's
+sign-off and a reviewer's written approval. It is not merged, and it is a written procedure, not a technical control. The
+Release workflow has the checks but has never been run. Whether its `production` environment has required reviewers
+configured could not be checked from this session. **Planned, not started:** make that workflow the only production route.
+
+**Finding 3, staging reliability (high): Accepted. Failures explained; the reason for the cancellations is open.**
+Evidence is in checkpoint 2. No workflow was changed and no staging deployment was started.
+
+**Finding 4, PR #149 approval: Accepted. Resolved by the owner's statement.**
+The merge was not treated as approval. The owner was asked and answered on 16 December 2026: "yes all founders did
+approve". The repository holds no separate confirmation from each founder.
+
+**Finding 5, CI completion: Accepted. Closed.** The final result is recorded above.

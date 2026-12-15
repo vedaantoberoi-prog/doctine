@@ -40,6 +40,74 @@ not proof that a feature works for a person or is clinically safe.
 
 ---
 
+## Checkpoint 2: production sign-off rule, and why staging fails
+
+- **Date:** 16 December 2026 (IST)
+- **Branch:** `docs/release-sign-off-route` (the change); this entry is on `docs/claude-implementation-log`
+- **Commit SHA:** `011f790b49b9a818b4633cec433943914946ae8d`
+- **Base:** `main` at `32193dacc13f743ff4461f17b569ae6a0f5d4a2c`
+- **Objective:** act on the owner's answers to checkpoint 1, and explain the failed and cancelled Staging runs.
+- **Files modified:** `DEPLOY.md` (section 16, 10 lines added).
+- **Implementation summary:** the manual upload route now states the same rule as the Release workflow: a green Staging
+  run and a committed clinician's sign-off first. It also says that nothing technical enforces this for a manual upload.
+
+### Owner's answers (16 December 2026)
+
+- Every production release needs a clinician's sign-off: the owner accepted Claude's recommendation.
+- All founders approved the About page wording (PR #149). This closes checkpoint 1, finding 4.
+
+### Staging: what was found
+
+- **Failed, 15 December (`49443684653`, commit `0c9009d`):** the smoke check, end-to-end and browser steps passed. The
+  medical evaluation then got `HTTP 502 insufficient_credits`. Of 145 cases, 64 were service errors. The report also lists
+  1 under-triage (`RULE-011`), 3 over-triage and 3 answered out of scope, and 0 critical failures. Those 7 are separate
+  from the credit problem and still need review.
+- **Still out of credit now:** a one-case run (`49673943349`, case `RULE-032`, 15 December 23:27 UTC) failed with the same error.
+- **Failed, 13 December (`49139235022`):** a medicine answer showed no checked text before it finished.
+- **Failed, 12 December (`48961589076`):** an answer omitted the ferritin value from an uploaded report.
+- The logs of the other six failed runs were not read. Their failing step was browser streaming (4) or end-to-end (2).
+- **Cancelled:** the two runs inspected (`49670330184`, `49636591333`) were cancelled from the repository owner's GitHub
+  account, not by a timeout or the workflow. Automated sessions may act through that account, so who did it is unknown.
+- Staging still serves `0c9009d`, not current `main`.
+
+**The full Staging rerun was not started.** It could not pass without credit.
+
+### Tests executed and exact results
+
+On the `DEPLOY.md` change, locally: `npm run check` exit 0 (249 configuration checks passed, 0 secret findings);
+`npm run test:gates` 33 passed. No other suite was rerun, because no code changed.
+
+### Incomplete / known limitations
+
+- The sign-off rule for manual uploads is a written rule only.
+- Several documents and workflow labels still say the evaluation has 77 cases. `tests/medical-eval-cases.mjs` has 145.
+- Browser suites and the full live evaluation have not been run on current `main` in this session.
+
+### Security considerations
+
+Documentation only. The one-case run used a synthetic message on staging and created the branch
+`eval-report/run-2026-12-15T2327-8b6942`.
+
+### Risks and unresolved assumptions
+
+- The 12 and 13 December failures may recur: they were answer-behaviour failures, not credit failures.
+
+### Decisions requiring human approval
+
+1. Add credit to the AI account used by staging.
+2. Merge `docs/release-sign-off-route` and `docs/claude-implementation-log`.
+
+### Next milestone
+
+**Planned, not started:** once credit is added, rerun Staging on `main`, then investigate any remaining failures,
+starting with `RULE-011`.
+
+### Review findings and responses
+
+None received yet.
+
+---
+
 ## Checkpoint 1: review workflow and baseline
 
 - **Date:** 16 December 2026 (IST)

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const root = fileURLToPath(new URL("../../website/", import.meta.url));
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/individuals/", "/platform/records/", "/platform/knowledge/", "/care/clinical-notes/", "/care/specialists/", "/institutions/", "/research/wearables/", "/research/specialised-ai/", "/about/approach/", "/trust/security/", "/platform/medicines/", "/care/find-a-doctor/", "/doctors/join/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/platform/records/", "/platform/knowledge/", "/institutions/", "/research/wearables/", "/about/vision/", "/trust/security/", "/platform/medicines/", "/care/find-a-doctor/", "/doctors/join/", "/trust/clinical-governance/", "/trust/data-and-consent/", "/research/collaborate/"];
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 700) : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(join(root, p, "index.html"), "utf8")]));
 const status = JSON.parse(readFileSync(join(root, "status.json"), "utf8"));
@@ -46,9 +46,9 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   const tabs = [...html["/"].matchAll(/<small data-cap="([\w-]+)">([^<]*)<\/small>/g)];
   const svgWords = PAGES.flatMap((p) => [...html[p].matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => [...m[0].matchAll(/<text([^>]*)>(Available now|In development|Research direction|Planned)<\/text>/g)].filter((t) => !/data-cap=/.test(t[1])).map((t) => `${p}: ${t[2]}`)));
   check("status words inside diagrams come from status.json too", svgWords.length === 0, svgWords.join(" | "));
-  const rail = [...html["/"].matchAll(/<ol class="rail">([\s\S]*?)<\/ol>/g)][0]?.[1] || "";
-  const railLabels = [...rail.matchAll(/<span class="status (\w+)" data-cap="([\w-]+)">([^<]*)<\/span>/g)];
-  check("the homepage platform stages carry status labels from status.json", railLabels.length === 6 && railLabels.every((m) => m[1] === status[m[2]].status && m[3] === (status[m[2]].label || status._labels[status[m[2]].status])));
+  const rows = [...html["/"].matchAll(/<ul class="ht-rows">([\s\S]*?)<\/ul>/g)][0]?.[1] || "";
+  const rowLabels = [...rows.matchAll(/<li( class="future")?><b>[^<]*<span class="status (\w+)" data-cap="([\w-]+)">([^<]*)<\/span>/g)];
+  check("the homepage health-over-time rows carry status labels from status.json, and only unavailable rows are drawn dashed", rowLabels.length === 7 && rowLabels.every((m) => m[2] === status[m[3]].status && m[4] === (status[m[3]].label || status._labels[status[m[3]].status]) && (!!m[1] === (status[m[3]].status !== "now"))));
   check('"Available now" appears only as a status label', strays.length === 0, strays.join(" "));
 }
 

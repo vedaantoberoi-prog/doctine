@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const root = fileURLToPath(new URL("../../website/", import.meta.url));
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/platform/records/", "/platform/knowledge/", "/institutions/", "/research/wearables/", "/about/vision/", "/trust/security/", "/platform/medicines/", "/care/find-a-doctor/", "/doctors/join/", "/trust/clinical-governance/", "/trust/data-and-consent/", "/research/collaborate/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/platform/records/", "/platform/knowledge/", "/institutions/", "/platform/connected-health/", "/about/vision/", "/trust/security/", "/platform/medicines/", "/care/find-a-doctor/", "/doctors/join/", "/trust/clinical-governance/", "/trust/data-and-consent/", "/research/collaborate/"];
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 700) : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(join(root, p, "index.html"), "utf8")]));
 const status = JSON.parse(readFileSync(join(root, "status.json"), "utf8"));
@@ -46,9 +46,9 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   const tabs = [...html["/"].matchAll(/<small data-cap="([\w-]+)">([^<]*)<\/small>/g)];
   const svgWords = PAGES.flatMap((p) => [...html[p].matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => [...m[0].matchAll(/<text([^>]*)>(Available now|In development|Research direction|Planned)<\/text>/g)].filter((t) => !/data-cap=/.test(t[1])).map((t) => `${p}: ${t[2]}`)));
   check("status words inside diagrams come from status.json too", svgWords.length === 0, svgWords.join(" | "));
-  const rows = [...html["/"].matchAll(/<ul class="ht-rows">([\s\S]*?)<\/ul>/g)][0]?.[1] || "";
-  const rowLabels = [...rows.matchAll(/<li( class="future")?><b>[^<]*<span class="status (\w+)" data-cap="([\w-]+)">([^<]*)<\/span>/g)];
-  check("the homepage health-over-time rows carry status labels from status.json, and only unavailable rows are drawn dashed", rowLabels.length === 7 && rowLabels.every((m) => m[2] === status[m[3]].status && m[4] === (status[m[3]].label || status._labels[status[m[3]].status]) && (!!m[1] === (status[m[3]].status !== "now"))));
+  const names = Object.fromEntries(Object.entries(status).filter(([k]) => !k.startsWith("_")).map(([, v]) => [v.name, v.status]));
+  const panelErr = PAGES.flatMap((p) => [...html[p].matchAll(/<div class="(now|dev|later|research)"><h3>[^<]*<\/h3><ul>([\s\S]*?)<\/ul><\/div>/g)].flatMap((m) => [...m[2].matchAll(/<li>([^<]*)<\/li>/g)].filter((li) => names[li[1]] !== m[1]).map((li) => `${p}: ${li[1]} under ${m[1]}`)));
+  check("every \"Where Doctine is today\" panel lists only capabilities from status.json, each under its own status", panelErr.length === 0 && PAGES.some((p) => /class="avail"/.test(html[p])), panelErr.join(" | "));
   check('"Available now" appears only as a status label', strays.length === 0, strays.join(" "));
 }
 

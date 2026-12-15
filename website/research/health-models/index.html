@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Future health models · Doctine</title>
 <meta name="description" content="Doctine's ten-step path toward specialised health models, from structured data to controlled deployment, and why patient records are not used to train models.">
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=58aa3cd4cf">
+<link rel="stylesheet" href="/assets/site.css?v=e88c7cca35">
 <link rel="canonical" href="https://doctine.com/research/health-models/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
@@ -30,40 +31,52 @@
     <a class="brand" href="/" aria-label="Doctine home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101C2B"/><path d="M11.5 8.5v15h4.2c4.2 0 6.8-3 6.8-7.5s-2.6-7.5-6.8-7.5z" fill="none" stroke="#F3F1EB" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="7.6" r="2.3" fill="#8DB5AE"/></svg><span>Doctine</span></a>
         <nav class="nav" aria-label="Main">
       <details class="nav-group">
-        <summary>Platform</summary>
+        <summary>The Platform</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/platform/"><b>The Doctine platform</b><span>One connected health journey</span></a>
-          <a href="/personal-health-record/"><b>Health record</b><span>Reports, prescriptions and history in one place</span></a>
+          <a href="/personal-health-record/"><b>Your health record</b><span>Reports, prescriptions and history in one place</span></a>
           <a href="/ai/"><b>Doctine AI</b><span>Understand your own health information</span></a>
-          <a href="/platform/timeline/"><b>Medicines and timeline</b><span>What you take, and your history in order</span></a>
-          <a href="/platform/connected-health/"><b>Connected health data</b><span>Devices, readings and daily health</span></a>
+          <a href="/platform/timeline/"><b>Health timeline</b><span>Your history, in the order it happened</span></a>
+          <a href="/platform/medicines/"><b>Medicines and everyday health</b><span>What you take, and your readings</span></a>
+          <a href="/platform/connected-health/"><b>Connected health</b><span>Devices, readings and daily signals</span></a>
         </div>
       </details>
       <details class="nav-group">
         <summary>Care</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/care/find-a-doctor/"><b>Find a doctor</b><span>Care connected to your history</span></a>
-          <a href="/care/find-a-doctor/#specialities"><b>Specialities</b><span>From general medicine to specialist care</span></a>
-          <a href="/care/consultations/"><b>How consultations work</b><span>From your record to the doctor and back</span></a>
-          <a href="/doctors/"><b>For doctors</b><span>Build the future of connected care</span></a>
+          <a href="/doctors/"><b>For doctors</b><span>Join the doctor network</span></a>
+          <a href="/connected-care/"><b>Connected care</b><span>From your record to the doctor and back</span></a>
         </div>
       </details>
       <details class="nav-group" data-current="">
         <summary>Our vision</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/preventive-health/"><b>Preventive health</b><span>Understanding change earlier</span></a>
-          <a href="/research/longitudinal/"><b>Health over time</b><span>Why a series says more than a result</span></a>
-          <a href="/research/health-models/" aria-current="page"><b>Future health intelligence</b><span>Specialised, validated, governed</span></a>
-          <a href="/research/"><b>Research directions</b><span>The questions we are working on</span></a>
+          <a href="/research/longitudinal/"><b>Health over time</b><span>A lifetime of change, read together</span></a>
+          <a href="/research/health-models/" aria-current="page"><b>Health intelligence</b><span>Specialised, validated, governed</span></a>
+          <a href="/family-health/"><b>Family health</b><span>Health across generations, with consent</span></a>
+          <a href="/genomics/"><b>Genomics and precision health</b><span>Genes as one part of the picture</span></a>
         </div>
       </details>
       <details class="nav-group">
-        <summary>About</summary>
+        <summary>Company</summary>
         <div class="nav-panel">
-          <a class="nav-lead" href="/about/vision/"><b>Our mission</b><span>Why Doctine exists</span></a>
-          <a href="/about/#team"><b>Our team</b><span>Medicine, technology and research</span></a>
+          <a class="nav-lead" href="/about/"><b>About</b><span>Why Doctine exists, and who builds it</span></a>
+          <a href="/research/"><b>Research</b><span>Questions, methods and standards</span></a>
           <a href="/institutions/"><b>Partners</b><span>Hospitals, laboratories and researchers</span></a>
+          <a href="/insights/"><b>Insights</b><span>Writing on health information</span></a>
           <a href="/contact/"><b>Contact</b><span>Talk to us</span></a>
+        </div>
+      </details>
+      <details class="nav-group">
+        <summary>Trust</summary>
+        <div class="nav-panel">
+          <a class="nav-lead" href="/trust/"><b>Trust centre</b><span>Privacy, consent and safety in one place</span></a>
+          <a href="/privacy/"><b>Privacy</b><span>What we collect and why</span></a>
+          <a href="/trust/security/"><b>Security</b><span>How records are protected</span></a>
+          <a href="/medical-safety/"><b>Medical safety</b><span>What Doctine is, and isn't</span></a>
+          <a href="/trust/clinical-governance/"><b>Clinical governance</b><span>Who reviews what</span></a>
         </div>
       </details>
     </nav>
@@ -74,27 +87,35 @@
       <details class="menu">
         <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
         <div class="panel">
-          <p class="menu-h">Platform</p>
+          <p class="menu-h">The Platform</p>
           <a href="/platform/">The Doctine platform</a>
-          <a href="/personal-health-record/">Health record</a>
+          <a href="/personal-health-record/">Your health record</a>
           <a href="/ai/">Doctine AI</a>
-          <a href="/platform/timeline/">Medicines and timeline</a>
-          <a href="/platform/connected-health/">Connected health data</a>
+          <a href="/platform/timeline/">Health timeline</a>
+          <a href="/platform/medicines/">Medicines and everyday health</a>
+          <a href="/platform/connected-health/">Connected health</a>
           <p class="menu-h">Care</p>
           <a href="/care/find-a-doctor/">Find a doctor</a>
-          <a href="/care/find-a-doctor/#specialities">Specialities</a>
-          <a href="/care/consultations/">How consultations work</a>
           <a href="/doctors/">For doctors</a>
+          <a href="/connected-care/">Connected care</a>
           <p class="menu-h">Our vision</p>
           <a href="/preventive-health/">Preventive health</a>
           <a href="/research/longitudinal/">Health over time</a>
-          <a href="/research/health-models/" aria-current="page">Future health intelligence</a>
-          <a href="/research/">Research directions</a>
-          <p class="menu-h">About</p>
-          <a href="/about/vision/">Our mission</a>
-          <a href="/about/#team">Our team</a>
+          <a href="/research/health-models/" aria-current="page">Health intelligence</a>
+          <a href="/family-health/">Family health</a>
+          <a href="/genomics/">Genomics and precision health</a>
+          <p class="menu-h">Company</p>
+          <a href="/about/">About</a>
+          <a href="/research/">Research</a>
           <a href="/institutions/">Partners</a>
+          <a href="/insights/">Insights</a>
           <a href="/contact/">Contact</a>
+          <p class="menu-h">Trust</p>
+          <a href="/trust/">Trust centre</a>
+          <a href="/privacy/">Privacy</a>
+          <a href="/trust/security/">Security</a>
+          <a href="/medical-safety/">Medical safety</a>
+          <a href="/trust/clinical-governance/">Clinical governance</a>
           <hr>
           <a href="/doctors/join/">Join the doctor network</a>
           <a href="https://app.doctine.com/">Get started</a>
@@ -142,7 +163,7 @@
 
   <section class="section" aria-labelledby="road-title">
     <div class="wrap">
-      <div class="section-head"><p class="eyebrow">Explore the path</p><h2 id="road-title">Ten steps, each with a gate.</h2><p>The first three work today for the record and the assistant. The fourth is built and switched off. The rest are research. Choose a step to see its gate and why it can't be skipped.</p></div>
+      <div class="section-head"><p class="eyebrow">Explore the path</p><h2 id="road-title">Ten steps, each with a gate.</h2><p>The first three work today for the record and the assistant. The fourth is built and not yet available. The rest are research. Choose a step to see its gate and why it can't be skipped.</p></div>
       <div class="seq-tabs" role="tablist" aria-label="The path to specialised health models" data-tabs hidden style="grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))"><button type="button" role="tab" id="hmt-1" aria-controls="hmp-1" aria-selected="true"><span class="n">Step 1</span><b>Data</b></button><button type="button" role="tab" id="hmt-2" aria-controls="hmp-2" aria-selected="false" tabindex="-1"><span class="n">Step 2</span><b>Provenance</b></button><button type="button" role="tab" id="hmt-3" aria-controls="hmp-3" aria-selected="false" tabindex="-1"><span class="n">Step 3</span><b>Retrieval</b></button><button type="button" role="tab" id="hmt-4" aria-controls="hmp-4" aria-selected="false" tabindex="-1"><span class="n">Step 4</span><b>Review</b></button><button type="button" role="tab" id="hmt-5" aria-controls="hmp-5" aria-selected="false" tabindex="-1"><span class="n">Step 5</span><b>Test sets</b></button><button type="button" role="tab" id="hmt-6" aria-controls="hmp-6" aria-selected="false" tabindex="-1"><span class="n">Step 6</span><b>Narrow tasks</b></button><button type="button" role="tab" id="hmt-7" aria-controls="hmp-7" aria-selected="false" tabindex="-1"><span class="n">Step 7</span><b>Retrospective</b></button><button type="button" role="tab" id="hmt-8" aria-controls="hmp-8" aria-selected="false" tabindex="-1"><span class="n">Step 8</span><b>Prospective</b></button><button type="button" role="tab" id="hmt-9" aria-controls="hmp-9" aria-selected="false" tabindex="-1"><span class="n">Step 9</span><b>Independent</b></button><button type="button" role="tab" id="hmt-10" aria-controls="hmp-10" aria-selected="false" tabindex="-1"><span class="n">Step 10</span><b>Deployment</b></button></div>
       <section class="seq-panel" id="hmp-1" role="tabpanel" aria-labelledby="hmt-1"><div><h3>High-quality structured health data</h3><p>Dated, sourced, unit-consistent records.</p></div><div><p><strong>The gate:</strong> Data quality measured, not assumed.</p><p><strong>Why it can't be skipped:</strong> Values without dates, units or sources can't support anything built on top.</p></div></section><section class="seq-panel" id="hmp-2" role="tabpanel" aria-labelledby="hmt-2"><div><h3>Provenance and patient confirmation</h3><p>Every value labelled by origin and checked by the person.</p></div><div><p><strong>The gate:</strong> Unchecked values are never treated as confirmed.</p><p><strong>Why it can't be skipped:</strong> A model learns from errors as readily as from facts.</p></div></section><section class="seq-panel" id="hmp-3" role="tabpanel" aria-labelledby="hmt-3"><div><h3>Evidence-grounded retrieval</h3><p>Answers drawn from the person's records and named sources.</p></div><div><p><strong>The gate:</strong> Retrieval quality measured, so far on fictional data.</p><p><strong>Why it can't be skipped:</strong> An answer that can't show its source can't be checked.</p></div></section><section class="seq-panel" id="hmp-4" role="tabpanel" aria-labelledby="hmt-4"><div><h3>Clinician-reviewed workflows <span class="status dev" data-cap="doctor-review">In development</span></h3><p>Doctors review, correct or reject what AI prepares.</p></div><div><p><strong>The gate:</strong> Real clinicians, real review, recorded.</p><p><strong>Why it can't be skipped:</strong> Without clinicians, nobody independent judges what is clinically wrong.</p></div></section><section class="seq-panel" id="hmp-5" role="tabpanel" aria-labelledby="hmt-5"><div><h3>Validated evaluation datasets <span class="status research" data-cap="health-models">Research direction</span></h3><p>Test sets built and labelled by clinicians, kept apart from development.</p></div><div><p><strong>The gate:</strong> Independent clinical sign-off of the labels.</p><p><strong>Why it can't be skipped:</strong> A system tested on its own training data looks better than it is.</p></div></section><section class="seq-panel" id="hmp-6" role="tabpanel" aria-labelledby="hmt-6"><div><h3>Specialist models for well-defined tasks <span class="status research" data-cap="health-models">Research direction</span></h3><p>Narrow tasks with measurable accuracy, as WHO recommends.</p></div><div><p><strong>The gate:</strong> The task and its success measure are defined before building.</p><p><strong>Why it can't be skipped:</strong> A vague task can't be measured, so it can't be trusted.</p></div></section><section class="seq-panel" id="hmp-7" role="tabpanel" aria-labelledby="hmt-7"><div><h3>Retrospective research <span class="status research" data-cap="health-models">Research direction</span></h3><p>Studies on consented, de-identified historical data.</p></div><div><p><strong>The gate:</strong> Ethics approval and specific consent.</p><p><strong>Why it can't be skipped:</strong> Without consent and ethics review the work shouldn't happen at all.</p></div></section><section class="seq-panel" id="hmp-8" role="tabpanel" aria-labelledby="hmt-8"><div><h3>Prospective clinical validation <span class="status research" data-cap="health-models">Research direction</span></h3><p>Tested forward in time in real care, where appropriate.</p></div><div><p><strong>The gate:</strong> Outcomes stated before the study starts.</p><p><strong>Why it can't be skipped:</strong> Good results on past data often don't hold up in practice.</p></div></section><section class="seq-panel" id="hmp-9" role="tabpanel" aria-labelledby="hmt-9"><div><h3>Independent review <span class="status research" data-cap="health-models">Research direction</span></h3><p>Assessment by people outside Doctine.</p></div><div><p><strong>The gate:</strong> Results published, including what didn't work.</p><p><strong>Why it can't be skipped:</strong> A team marking its own work misses its own blind spots.</p></div></section><section class="seq-panel" id="hmp-10" role="tabpanel" aria-labelledby="hmt-10"><div><h3>Controlled deployment and monitoring <span class="status research" data-cap="health-models">Research direction</span></h3><p>Released gradually, watched for drift and harm, and withdrawn if needed.</p></div><div><p><strong>The gate:</strong> Legal authorisation, and a way to switch it off.</p><p><strong>Why it can't be skipped:</strong> Performance drifts as people, laboratories and practice change.</p></div></section>
     </div>

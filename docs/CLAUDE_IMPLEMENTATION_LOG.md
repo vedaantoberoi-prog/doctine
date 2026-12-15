@@ -58,7 +58,7 @@ not proof that a feature works for a person or is clinically safe.
 
 ### Staging: what was found
 
-Window: the latest 40 Staging runs, 10 to 15 December 2026 (30 cancelled, 9 failed, 1 passed).
+Window: the latest 40 Staging runs, 11 to 15 December 2026 UTC (30 cancelled, 9 failed, 1 passed).
 
 **Failures (9).** Each failed in the live verification step, after CI and the staging deployment had passed. "Follow-up" is
 the next merged change on that subject.

@@ -108,6 +108,24 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   check("every page in the navigation exists", missing.length === 0 && [...header.matchAll(/href="(\/[^"#]*)"/g)].every((m) => existsSync(join(root, m[1], m[1].endsWith("/") ? "index.html" : ""))));
 }
 
+// ---- audit of 16 Dec 2026 (docs/DOCTINE_WEBSITE_AUDIT_2026-12-16.md) -----------------------------------------------
+{
+  // the homepage's doctor journey describes a service that isn't open: every step carries its status from status.json,
+  // and none may read "Available now" while production has no verified doctor (0 practitioners, 16 Dec 2026)
+  const care = (html["/"].match(/<section[^>]*aria-labelledby="care-title"[\s\S]*?<\/section>/) || [""])[0];
+  const steps = [...care.matchAll(/<li><div><b>([^<]+)<\/b>[\s\S]*?<\/li>/g)].map((m) => [m[1], (m[0].match(/data-cap="([\w-]+)"/) || [])[1]]);
+  const badSteps = steps.filter(([, k]) => !k || !status[k] || status[k].status === "now").map(([t, k]) => `${t}:${k || "no label"}`);
+  check("every step of the homepage's doctor journey shows its status, and none is marked available", steps.length === 7 && badSteps.length === 0, badSteps.join(" | ") || `${steps.length} steps`);
+  // web reminders fire only while the app is open (public/sw.js only handles notification clicks): every page that
+  // describes reminders as a feature says so
+  const remPages = ["/platform/medicines/", "/medical-safety/"].filter((p) => PAGES.includes(p));
+  const noLimit = remPages.filter((p) => !/only while Doctine is open/.test(text(html[p])));
+  check("pages that describe medicine reminders say they appear only while Doctine is open", remPages.length === 2 && noLimit.length === 0, noLimit.join(" "));
+  // unbuilt capabilities use the registry's words, not a promise of sequence or timing
+  const timing = PAGES.flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(are next|is next|Next, we|coming soon|launching soon)\b[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
+  check("no page promises timing for unbuilt features (\"next\", \"coming soon\")", timing.length === 0, timing.join(" | "));
+}
+
 console.log(results.join("\n"));
 console.log(results.filter((r) => r.startsWith("PASS")).length + "/" + results.length + " passed");
 process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

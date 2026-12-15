@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=58aa3cd4cf">
+<link rel="stylesheet" href="/assets/site.css?v=dd34815b5d">
 <link rel="canonical" href="https://doctine.com/connected-care/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
@@ -30,40 +30,52 @@
     <a class="brand" href="/" aria-label="Doctine home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101C2B"/><path d="M11.5 8.5v15h4.2c4.2 0 6.8-3 6.8-7.5s-2.6-7.5-6.8-7.5z" fill="none" stroke="#F3F1EB" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="7.6" r="2.3" fill="#8DB5AE"/></svg><span>Doctine</span></a>
         <nav class="nav" aria-label="Main">
       <details class="nav-group">
-        <summary>Platform</summary>
+        <summary>The Platform</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/platform/"><b>The Doctine platform</b><span>One connected health journey</span></a>
-          <a href="/personal-health-record/"><b>Health record</b><span>Reports, prescriptions and history in one place</span></a>
+          <a href="/personal-health-record/"><b>Your health record</b><span>Reports, prescriptions and history in one place</span></a>
           <a href="/ai/"><b>Doctine AI</b><span>Understand your own health information</span></a>
-          <a href="/platform/timeline/"><b>Medicines and timeline</b><span>What you take, and your history in order</span></a>
-          <a href="/platform/connected-health/"><b>Connected health data</b><span>Devices, readings and daily health</span></a>
+          <a href="/platform/timeline/"><b>Health timeline</b><span>Your history, in the order it happened</span></a>
+          <a href="/platform/medicines/"><b>Medicines and everyday health</b><span>What you take, and your readings</span></a>
+          <a href="/platform/connected-health/"><b>Connected health</b><span>Devices, readings and daily signals</span></a>
         </div>
       </details>
-      <details class="nav-group">
+      <details class="nav-group" data-current="">
         <summary>Care</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/care/find-a-doctor/"><b>Find a doctor</b><span>Care connected to your history</span></a>
-          <a href="/care/find-a-doctor/#specialities"><b>Specialities</b><span>From general medicine to specialist care</span></a>
-          <a href="/care/consultations/"><b>How consultations work</b><span>From your record to the doctor and back</span></a>
-          <a href="/doctors/"><b>For doctors</b><span>Build the future of connected care</span></a>
+          <a href="/doctors/"><b>For doctors</b><span>Join the doctor network</span></a>
+          <a href="/connected-care/" aria-current="page"><b>Connected care</b><span>From your record to the doctor and back</span></a>
         </div>
       </details>
       <details class="nav-group">
         <summary>Our vision</summary>
         <div class="nav-panel">
           <a class="nav-lead" href="/preventive-health/"><b>Preventive health</b><span>Understanding change earlier</span></a>
-          <a href="/research/longitudinal/"><b>Health over time</b><span>Why a series says more than a result</span></a>
-          <a href="/research/health-models/"><b>Future health intelligence</b><span>Specialised, validated, governed</span></a>
-          <a href="/research/"><b>Research directions</b><span>The questions we are working on</span></a>
+          <a href="/research/longitudinal/"><b>Health over time</b><span>A lifetime of change, read together</span></a>
+          <a href="/research/health-models/"><b>Health intelligence</b><span>Specialised, validated, governed</span></a>
+          <a href="/family-health/"><b>Family health</b><span>Health across generations, with consent</span></a>
+          <a href="/genomics/"><b>Genomics and precision health</b><span>Genes as one part of the picture</span></a>
         </div>
       </details>
       <details class="nav-group">
-        <summary>About</summary>
+        <summary>Company</summary>
         <div class="nav-panel">
-          <a class="nav-lead" href="/about/vision/"><b>Our mission</b><span>Why Doctine exists</span></a>
-          <a href="/about/#team"><b>Our team</b><span>Medicine, technology and research</span></a>
+          <a class="nav-lead" href="/about/"><b>About</b><span>Why Doctine exists, and who builds it</span></a>
+          <a href="/research/"><b>Research</b><span>Questions, methods and standards</span></a>
           <a href="/institutions/"><b>Partners</b><span>Hospitals, laboratories and researchers</span></a>
+          <a href="/insights/"><b>Insights</b><span>Writing on health information</span></a>
           <a href="/contact/"><b>Contact</b><span>Talk to us</span></a>
+        </div>
+      </details>
+      <details class="nav-group">
+        <summary>Trust</summary>
+        <div class="nav-panel">
+          <a class="nav-lead" href="/trust/"><b>Trust centre</b><span>Privacy, consent and safety in one place</span></a>
+          <a href="/privacy/"><b>Privacy</b><span>What we collect and why</span></a>
+          <a href="/trust/security/"><b>Security</b><span>How records are protected</span></a>
+          <a href="/medical-safety/"><b>Medical safety</b><span>What Doctine is, and isn't</span></a>
+          <a href="/trust/clinical-governance/"><b>Clinical governance</b><span>Who reviews what</span></a>
         </div>
       </details>
     </nav>
@@ -74,27 +86,35 @@
       <details class="menu">
         <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
         <div class="panel">
-          <p class="menu-h">Platform</p>
+          <p class="menu-h">The Platform</p>
           <a href="/platform/">The Doctine platform</a>
-          <a href="/personal-health-record/">Health record</a>
+          <a href="/personal-health-record/">Your health record</a>
           <a href="/ai/">Doctine AI</a>
-          <a href="/platform/timeline/">Medicines and timeline</a>
-          <a href="/platform/connected-health/">Connected health data</a>
+          <a href="/platform/timeline/">Health timeline</a>
+          <a href="/platform/medicines/">Medicines and everyday health</a>
+          <a href="/platform/connected-health/">Connected health</a>
           <p class="menu-h">Care</p>
           <a href="/care/find-a-doctor/">Find a doctor</a>
-          <a href="/care/find-a-doctor/#specialities">Specialities</a>
-          <a href="/care/consultations/">How consultations work</a>
           <a href="/doctors/">For doctors</a>
+          <a href="/connected-care/" aria-current="page">Connected care</a>
           <p class="menu-h">Our vision</p>
           <a href="/preventive-health/">Preventive health</a>
           <a href="/research/longitudinal/">Health over time</a>
-          <a href="/research/health-models/">Future health intelligence</a>
-          <a href="/research/">Research directions</a>
-          <p class="menu-h">About</p>
-          <a href="/about/vision/">Our mission</a>
-          <a href="/about/#team">Our team</a>
+          <a href="/research/health-models/">Health intelligence</a>
+          <a href="/family-health/">Family health</a>
+          <a href="/genomics/">Genomics and precision health</a>
+          <p class="menu-h">Company</p>
+          <a href="/about/">About</a>
+          <a href="/research/">Research</a>
           <a href="/institutions/">Partners</a>
+          <a href="/insights/">Insights</a>
           <a href="/contact/">Contact</a>
+          <p class="menu-h">Trust</p>
+          <a href="/trust/">Trust centre</a>
+          <a href="/privacy/">Privacy</a>
+          <a href="/trust/security/">Security</a>
+          <a href="/medical-safety/">Medical safety</a>
+          <a href="/trust/clinical-governance/">Clinical governance</a>
           <hr>
           <a href="/doctors/join/">Join the doctor network</a>
           <a href="https://app.doctine.com/">Get started</a>

@@ -1,3 +1,0 @@
-psql:/tmp/tmp.0ivpNkQzaH/doctor_directory.test.sql:28: ERROR:  column "verification_checks" of relation "practitioners" does not exist
-LINE 1: update private.practitioners set verification_checks = '{"ch...
-                                         ^

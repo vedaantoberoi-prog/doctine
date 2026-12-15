@@ -384,6 +384,16 @@ app.doctine.com is served by the Cloudflare Pages project **`doctine-app-direct`
 server key) were removed, its old production deployments deleted and automatic builds turned off; the `app-release` branch now
 holds only a page forwarding doctine-app.pages.dev to app.doctine.com (kept so nobody else can claim that address).
 
+**Sign-off comes first (owner's decision, 16 December 2026).** An upload by hand follows the same rule as the Release workflow:
+no production release without a clinician's sign-off. Before step 1:
+- The commit being uploaded is the one a fully green Staging run verified (gates 1–6), or differs from it only in the paths
+  the Release workflow accepts (section 12, step 5).
+- `docs/medical-review/<run id>.md` for that run is committed with `decision: approved` (section 12, steps 2 and 3).
+
+Nothing enforces this for an upload by hand: Cloudflare accepts any zip. The Release workflow (section 12) checks it
+automatically, so prefer that. If either item is missing, don't upload. To undo a bad release, roll back (section 13); a
+rollback needs no new sign-off.
+
 **Release:**
 1. `npm run build:direct` — runs the server tests, stamps the commit, bundles the server into `_worker.js`, runs
    `tests/worker.test.mjs` against it, and writes `dist/doctine-app.zip`.

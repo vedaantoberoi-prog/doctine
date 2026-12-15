@@ -1041,3 +1041,11 @@ figcaption.caption, .caption { margin-top: var(--s3); font-size: var(--t-xs); co
 @media (max-width: 820px) { .path { grid-template-columns: 1fr; gap: var(--s5); } .path li { padding-top: var(--s4); } }
 /* five menu groups: tighten spacing so they fit beside the actions */
 @media (min-width: 861px) and (max-width: 1180px) { .nav-group summary { padding: .55rem .45rem; } }
+/* team: names and roles, no photos until approved */
+.team { list-style: none; margin: var(--s7) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s5); }
+.team li { display: grid; gap: .35rem; padding-top: var(--s5); border-top: 2px solid var(--line); }
+.team li:first-child { border-top-color: var(--sage); }
+.team b { font: 500 1.45rem/1.2 var(--serif); color: var(--ink-strong); }
+.team span { color: var(--ink-soft); font-size: var(--t-sm); }
+@media (max-width: 820px) { .team { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .team { grid-template-columns: 1fr; } }

@@ -1069,3 +1069,19 @@ figcaption.caption, .caption { margin-top: var(--s3); font-size: var(--t-xs); co
 #docs-title + .muted { margin-top: var(--s5); }
 /* the lifetime-story headline is longer than the old one: keep it to three lines on desktop, so the actions stay in view */
 .hero #hero-title { font-size: clamp(2.5rem, 5.2vw, 4.6rem); line-height: 1.02; max-width: 15ch; }
+
+/* ---- The journey of one report (homepage §3) ---------------------------------------------------------------------- */
+.rflow { list-style: none; margin: var(--s7) 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); counter-reset: rflow; }
+.rflow li { counter-increment: rflow; position: relative; display: grid; align-content: start; gap: .4rem; padding: var(--s6) var(--s4) 0 0; border-top: 2px solid var(--line); }
+.rflow li::before { content: counter(rflow, decimal-leading-zero); position: absolute; top: -.8rem; left: 0; background: var(--bg); padding-right: .5rem; font: 500 .95rem/1.6rem var(--serif); color: var(--link); }
+.rflow li.rf-now { border-top-color: var(--sage); }
+.rflow li.rf-later { border-top-style: dashed; }
+.rf-when { font: 600 .6875rem/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.rf-now .rf-when { color: var(--link); }
+.rflow b { font: 500 1.25rem/1.2 var(--serif); color: var(--ink-strong); }
+.rflow li > span:last-child { color: var(--ink-soft); font-size: var(--t-sm); }
+.rf-links { margin-top: var(--s7); }
+@media (max-width: 1100px) { .rflow { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--s7); } }
+@media (max-width: 640px) { .rflow { grid-template-columns: 1fr; row-gap: var(--s6); } .rflow li { padding-right: 0; } }
+.rf-links a { color: var(--link); text-decoration-color: currentColor; font-weight: 600; }
+.rf-links a:hover { color: var(--ink-strong); }

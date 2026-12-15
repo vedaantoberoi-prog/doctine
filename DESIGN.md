@@ -148,3 +148,15 @@ Fewer, larger ideas per page; one promise per section; real product screens inst
   the server confirms the save.
 - **Navigation**: four groups (Platform, Care, Research, Company), five to eight items each; header action "Get started";
   doctors' action "Join the doctor network". Every other page is linked from its parent and the footer.
+
+## Brand transformation (15 December 2026)
+
+**Positioning.** "Your health, connected." One connected health journey: from records to understanding, from understanding to care, and from care to a clearer picture over time. Five pillars: complete health record; personal health intelligence; real doctors and connected care; family and connected health; the future of health intelligence.
+
+**Marketing versus transparency.** The homepage and the platform page carry no status badges. Status detail lives where a visitor needs it: per-feature lists on product pages, one "Where Doctine is today" panel per page (generated from `website/status.json`, grouped Available today / Being built / Planned / Research), and the trust centre. Material disclosures are never removed; they are placed in context (for example "Consultations aren't open yet." beside the care journey).
+
+**Navigation.** Four groups (Platform, Care, Our vision, About) with two primary actions: Get started and Join the doctor network. Trust, legal and technical documentation sit in the footer and the trust centre.
+
+**Type and colour.** Newsreader for display, Manrope for text; navy #101C2B, ivory #F3F1EB, sage #527D76, champagne accent. Shadows are tinted navy, never black; every shade keeps its hue.
+
+**Components added.** `.converge` (scattered information filing into one record; CSS only; reduced motion shows the end state), `.eco` (the platform as one system, SVG with linked nodes and visible focus), `.spec-grid` (specialities as a typographic index, never a directory), `.signals`, `.pillar-row` (numbered editorial rows), `.avail` (the availability panel), `.chat-demo` with `.chat-unsure` (a labelled, fictional worked example that shows its uncertainty).

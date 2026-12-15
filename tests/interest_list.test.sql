@@ -61,4 +61,12 @@ delete from private.interest_list;
 select pg_temp.expect(to_regclass('private.interest_list') is null, 'rollback removes the table');
 \ir 20261216000000_interest_list.sql
 select pg_temp.expect(to_regclass('private.interest_list') is not null, 'migration re-applies after rollback');
+-- 9 · the nightly retention job removes entries not updated for 12 months, and keeps recent ones
+insert into private.interest_list (kind, full_name, email, consent_version, updated_at, created_at) values
+  ('patient', 'Old Entry', 'old-entry@example.test', 'v1', now() - interval '400 days', now() - interval '400 days'),
+  ('patient', 'Recent Entry', 'recent-entry@example.test', 'v1', now() - interval '30 days', now() - interval '30 days');
+select pg_temp.expect(exists (select 1 from private.retention_rules where table_name = 'interest_list' and keep_days = 365), 'the interest list has a 12-month retention rule');
+select pg_temp.expect((public.retention_purge()->>'interest_list')::int = 1, 'the nightly job removes one entry older than 12 months');
+select pg_temp.expect(not exists (select 1 from private.interest_list where email = 'old-entry@example.test'), 'the old entry is gone');
+select pg_temp.expect(exists (select 1 from private.interest_list where email = 'recent-entry@example.test'), 'the recent entry stays');
 \echo PASSED interest_list

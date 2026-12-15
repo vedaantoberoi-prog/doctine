@@ -14,8 +14,8 @@ const headers = readFileSync(join(root, "_headers"), "utf8");
 const csp = (headers.match(/Content-Security-Policy: (.*)/) || [])[1] || "";
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + detail : ""));
 
-check("the website policy has no eval, no outside script hosts and no database", !!csp && !/unsafe-eval|https:|supabase/.test(csp), csp);
-check("…and only connects back to doctine.com itself", /connect-src 'self';/.test(csp) && /default-src 'self'/.test(csp));
+check("the website policy has no eval, no outside script hosts and no database; the only outside address is the app, for the interest forms", !!csp && !/unsafe-eval|supabase/.test(csp) && (csp.match(/https:/g) || []).length === 1 && /connect-src 'self' https:\/\/app\.doctine\.com;/.test(csp), csp);
+check("…and only connects to doctine.com itself and the app's interest-form endpoint", /connect-src 'self' https:\/\/app\.doctine\.com;/.test(csp) && /default-src 'self'/.test(csp));
 check("the website doesn't ask for the camera", /camera=\(\)/.test(headers));
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".xml": "application/xml", ".txt": "text/plain" };

@@ -45,7 +45,7 @@ const NEEDS = { overview: "dashboard.view", series: "analytics.view", funnel: "a
   data_overview: "data.view", perm_catalog: "dashboard.view", invite: "team.manage", invite_revoke: "team.manage", member_set: "team.manage", session: "dashboard.view", page_denied: "dashboard.view", product_overview: "dashboard.view",
   support_list: "support.view", support_item: "support.view", support_update: "support.view", support_message: "support.respond", feedback: "feedback.view", feedback_update: "feedback.manage",
   work: "bugs.view|feedback.view", work_save: "bugs.manage|feedback.manage", content: "content.view|releases.view", content_save: "content.edit",
-  doctors: "doctors.view", doctor: "doctors.view", doctor_document: "doctors.view", doctor_set_status: "doctors.verify", sharing_summary: "doctors.view",
+  doctors: "doctors.view", interest_list: "doctors.view", doctor: "doctors.view", doctor_document: "doctors.view", doctor_set_status: "doctors.verify", sharing_summary: "doctors.view",
   errors: "health.view", error: "health.view", error_update: "alerts.manage", report: "reports.export", exports: "reports.export", prefs: "dashboard.view", set_prefs: "dashboard.view", settings_status: "dashboard.view" };
 
 const out = [];
@@ -107,6 +107,7 @@ function data(action, body) {
       { id: "11111111-2222-4333-8444-555555555552", publisher: "Fictional Health Agency", title: "Fever in adults (fictional)", url: "https://example.gov/fever", licence: "Public domain (fictional)", status: "approved", reviewed_by: "Dr Fictional", reviewed_on: "2026-11-20", passages: 12, ingested_at: iso(now - 2 * 864e5) }] },
     knowledge_set_status: { id: body.id, status: body.status },
     release_status: { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" }, production: { status: "not_approved", note: "needs the owner" } },
+    interest_list: { kind: "doctor", count: 1, items: [{ id: "i1", full_name: "Dr Test Fictional", email: "dr.test.fictional@example.test", phone: null, speciality: "Cardiology", qualification: "MBBS, MD", council: "Maharashtra Medical Council", registration_number: "FICT123", city: "Pune", status: "new", created_at: iso(now), updated_at: iso(now) }] },
     doctors: { counts: { DOCUMENTS_SUBMITTED: 1, UNDER_REVIEW: 1, VERIFIED: 0 }, items: [{ user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", full_name: "Dr Asha Fictional", status: "UNDER_REVIEW", registration_council: "Maharashtra Medical Council", specialties: ["General physician"], submitted_at: iso(now - 864e5), updated_at: iso(now), expires_at: null, documents: 3 }] },
     doctor: { user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", status: "UNDER_REVIEW", full_name: "Dr Asha Fictional", registration_number: "MMC/2010/12345", registration_council: "Maharashtra Medical Council", registration_year: 2010,
       qualifications: [{ degree: "MBBS", institution: "Fictional Medical College", year: 2009 }], specialties: ["General physician"], languages: ["English"], consultation_modes: ["video"], experience_years: 12, bio: null, declaration_at: iso(now - 864e5),
@@ -220,7 +221,7 @@ await ctx.close();
 
 // ── owner ──
 ({ ctx, pg, log } = await open("owner@example.test"));
-check("2 · the Founder sees every section, grouped", JSON.stringify(await navKeys(pg)) === JSON.stringify(["dashboard", "analytics", "profile", "reports", "users", "documents", "data", "health", "errors", "incidents", "alerts", "ai", "support", "feedback", "work", "content", "doctors", "flags", "maintenance", "announcements", "team", "audit", "security", "definitions", "settings"]));
+check("2 · the Founder sees every section, grouped", JSON.stringify(await navKeys(pg)) === JSON.stringify(["dashboard", "analytics", "profile", "reports", "users", "documents", "data", "health", "errors", "incidents", "alerts", "ai", "support", "feedback", "work", "content", "doctors", "interest", "flags", "maintenance", "announcements", "team", "audit", "security", "definitions", "settings"]));
 check("5 · the Founder is titled FOUNDER in the top bar and on a Founder dashboard", /founder/i.test(await text(pg, "#who .title-badge")) && (await text(pg, ".hello h2")) === "Founder dashboard");
 check("console sign-in is recorded once on entry", log.calls.filter((c) => c.action === "session" && c.event === "sign_in").length === 1);
 check("top bar: title, breadcrumb, date range, search, notifications, refresh, environment and profile", (await text(pg, "#title")) === "Dashboard" && (await text(pg, "#crumb")) === "Overview" && !!(await pg.$("#q")) && !!(await pg.$("#bell")) && !!(await pg.$("#refresh")) && (await text(pg, ".env")).toLowerCase() === "staging" && (await text(pg, "#who")).includes("owner@example.test"));
@@ -487,8 +488,12 @@ const vs = log.calls.find((c) => c.action === "doctor_set_status");
 check("…and then sends the evidence with the change", !!vs && vs.to === "VERIFIED" && vs.evidence && Object.values(vs.evidence.registration_matched).every((x) => x === true) && vs.evidence.register === "upir" && vs.evidence.register_reference === "fictional record 12345"
   && vs.evidence.checks.specialty === "self_declared" && vs.evidence.checks.qualification === "verified" && vs.evidence.documents_reviewed.length === 3 && vs.evidence.not_verified === "Specialty self-declared" && /^\d{4}-\d{2}-\d{2}$/.test(vs.evidence.checked_on));
 await ctx.close();
+({ ctx, pg, log } = await open("owner@example.test", { hash: "#/interest" }));
+await settle(pg);
+check("the interest list shows registered doctors, read-only, and says registering interest is not verification", /Dr Test Fictional/.test(await text(pg, "#view")) && /FICT123/.test(await text(pg, "#view")) && /not an application or verification/.test(await text(pg, "#view")) && !(await pg.$("#view button.primary")) && log.calls.some((c) => c.action === "interest_list" && c.kind === "doctor"));
+await ctx.close();
 ({ ctx, pg, log } = await open("product@example.test"));
-check("doctor verification is hidden from a Co-Founder without doctors.view", !(await navKeys(pg)).includes("doctors"));
+check("doctor verification and the interest list are hidden from a Co-Founder without doctors.view", !(await navKeys(pg)).includes("doctors") && !(await navKeys(pg)).includes("interest"));
 await ctx.close();
 
 // ── a Co-Founder with the operations-style preset cannot switch the AI assistant ──

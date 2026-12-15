@@ -126,3 +126,25 @@ It has no cross or heart, works at 16px, and has a one-colour version.
 - **Navigation**: long groups open as a two-column panel centred under the navigation.
 - **Research pages** follow one structure: question, why it matters, what is known, data needed, limits, what
   Doctine has and hasn't built, validation required, references, and a status label.
+
+## Next generation (December 2026)
+
+Fewer, larger ideas per page; one promise per section; real product screens instead of illustrations.
+
+- **Display type**: `.display` (heroes, up to 6rem) and `.display-2` (section headlines, up to 3.75rem); `.kicker` for the
+  one or two sentences under them. Sentences stay short; body text keeps its 17px size.
+- **Roomy sections** (`.section.roomy`): 6rem / 9rem vertical padding for the homepage story and landing pages.
+- **Manifesto** (`.manifesto`): one centred sentence and a kicker.
+- **Showcase** (`.showcase`, `.flip`): words and `.points` beside a real screen in a `.device` frame (`.wide` for desktop).
+  Screens come from the real app's fictional sample account (`website/assets/product/`, captured from `public/` in
+  sample mode) and always carry the caption "The real app, showing its fictional sample account."
+- **Rail** (`.rail`): the platform's six stages in order, each with its status label.
+- **Pillars** (`.pillars`): principles as ruled columns, not cards.
+- **Specialities** (`.specs`): a typographic index; **journey** (`.journey`): a numbered sequence, one line each.
+- **Audiences** (`.audiences`): four routes (individuals, doctors, institutions, researchers).
+- **Forms** (`.form`, `assets/interest.js`): only the two interest forms (doctor network, consultation updates), posting to
+  `https://app.doctine.com/api/interest`. Hidden without script, where an email address is shown instead. Every field has
+  a label, errors are announced next to the field (`aria-invalid` + `aria-describedby`), and success is shown only when
+  the server confirms the save.
+- **Navigation**: four groups (Platform, Care, Research, Company), five to eight items each; header action "Get started";
+  doctors' action "Join the doctor network". Every other page is linked from its parent and the footer.

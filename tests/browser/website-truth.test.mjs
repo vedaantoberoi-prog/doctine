@@ -6,7 +6,8 @@
  *    changing one of them means changing this test, deliberately, after checking production
  *  - claims the site must never make (predicting disease, decoding DNA, AI that learns from every patient, preventing
  *    all illness) appear only where the sentence denies them
- *  - no button offers booking, a consultation or a waitlist (none has a working backend)
+ *  - no button offers booking, a consultation or a waitlist (none exists)
+ *  - forms only on the two interest pages, posting only to the app's /api/interest, with consent and no file upload
  *  - every figure that shows numbers or dates says it is fictional or made up
  *  - structured data is only what's factually true: Organization, WebSite, WebPage, BreadcrumbList, Article; never
  *    Physician, MedicalOrganization, Product, Review or ratings
@@ -17,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const root = fileURLToPath(new URL("../../website/", import.meta.url));
-const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/individuals/", "/platform/records/", "/platform/knowledge/", "/care/clinical-notes/", "/care/specialists/", "/institutions/", "/research/wearables/", "/research/specialised-ai/", "/about/approach/", "/trust/security/"];
+const PAGES = ["/", "/platform/", "/personal-health-record/", "/platform/timeline/", "/ai/", "/platform/doctor-intelligence/", "/connected-care/", "/doctors/", "/doctors/verification/", "/care/consultations/", "/family-health/", "/preventive-health/", "/research/", "/research/longitudinal/", "/research/cardiometabolic/", "/research/multimodal/", "/research/health-models/", "/research/methodology/", "/genomics/", "/genomics/genetics-and-health/", "/genomics/pharmacogenomics/", "/partners/", "/trust/", "/trust/ai-transparency/", "/insights/", "/insights/where-did-that-number-come-from/", "/about/", "/medical-safety/", "/contact/", "/privacy/", "/terms/", "/individuals/", "/platform/records/", "/platform/knowledge/", "/care/clinical-notes/", "/care/specialists/", "/institutions/", "/research/wearables/", "/research/specialised-ai/", "/about/approach/", "/trust/security/", "/platform/medicines/", "/care/find-a-doctor/", "/doctors/join/"];
 const results = []; const check = (name, ok, detail = "") => results.push((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + String(detail).slice(0, 700) : ""));
 const html = Object.fromEntries(PAGES.map((p) => [p, readFileSync(join(root, p, "index.html"), "utf8")]));
 const status = JSON.parse(readFileSync(join(root, "status.json"), "utf8"));
@@ -45,7 +46,9 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   const tabs = [...html["/"].matchAll(/<small data-cap="([\w-]+)">([^<]*)<\/small>/g)];
   const svgWords = PAGES.flatMap((p) => [...html[p].matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => [...m[0].matchAll(/<text([^>]*)>(Available now|In development|Research direction|Planned)<\/text>/g)].filter((t) => !/data-cap=/.test(t[1])).map((t) => `${p}: ${t[2]}`)));
   check("status words inside diagrams come from status.json too", svgWords.length === 0, svgWords.join(" | "));
-  check("the homepage walkthrough's step labels come from status.json too", tabs.length === 4 && tabs.every((m) => m[2] === (status[m[1]].label || status._labels[status[m[1]].status])));
+  const rail = [...html["/"].matchAll(/<ol class="rail">([\s\S]*?)<\/ol>/g)][0]?.[1] || "";
+  const railLabels = [...rail.matchAll(/<span class="status (\w+)" data-cap="([\w-]+)">([^<]*)<\/span>/g)];
+  check("the homepage platform stages carry status labels from status.json", railLabels.length === 6 && railLabels.every((m) => m[1] === status[m[2]].status && m[3] === (status[m[2]].label || status._labels[status[m[2]].status])));
   check('"Available now" appears only as a status label', strays.length === 0, strays.join(" "));
 }
 
@@ -64,7 +67,16 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   check("claims about predicting disease, decoding DNA, AI that learns from everyone or prevents all illness appear only as denials", found.length === 0, found.join(" | "));
   const promo = PAGES.flatMap((p) => [...html[p].matchAll(/<a [^>]*class="btn[^"]*"[^>]*>([^<]*)/g)].map((m) => [p, m[1]])).filter(([, t]) => /\b(book|booking|consult(ation)? now|waitlist|wait list|pre-?order|subscribe)\b/i.test(t));
   check("no button offers booking, a consultation or a waitlist", promo.length === 0, promo.map(([p, t]) => `${p}: ${t}`).join(" | "));
-  check("no form collects anything on the public website (a demonstration's slider, with no name and no form, is the only input)", !PAGES.some((p) => /<form[\s>]|<textarea[\s>]|<select[\s>]|<input(?![^>]*type="range")[\s>]|<input[^>]*\bname=/.test(html[p])));
+  const FORM_PAGES = ["/doctors/join/", "/care/find-a-doctor/"];
+  const formy = (h) => /<form[\s>]|<textarea[\s>]|<select[\s>]|<input(?![^>]*type="range")[\s>]|<input[^>]*\bname=/.test(h);
+  check("only the two interest pages have a form (a demonstration's slider, with no name and no form, is the only other input)", !PAGES.filter((p) => !FORM_PAGES.includes(p)).some((p) => formy(html[p])) && FORM_PAGES.every((p) => formy(html[p])));
+  check("each interest form asks for consent, uploads no files, and falls back to an email address without script", FORM_PAGES.every((p) => {
+    const h = html[p], forms = [...h.matchAll(/<form [^>]*data-interest="(doctor|patient)"[^>]*>([\s\S]*?)<\/form>/g)];
+    return forms.length === 1 && /<form [^>]*\bhidden\b/.test(h) && /name="consent" type="checkbox"/.test(forms[0][2]) && !/type="file"|<textarea/.test(forms[0][2])
+      && /data-interest-fallback="[^"]+"[^>]*>[^<]*(<!--email_off-->)?<a href="mailto:support@doctine\.com/.test(h) && /<script src="\/assets\/interest\.js/.test(h); }));
+  { const js = readFileSync(new URL("../../website/assets/interest.js", import.meta.url), "utf8");
+    check("the interest forms post only to the app's /api/interest, and say \"received\" only when the server confirms", /const ENDPOINT = "https:\/\/app\.doctine\.com\/api\/interest"/.test(js) && (js.match(/fetch\(/g) || []).length === 1 && /r\.ok && body\.stored === true/.test(js)); }
+  check("the doctor form says registering interest is not verification", /isn't verification|is not verification|not verification/.test(html["/doctors/join/"]));
 }
 
 // ---- fictional data is labelled --------------------------------------------------------------------------------------

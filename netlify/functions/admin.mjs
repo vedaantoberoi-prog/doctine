@@ -174,6 +174,7 @@ const ACTIONS = {
     return rpc("admin_log_session", { p_actor: uid, p_event: b.event === "sign_out" ? "sign_out" : "sign_in", p_session: createHash("sha256").update(sid).digest("hex").slice(0, 16), p_request: rid });
   },
   page_denied: async (uid, b, rid) => { await rpc("admin_log_denied", { p_actor: uid, p_action: "page:" + s(b.page, 30).replace(/[^a-z_]/g, ""), p_request: rid }); return { ok: true }; },
+  interest_list: (uid, b, rid) => rpc("admin_interest_list", { p_actor: uid, p_kind: b.kind === "patient" ? "patient" : "doctor", p_request: rid }),
   product_overview: (uid, b) => rpc("admin_product_overview", { p_actor: uid, ...period(b) }),
   data_overview: (uid, b) => rpc("admin_data_overview", { p_actor: uid, ...period(b) }),
   support_list: (uid, b) => rpc("admin_support", { p_actor: uid, p_status: s(b.status, 20) || null, p_mine: b.mine === true, p_page: int(b.page, 1) }),

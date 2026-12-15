@@ -32,8 +32,9 @@ check("the About page names the four co-founders with their roles, and the homep
 check("the homepage starts people on their record, gives doctors their own entry point, and invites partners", /<a class="btn on-dark" href="https:\/\/app\.doctine\.com\/">Get started<\/a>/.test(html["/"]) && /<p class="hero-more"><a href="\/platform\/">Explore the platform/.test(html["/"]) && /href="\/doctors\/join\/">Join the doctor network/.test(html["/"]) && /href="\/institutions\/">Partner with Doctine/.test(html["/"]) && /href="\/research\/collaborate\/">Collaborate on research/.test(html["/"]) && !/(predicts? (heart attacks?|disease)|decod(e|es|ing) (your )?DNA)/i.test(html["/"].replace(/<[^>]+>/g, " ")));
 { const missing = []; for (const p of PAGES) for (const m of html[p].matchAll(/href="(\/[^"#]*)?#([^"]+)"/g)) { const target = m[1] || p; const doc = html[target] ?? html[target.endsWith("/") ? target : target + "/"]; if (doc && !new RegExp(`id="${m[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(doc)) missing.push(`${p} → ${target}#${m[2]}`); }
   check("every link to a section of a page (#anchor) lands on a section that exists", missing.length === 0, [...new Set(missing)].join(", ")); }
-check("a classic /favicon.ico exists (browsers and crawlers ask for it by default) and is a real icon", (() => { try { const b = readFileSync(join(root, "favicon.ico")); return b.length > 200 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0; } catch { return false; } })());
+check("a classic /favicon.ico exists (browsers and crawlers ask for it by default), is a real icon, and is served as image/x-icon", /^\/favicon\.ico\n\s+Content-Type: image\/x-icon/m.test(readFileSync(join(root, "_headers"), "utf8")) && (() => { try { const b = readFileSync(join(root, "favicon.ico")); return b.length > 200 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0; } catch { return false; } })());
 check("Cloudflare's own copy of the site (doctine-website.pages.dev) is kept out of search results, so doctine.com is the only indexed copy", /^https:\/\/:project\.pages\.dev\/\*\n\s+X-Robots-Tag: noindex/m.test(readFileSync(join(root, "_headers"), "utf8")));
+check("the doctor network is described as being built wherever it appears outside a status panel, and Insights promises no clinical review that hasn't happened", /We're building a network of doctors, each verified by a person against the official register, who will see only the parts of your history you choose to share[^.]*\. Consultations aren't open yet\./.test(html["/platform/"]) && /a verified doctor will see it organised/.test(html["/platform/doctor-intelligence/"]) && !/a verified doctor sees it organised/.test(html["/platform/doctor-intelligence/"]) && /nothing of that kind has been published yet/.test(html["/insights/"]) && !/Anything clinical is reviewed before it's published/.test(html["/insights/"]));
 check("every page uses the shared stylesheet and has one h1", PAGES.every((p) => /href="\/assets\/site\.css\?v=[0-9a-f]{10}"/.test(html[p]) && (html[p].match(/<h1[\s>]/g) || []).length === 1));
 { const { execFileSync } = await import("node:child_process"); let ok = true; try { execFileSync(process.execPath, [new URL("../../tools/build-website.mjs", import.meta.url).pathname, "--check"], { stdio: "pipe" }); } catch { ok = false; }
   check("every page links the current fingerprint of site.css, fonts.css and the 3D bundle, so updates reach returning visitors at once (node tools/build-website.mjs)", ok); }
@@ -106,6 +107,14 @@ for (const w of [320, 360, 390, 430, 768, 1280]) {
   const pg = await b.newPage({ viewport: { width: w, height: 800 } }); pg.on("pageerror", (e) => errs.push(e.message));
   await pg.route("**/*", (r) => (r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
   for (const p of PAGES) { await pg.goto(BASE + p); if (await pg.evaluate("document.documentElement.scrollWidth>innerWidth")) wide.push(`${p}@${w}`); }
+  if (w === 1280) {
+    await pg.goto(BASE + "/");
+    let reached = ""; for (let i = 0; i < 14 && !reached.startsWith("SUMMARY"); i++) { await pg.keyboard.press("Tab"); reached = await pg.evaluate(() => document.activeElement.tagName); }
+    await pg.keyboard.press("Enter"); const opened = await pg.evaluate(() => document.querySelector(".nav-group").open);
+    await pg.keyboard.press("Tab"); const intoPanel = await pg.evaluate(() => !!document.activeElement.closest(".nav-panel"));
+    await pg.keyboard.press("Escape"); const closed = await pg.evaluate(() => !document.querySelector(".nav-group").open && document.activeElement.tagName === "SUMMARY");
+    check("on a desktop the menu works by keyboard alone: Tab reaches a group, Enter opens it, Tab moves into its links, Escape closes it and returns focus", reached === "SUMMARY" && opened && intoPanel && closed);
+  }
   if (w === 360) {
     await pg.goto(BASE + "/");
     check("on a phone the main links move into a menu", !(await pg.isVisible(".nav")) && (await pg.isVisible(".menu summary")));

@@ -9,6 +9,11 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://app.doctine.com; worker-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; upgrade-insecure-requests
 
+
+# The classic favicon: Cloudflare serves .ico without a file type, so name it.
+/favicon.ico
+  Content-Type: image/x-icon
+
 # Cloudflare's own address for this project (doctine-website.pages.dev) serves the same site as doctine.com.
 # Keep it out of search results so doctine.com is the only indexed copy. Preview deployments are noindex already.
 https://:project.pages.dev/*

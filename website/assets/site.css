@@ -896,11 +896,6 @@ figcaption.caption, .caption { margin-top: var(--s3); font-size: var(--t-xs); co
 .band .journey li::before { color: #8DB5AE; }
 .band .journey b { color: #FFFFFF; }
 .band .journey span { color: var(--band-soft); }
-/* status labels inside a journey step (homepage care section): keep the pill's own colours on the dark band */
-.journey .status { display: flex; width: max-content; margin-top: .45rem; font-size: .75rem; }
-.band .journey .status.now { background: rgba(141,181,174,.18); color: #BFD8D4; }
-.band .journey .status.dev { background: var(--amber-wash); color: var(--amber-ink); }
-.band .journey .status.later { background: transparent; color: #D5DEE8; border-color: rgba(255,255,255,.35); }
 .band .fine { color: var(--band-soft); }
 .band .status.dev { background: rgba(197,159,84,.22); color: #F1DDB6; }
 .band .status.now { background: rgba(141,181,174,.2); color: #D2E5E2; }

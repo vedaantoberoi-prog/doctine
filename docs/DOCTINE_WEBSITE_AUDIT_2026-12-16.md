@@ -89,9 +89,9 @@ Pages not listed here had no material finding. Their claims, labels, metadata, h
 | # | Priority | Page and section | Evidence | Why it matters | Correction | Approval |
 |---|---|---|---|---|---|---|
 | P1 | High | `/` hero: "Your records, your medical history, your everyday health **and the doctors who care for you**, brought together in one platform" | Prod: `doctor_onboarding` off; 0 practitioner rows; 0 shares | The most-read sentence on the site presents doctors as part of the platform today | "…your everyday health and, as our doctor network opens, the doctors who care for you…" or move doctors to a second sentence labelled *In development* | **Founder**: this copy was approved in PR #145 |
-| P2 | High | `/` "Real doctors. Connected care." section: 12 specialities and a 7-step journey ending "Consult… by chat, audio or video", "Notes and prescriptions, written and signed by them" | Prod as above; `status.json`: sharing, directory and doctor network = dev; consultations, prescriptions and clinician notes = later | A patient scanning the steps sees a working service; the single caveat line is easy to miss | Add the registry's status label to each step (implemented on this branch) | None: the labels come from the status registry |
+| P2 | High | `/` "Real doctors. Connected care." section: 12 specialities and a 7-step journey ending "Consult… by chat, audio or video", "Notes and prescriptions, written and signed by them" | Prod as above; `status.json`: sharing, directory and doctor network = dev; consultations, prescriptions and clinician notes = later | A patient scanning the steps sees a working service; the single caveat line is easy to miss | Add the registry's status label to each step (In development ×4, Planned ×3). This was tried on this branch and reverted: the homepage's no-badge design and its copy were approved in PR #145 and are pinned by `website.test.mjs`. See V12. | **Founder** |
 | P3 | Medium | `/platform/medicines/` "Reminders when it's due" and "Reminders on your clock" | Code: `public/sw.js` only handles clicks on notifications; the app says reminders aren't guaranteed when it's closed. `/medical-safety/` already says "Reminders appear only while Doctine is open in your browser" | Medicine reminders are safety-relevant; the product page omits the limitation stated on the safety page | State the limitation on the medicines page (implemented) | None |
-| P4 | Medium | `/platform/connected-health/` "Activity, sleep and heart rate from compatible devices **are next**"; `/` "**Next, we want** to bring in activity, sleep…" | `status.json`: wearables = later (Planned); Code: no integrations | "Next" implies sequence and timing nobody has committed to | "are planned" and "We plan to bring in" (implemented) | None |
+| P4 | Medium | `/platform/connected-health/` "Activity, sleep and heart rate from compatible devices **are next**"; `/` "**Next, we want** to bring in activity, sleep…" | `status.json`: wearables = later (Planned); Code: no integrations | "Next" implies sequence and timing nobody has committed to | Connected-health page: "are planned" (implemented). Homepage: "We plan to bring in" needs approval, because the sentence is approved copy pinned by a test (V12). | None (connected-health); Founder (homepage) |
 | P5 | Medium | Global header, every page: "Join the doctor network" button beside "Get started" | Prod: onboarding closed; the page is an interest form | Two competing calls to action on every page, one for an audience that can't yet act | Rename to "For doctors" (a link, not a button), or keep it only on care and doctor pages | Founder (positioning) |
 | P6 | Medium | Navigation, "Health intelligence" group: 12 research and genomics pages | Inventory (§3) | Gives a research-first impression to investors and doctors; the product appears smaller than the research programme | Move genomics under one research landing page; keep 3–4 research pages in the menu | Founder |
 | P7 | Medium | Seven care and doctor pages for a network with no doctors (`/connected-care/`, `/care/find-a-doctor/`, `/care/consultations/`, `/doctors/`, `/doctors/join/`, `/doctors/verification/`, `/platform/doctor-intelligence/`) | Inventory; overlap between `/connected-care/` and `/care/consultations/` (same 8-step flow) | Repetition, and the volume suggests a more developed service than exists | Merge `/care/consultations/` into `/connected-care/` with a redirect | Founder |
@@ -180,7 +180,7 @@ These findings come from rendering every page in Chromium at 1440 px and 390 px,
 - **Repetition (P8):** almost every page opens on the same navy hero, and the 3D panel recurs on about 20 pages.
 - **Competing calls to action (P5):** each page offers "Get started", "Join the doctor network" and usually two hero buttons.
 - **Length on phones (P12).**
-- **Status pills on dark backgrounds:** the "Planned" pill is transparent, with grey text. This branch adds a light variant for the dark band, so the new homepage labels stay readable (verified with axe).
+- **Status pills on dark backgrounds:** the "Planned" pill is transparent, with grey text, and would be hard to read on a navy band. If V12 is approved, it needs a light variant that keeps the navy hue, so that `website-craft`'s hue check still passes.
 
 ## 10. SEO and technical quality
 
@@ -242,7 +242,7 @@ No page should be deleted without redirects. P7, P10 and P11 are proposals only.
 | 1 | Turn off `record_sharing` in production until a verified doctor exists, or have the app say no doctors are listed yet | Technical owner (app) | Proposed |
 | 2 | Complete the doctor review of Doctine AI, or record a documented founder risk acceptance and publish it | Founder and clinician | Proposed |
 | 3 | Rewrite the homepage hero's doctor clause (P1) | Founder | Wording proposed |
-| 4 | Label each step of the homepage consultation journey (P2) | — | **Done on this branch** |
+| 4 | Label each step of the homepage consultation journey (P2) | Founder | Implemented and reverted pending approval (V12) |
 | 5 | Enforce the 12-month interest-list deletion (apply PR #148 via staging) | Technical owner | Proposed |
 | 6 | Confirm, or reword, "Before each release the assistant's answers are checked" (V8); bring staging up to production | Technical owner | Proposed |
 | 7 | State the reminder limitation on `/platform/medicines/` (P3) | — | **Done** |
@@ -253,7 +253,7 @@ No page should be deleted without redirects. P7, P10 and P11 are proposals only.
 | 12 | Reduce the research weight in the main navigation (P6) | Founder | Proposed |
 | 13 | Merge `/care/consultations/` into `/connected-care/` (P7) | Founder | Proposed |
 | 14 | Name clinical leadership and the review process | Founder and clinician | Proposed |
-| 15 | Replace "next" wording with the registry's "Planned" (P4) | — | **Done** |
+| 15 | Replace "next" wording with the registry's "Planned" (P4) | — / Founder | **Done** on connected-health; homepage pending (V12) |
 | 16 | Describe AI actions on `/ai/` once confirmed operational (V7) | Technical owner | Proposed |
 | 17 | Vary hero treatments by section (P8) | Design | Proposed |
 | 18 | Drop `'unsafe-inline'` from the website CSP | Technical | Proposed |
@@ -275,19 +275,21 @@ No page should be deleted without redirects. P7, P10 and P11 are proposals only.
 | V9 | Intended use | New, on `/medical-safety/` | Legal and clinician | "Doctine is intended to help adults store, organise and understand their own health records. It is not intended to diagnose, treat, cure or prevent any disease, or to replace a consultation with a qualified medical practitioner." |
 | V10 | Santosh's press coverage (India TV unverified) | `/about/` | Founder | The founders' decision on 16 Dec stands. Keep the evidence on file (see the founder brief). |
 | V11 | DPDP notice and consent mechanics | `/privacy/`, `/trust/data-and-consent/` | Legal | Review before the DPDP duties apply (about May 2027) |
+| V12 | Homepage doctor journey and devices sentence (approved in PR #145; no status badges on the homepage by design) | `/` | Founder | Either (a) allow status labels on the 7 journey steps (4 *In development*, 3 *Planned*), or (b) keep the no-badge design and change the steps' text, e.g. "Consult: by chat, audio or video, once consultations open". Replace "Next, we want to bring in…" with "We plan to bring in…". Either way, update the pinned tests in `website.test.mjs` in the same change. |
 
 ## 16. Changes on this branch
 
 Changed:
-- `website/index.html`:
-  - a status label on each step of the consultation journey, taken from `status.json`;
-  - "Next, we want to bring in" became "We plan to bring in".
 - `website/platform/medicines/index.html`: states that reminders appear only while Doctine is open, and links to medical safety.
 - `website/platform/connected-health/index.html`: "are next" became "are planned".
-- `website/assets/site.css`: a readable "Planned" pill on the dark band.
 - `website/status.json`: verification note updated to 16 Dec, with the production observations.
-- `tests/browser/website-truth.test.mjs`: new checks for the three corrections.
+- `tests/browser/website-truth.test.mjs`, two new checks:
+  - every page describing reminders states the limitation;
+  - no page except the founder-approved homepage promises timing ("next", "coming soon").
 - `docs/DOCTINE_WEBSITE_AUDIT_2026-12-16.md`: this report.
+- Pages regenerated by the build: only the two pages above change.
+
+Tried and reverted: status labels on the homepage journey, "We plan to" on the homepage, and a dark-band pill style. The full suite showed that they break the founder-approved homepage design and copy pinned in `website.test.mjs` and the palette hue rule in `website-craft`. They are now proposal V12.
 
 Deliberately left untouched:
 - `public/`, `netlify/`, `supabase/`;
@@ -295,5 +297,5 @@ Deliberately left untouched:
 - all production settings;
 - PR #148;
 - the founders' copy;
-- the homepage hero (it needs the founder's approval);
+- the homepage;
 - every legal and policy text.

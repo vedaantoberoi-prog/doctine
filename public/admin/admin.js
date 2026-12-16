@@ -141,6 +141,9 @@ async function enter() {
   api("session", { event: "sign_in" }).catch(() => {}); // recorded once per session in the audit log
 }
 function renderGate(msg, htmlErr) {
+  stopConsole();
+  A.me = null;
+  document.title = "Doctine · Admin";
   $("#root").innerHTML = `<main class="gate"><form class="card" id="signin" novalidate>
     <div class="mark" aria-hidden="true">D</div>
     <h1>Doctine admin</h1>
@@ -236,7 +239,19 @@ const NAV = [
 const PAGES = Object.fromEntries(NAV.flatMap(([g, items]) => items.map(([k, t, p]) => [k, { title: t, group: g, perm: p }])));
 const PERIOD_VIEWS = new Set(["dashboard", "analytics", "profile", "documents", "reports", "audit", "support", "data"]);
 
+let consoleLife;
+function stopConsole() {
+  consoleLife?.abort();
+  A.seq++;
+  A.route = A.activity = A.liveAt = null;
+  closeDrawer();
+  closePop();
+  $$("dialog[open]").forEach((d) => { d.close(); d.remove(); });
+}
 function renderShell() {
+  stopConsole();
+  consoleLife = new AbortController();
+  const { signal } = consoleLife;
   const env = (A.cfg.environment || "unset").toLowerCase();
   $("#root").innerHTML = `<div class="shell${ls.get("mini", false) ? " mini" : ""}" id="shell">
     <aside class="side" id="side" aria-label="Admin sections">
@@ -250,7 +265,7 @@ function renderShell() {
           <button class="iconbtn menu-btn" id="menu" aria-controls="side" aria-expanded="false" aria-label="Open navigation">${ic("menu")}</button>
           <div class="crumbs"><small id="crumb">Overview</small><h1 id="title">Dashboard</h1></div>
           <div class="search" id="search"><label class="sr" for="q">Search</label>${ic("search")}<input id="q" type="search" placeholder="Search people, errors, pages…" autocomplete="off"><span class="kbd">/</span></div>
-          <button class="live" id="live" type="button" aria-pressed="${liveOn()}" title="Monitoring pages update themselves every 30 seconds while this is on"><i></i><span>Live</span><small id="live-at"></small></button>
+          <button class="live" id="live" aria-label="Live updates" type="button" aria-pressed="${liveOn()}" title="Monitoring pages update themselves every 30 seconds while this is on"><i></i><span>Live</span><small id="live-at"></small></button>
           <button class="iconbtn" id="refresh" title="Refresh this page" aria-label="Refresh">${ic("refresh")}</button>
           <div style="position:relative"><button class="iconbtn" id="bell" aria-label="Notifications" aria-expanded="false">${ic("bell")}<b class="dot" id="bell-n" hidden></b></button></div>
           <span class="env ${esc(env)}" title="Which site this console is connected to">${esc(env === "production" ? "Production" : env === "unset" ? "Environment not set" : env)}</span>
@@ -263,20 +278,28 @@ function renderShell() {
   $("#menu").onclick = () => { const o = $("#side").classList.toggle("open"); $("#menu").setAttribute("aria-expanded", o); };
   $("#side").addEventListener("click", (e) => { if (e.target.closest("a")) { $("#side").classList.remove("open"); $("#menu").setAttribute("aria-expanded", "false"); } });
   $("#collapse").onclick = () => { const m = $("#shell").classList.toggle("mini"); ls.set("mini", m); };
-  $("#refresh").onclick = async () => { const b = $("#refresh"); b.classList.add("spin"); await route(); b.classList.remove("spin"); toast("Refreshed."); refreshBadges(); };
+  $("#refresh").onclick = async () => { const b = $("#refresh"); b.classList.add("spin"); b.disabled = true;
+    try { if (await route()) { toast("Refreshed."); refreshBadges(); } }
+    finally { b.disabled = false; b.classList.remove("spin"); } };
   $("#who").onclick = (e) => popover(e.currentTarget, `<div style="padding:8px 8px 10px"><b>${esc(A.me.email)}</b><div style="margin-top:6px">${titleBadge(A.me.role, A.me.title)}</div><div class="muted" style="margin-top:4px">${A.me.aal === "aal2" ? "Two-step sign-in used" : "Password only"}</div></div>
     <a href="#/settings">${ic("settings")} Admin settings</a><button class="item" id="pop-out">${ic("out")} Sign out</button>`, (p) => { $("#pop-out", p).onclick = signOut; });
   $("#bell").onclick = (e) => openNotifications(e.currentTarget);
   setupSearch();
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) { closePop(); closeDrawer(); return; } if (e.key === "/"&& !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); const q = $("#q"); if (q && q.offsetParent) q.focus(); } });
-  window.onhashchange = () => route();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) { if ($("#side.open")) {
+      $("#side").classList.remove("open");
+      $("#menu").setAttribute("aria-expanded", "false");
+      $("#menu").focus();
+    }
+    closePop(); closeDrawer(); return; } if (e.key === "/"&& !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); const q = $("#q"); if (q && q.offsetParent) q.focus(); } }, { signal });
+  window.addEventListener("hashchange", route, { signal });
   route();
   refreshBadges();
-  setInterval(refreshBadges, 120000);
+  const badges = setInterval(refreshBadges, 120000);
   $("#live").onclick = () => { const on = !liveOn(); ls.set("live", on); $("#live").setAttribute("aria-pressed", String(on)); paintLive(); toast(on ? "Live updates on." : "Live updates off."); if (on) liveTick(); };
-  setInterval(liveTick, LIVE_MS);
-  setInterval(paintLive, 5000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveTick(); });
+  const ticks = setInterval(liveTick, LIVE_MS);
+  const clock = setInterval(paintLive, 5000);
+  signal.addEventListener("abort", () => [badges, ticks, clock].forEach((id) => clearInterval(id)));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveTick(); }, { signal });
 }
 
 /* Live updates: monitoring pages re-read their data every 30 seconds while the tab is visible, without a loading
@@ -292,8 +315,9 @@ function paintLive() {
   el.textContent = !liveOn() ? "off" : !LIVE_PAGES.has(A.route) ? "" : A.liveAt ? `${Math.max(0, Math.round((Date.now() - A.liveAt) / 1000))}s ago` : "";
 }
 async function liveTick() {
-  if (!liveOn() || document.hidden || A.liveBusy || !A.route || !LIVE_PAGES.has(A.route)) return;
-  if (document.querySelector("dialog[open],.drawer,.pop")) return;
+  if (A.loading || !liveOn() || document.hidden || A.liveBusy || !A.route || !LIVE_PAGES.has(A.route)) return;
+  if (document.querySelector("dialog[open],.drawer,.pop,#side.open")) return;
+  if ($("#pilot-add input")?.value) return;
   const ae = document.activeElement;
   if (ae && /^(input|textarea|select)$/i.test(ae.tagName) && ae.id !== "q") return;
   const v = $("#view"), route0 = A.route, seq = ++A.seq, y = window.scrollY, st = v.scrollTop;
@@ -316,7 +340,10 @@ function popover(anchor, html, init) {
 async function refreshBadges() {
   try {
     if (!can("health.view")) throw 0;
-    const a = await api("activity"); A.activity = a;
+    const shell = $("#shell");
+    const a = await api("activity");
+    if (!shell?.isConnected) return;
+    A.activity = a;
     const k = (a.alerts || []).filter((x) => x.status === "open").length, i = (a.incidents || []).length;
     const bn = $("#bell-n"); if (bn) { bn.hidden = !(k + i); bn.textContent = k + i; }
     const na = $("#nav-alerts"); if (na) { na.hidden = !k; na.textContent = k; }
@@ -326,9 +353,16 @@ async function refreshBadges() {
 async function openNotifications(anchor) {
   if (!can("health.view")) return popover(anchor, `<div style="padding:10px" class="muted">Your permissions do not include platform notifications.</div>`);
   popover(anchor, `<div style="padding:10px" class="muted">Loading…</div>`);
-  try { A.activity = await api("activity"); } catch {}
-  if (!popEl) return;
-  const a = A.activity || {}, al = a.alerts || [], inc = a.incidents || [];
+  const panel = popEl;
+  if (!panel) return;
+  let a;
+  try { a = await api("activity"); }
+  catch {
+    if (panel === popEl) panel.textContent = "Notifications unavailable. Reopen to retry.";
+    return;
+  }
+  if (panel !== popEl) return;
+  const al = a.alerts || [], inc = a.incidents || [];
   popEl.innerHTML = `<h4>Alerts needing attention</h4>${al.length ? al.map((x) => `<a href="#/alerts"><span class="sev ${esc(x.severity)}">${esc(x.severity)}</span><span style="flex:1">${esc(x.message)}<div class="muted">${esc(SERVICE[x.service] || x.service || "")} · ${ago(x.opened_at)} · ${esc(x.status)}</div></span></a>`).join("") : `<div class="muted" style="padding:6px 8px">No open alerts.</div>`}
     <h4>Open incidents</h4>${inc.length ? inc.map((x) => `<a href="#/incidents"><span class="sev ${esc(x.severity)}">${esc(x.severity)}</span><span style="flex:1">${esc(x.title)}<div class="muted">${esc(x.status)} · since ${ago(x.started_at)}</div></span></a>`).join("") : `<div class="muted" style="padding:6px 8px">No open incidents.</div>`}
     <div style="border-top:1px solid var(--line-2);margin-top:6px;padding:8px 8px 2px" class="muted">Choose whether alerts are emailed to you in <a href="#/settings">Admin settings</a>.</div>`;
@@ -348,16 +382,18 @@ function setupSearch() {
   });
   async function run() {
     const q = input.value.trim(); active = 0;
+    if (!input.isConnected || document.activeElement !== input) return;
     if (!q) return closePop();
     const pm = pages().filter(([, t]) => t.toLowerCase().includes(q.toLowerCase())).slice(0, 5);
     let r = { users: [], errors: [], incidents: [] };
-    if (q.length >= 2) { try { r = await api("search", { q }); } catch {} }
-    if (input.value.trim() !== q) return;
+    let failed = false;
+    if (q.length >= 2) { try { r = await api("search", { q }); } catch { failed = true; } }
+    if (!input.isConnected || document.activeElement !== input || input.value.trim() !== q) return;
     const html = `${pm.length ? `<h4>Pages</h4>${pm.map(([k, t]) => `<a href="#/${k}">${ic(k)}${esc(t)}</a>`).join("")}` : ""}
       ${r.users.length ? `<h4>People</h4>${r.users.map((u) => `<button class="item" data-user="${esc(u.id)}">${ic("users")}<span>${esc(u.name || u.email)}<div class="muted mono">${u.name ? esc(u.email) + " · " : ""}${esc(u.id.slice(0, 8))}</div></span></button>`).join("")}` : ""}
       ${r.errors.length ? `<h4>Errors</h4>${r.errors.map((x) => `<button class="item" data-err="${esc(x.fingerprint)}">${ic("errors")}<span>${esc(x.kind)}<div class="muted">${esc(x.message)}</div></span></button>`).join("")}` : ""}
       ${r.incidents.length ? `<h4>Incidents</h4>${r.incidents.map((x) => `<a href="#/incidents">${ic("incidents")}<span>${esc(x.title)}<div class="muted">${esc(x.status)}</div></span></a>`).join("")}` : ""}
-      ${!pm.length && !r.users.length && !r.errors.length && !r.incidents.length ? `<div class="muted" style="padding:8px">No matches for “${esc(q)}”.</div>` : ""}`;
+      ${failed ? '<div role="status">Server search unavailable. Try again.</div>' : !pm.length && !r.users.length && !r.errors.length && !r.incidents.length ? `<div class="muted" style="padding:8px">No matches for “${esc(q)}”.</div>` : ""}`;
     closePop(); popEl = document.createElement("div"); popEl.className = "pop"; popEl.innerHTML = html; $("#search").appendChild(popEl);
     $$("[data-user]", popEl).forEach((b) => b.onclick = () => { closePop(); input.value = ""; openUser(b.dataset.user); });
     $$("[data-err]", popEl).forEach((b) => b.onclick = () => { closePop(); input.value = ""; openError(b.dataset.err); });
@@ -379,25 +415,43 @@ function renderFilters() {
   $$("[data-p]", f).forEach((b) => b.onclick = () => { A.period = { ...A.period, key: b.dataset.p }; if (b.dataset.p !== "custom") { ls.set("period", A.period); renderFilters(); route(); } else renderFilters(); });
   const ap = $("#papply"); if (ap) ap.onclick = () => { const from = $("#pf").value, to = $("#pt").value; if (!from || !to || from > to) return toast("Choose a start date on or before the end date.", true); if ((Date.parse(to) - Date.parse(from)) / DAY > 399) return toast("Choose up to 400 days.", true); A.period = { key: "custom", from, to }; ls.set("period", A.period); renderFilters(); route(); };
 }
+// A late save must never paint a different section. A newer filter wins.
+async function reloadView(key, v) {
+  if (key !== A.route || !v?.isConnected) return;
+  const seq = ++A.seq;
+  A.loading = seq;
+  try {
+    await VIEWS[key](v, seq);
+    if (!stale(seq)) { A.liveAt = Date.now(); paintLive(); }
+  } catch {
+    if (!stale(seq)) toast("Could not update this view. Refresh to retry.", true);
+  } finally { if (A.loading === seq) A.loading = null; }
+}
 async function route() {
   closeDrawer(); closePop();
-  const k = location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+  A.liveAt = null;
+  A.loading = null;
+  const requested = location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+  const k = Object.hasOwn(PAGES, requested) ? requested : "";
   if (PAGES[k] && !can(PAGES[k].perm)) return renderDenied(k);
   A.route = PAGES[k] ? k : NAV.flatMap(([, i]) => i).find(([, , p]) => can(p))[0];
   $$(".nav a").forEach((a) => (a.dataset.k === A.route ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const pg = PAGES[A.route];
   $("#title").textContent = pg.title; $("#crumb").textContent = pg.group; document.title = "Doctine · " + pg.title;
+  paintLive();
   renderFilters();
   const v = $("#view"), seq = ++A.seq;
   v.innerHTML = `<div class="grid kpis">${Array.from({ length: 4 }, () => `<div class="card" style="padding:16px">${skel(64)}</div>`).join("")}</div><div class="card" style="margin-top:12px;padding:16px">${skel(220)}</div>`;
-  try { await VIEWS[A.route](v, seq); if (!stale(seq)) { A.liveAt = Date.now(); paintLive(); } }
+  A.loading = seq;
+  try { await VIEWS[A.route](v, seq); if (!stale(seq)) { A.liveAt = Date.now(); paintLive(); return true; } }
   catch (e) { if (e.message !== "signed_out" && seq === A.seq) { v.innerHTML = `<div class="state err" data-state="unavailable"><b>Unavailable</b><span>${errText(e)}</span><button class="btn sm" id="retry" style="margin-top:8px">Try again</button></div>`; const rb = $("#retry"); if (rb) rb.onclick = () => route(); } }
+  finally { if (A.loading === seq) A.loading = null; }
 }
 const stale = (seq) => seq !== A.seq;
 // A page outside this person's permissions: a clear refusal (never a silent redirect), recorded on the server.
 const FOUNDER_PAGES = new Set(["team"]);
 function renderDenied(k) {
-  A.route = null; A.seq++;
+  A.route = null; A.seq++; paintLive();
   $$(".nav a").forEach((a) => a.removeAttribute("aria-current"));
   $("#title").textContent = "Not authorised"; $("#crumb").textContent = PAGES[k].group; document.title = "Doctine · Not authorised";
   const f = $("#filters"); if (f) { f.innerHTML = ""; f.style.display = "none"; }
@@ -695,7 +749,7 @@ VIEWS.ai = async (v, seq) => {
   const dl = (rows) => `<dl class="dl" style="grid-template-columns:1fr auto;gap:5px 8px">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
   const onoff = (b) => (b ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
   const levels = ["Read", "Draft", "Request", "Execute after confirmation", "Human only"];
-  v.innerHTML = `<p class="lead">The assistant on this site: how it is answering right now, where its health context and medical sources come from, what a release still needs, and how it is set up. Counts and settings only: no health data, accounts or conversations are shown here.</p>
+  v.innerHTML = `<p class="lead">The assistant on this site: how it is answering right now, where its health context and medical sources come from, what a release still needs, and how it is set up. Pilot account emails are visible to authorised administrators. Health records and conversation text are excluded.</p>
   ${activitySection(act, dl)}
   ${knowledgeSection(kn, dl)}
   ${releaseSection(rs, pc, kn, act, dl, ver)}
@@ -720,7 +774,7 @@ VIEWS.ai = async (v, seq) => {
   ${pl ? `${section("Pilot accounts", "The records assistant works for these accounts even while it is switched off for everyone else. Founder only; every change is audited.")}
   <div class="card"><div class="card-b">${pl.pilots.length ? `<table><thead><tr><th>Account</th><th>Added</th><th>Reason</th><th></th></tr></thead><tbody>${pl.pilots.map((p) =>
     `<tr><td>${esc(p.email)}</td><td>${esc(new Date(p.added_at).toLocaleDateString("en-IN", { dateStyle: "medium" }))}</td><td>${esc(p.note || "")}</td><td><button class="btn sm" data-pilot-remove="${esc(p.email)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<p class="muted">No pilot accounts.</p>`}
-    ${pl.pilots.length < pl.max ? `<form id="pilot-add" class="row" style="margin-top:10px;gap:8px"><input type="email" name="email" placeholder="Account email" required style="flex:1;min-width:0"><button class="btn">Add pilot account</button></form>` : ""}
+    ${pl.pilots.length < pl.max ? `<form id="pilot-add" class="row" style="margin-top:10px;gap:8px"><input type="email" name="email" aria-label="Pilot account email" placeholder="Account email" required style="flex:1;min-width:0"><button class="btn">Add pilot account</button></form>` : ""}
     <p class="hint">Use test accounts. Pilot accounts get the assistant's answers from their own records; without an AI key there is no AI explanation.</p></div></div>` : ""}
   ${gs ? `${section("Guardian", "Safety alerts in the last 30 days, counts only. No person, location, contact or message is shown here. Test alerts are left out.")}
   <div class="card"><div class="card-b">${!gs.available ? `<p class="muted">Guardian isn't installed on this site yet (migration 20261125000000_guardian).</p>`
@@ -746,7 +800,7 @@ VIEWS.ai = async (v, seq) => {
     try { const r = await api("ai_provider_check", { run: true }); const c = r.check;
       toast(c && c.test_request && c.test_request.ok ? `The AI answered in ${n(c.test_request.ms)} ms.` : `Check failed: ${PC_ERR[c && c.error] || "unknown error"}.`, !(c && c.test_request && c.test_request.ok)); }
     catch (er) { toast(ERR[er.code] || "The check couldn't run.", true); }
-    await VIEWS.ai(v, A.seq); };
+    await reloadView("ai", v); };
   const rr = $("#ret-run", v);
   if (rr) rr.onclick = async () => {
     const ok = await confirmBox("Delete expired log rows now?", "Removes operational log rows older than their retention period (the table above). It never touches anyone's health records. Audited.", { danger: true, button: "Run now" });
@@ -755,7 +809,7 @@ VIEWS.ai = async (v, seq) => {
     try { const r = await api("retention_run"); const total = Object.entries(r || {}).filter(([k, x]) => typeof x === "number").reduce((a, [, x]) => a + x, 0);
       toast(r && r.ok === false ? "Some logs couldn't be cleaned; see Last run." : `Done: ${n(total)} expired row(s) removed.`, r && r.ok === false); }
     catch (er) { toast(er.code === "forbidden" ? "You need maintenance access to run this." : ERR[er.code] || "It didn't run.", true); }
-    await VIEWS.ai(v, A.seq); };
+    await reloadView("ai", v); };
   $$("[data-kn]", v).forEach((b) => b.onclick = async () => {
     const id = b.dataset.id, status = b.dataset.kn, row = b.closest("tr");
     const body = { id, status };
@@ -767,17 +821,17 @@ VIEWS.ai = async (v, seq) => {
       status === "approved" ? `From now on the assistant may quote it and credit it under answers. Reviewed by ${esc(body.reviewed_by)} on ${esc(body.reviewed_on)}.` : "The assistant stops using it straight away.",
       { danger: status !== "approved", button: status === "approved" ? "Approve" : status === "retired" ? "Retire" : "Send to draft" });
     if (r === null) return;
-    try { await api("knowledge_set_status", body); toast(status === "approved" ? "Approved." : status === "retired" ? "Retired." : "Back to draft."); await VIEWS.ai(v, A.seq); }
+    try { await api("knowledge_set_status", body); toast(status === "approved" ? "Approved." : status === "retired" ? "Retired." : "Back to draft."); await reloadView("ai", v); }
     catch (er) { toast(er.code === "forbidden" ? "Only the Founder can approve or retire medical sources." : ERR[er.code] || "Not changed.", true); } });
   const f = $("#pilot-add", v);
   if (f) f.onsubmit = async (e) => { e.preventDefault(); const email = f.email.value.trim(); if (!email) return;
     const r = await confirmBox(`Add ${esc(email)} as a pilot account?`, "The records assistant will work for this account even while it is switched off for everyone else.", { reason: true, button: "Add" });
     if (r === null) return;
-    try { await api("ai_pilot", { op: "add", email, reason: r }); toast("Pilot account added."); await VIEWS.ai(v, A.seq); } catch (er) { toast(er.code === "not_found" ? "No account with that email." : ERR[er.code] || "Not added.", true); } };
+    try { await api("ai_pilot", { op: "add", email, reason: r }); toast("Pilot account added."); await reloadView("ai", v); } catch (er) { toast(er.code === "not_found" ? "No account with that email." : ERR[er.code] || "Not added.", true); } };
   $$("[data-pilot-remove]", v).forEach((b) => b.onclick = async () => { const email = b.dataset.pilotRemove;
     const r = await confirmBox(`Remove ${esc(email)} from the pilot?`, "The assistant will be switched off for this account again.", { reason: true, danger: true, button: "Remove" });
     if (r === null) return;
-    try { await api("ai_pilot", { op: "remove", email, reason: r }); toast("Removed."); await VIEWS.ai(v, A.seq); } catch (er) { toast(ERR[er.code] || "Not removed.", true); } });
+    try { await api("ai_pilot", { op: "remove", email, reason: r }); toast("Removed."); await reloadView("ai", v); } catch (er) { toast(ERR[er.code] || "Not removed.", true); } });
 };
 
 /* Dashboard */
@@ -934,7 +988,7 @@ VIEWS.reports = async (v, seq) => {
   <div class="card">${hist.length ? `<div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>When</th><th>Report</th><th>Format</th><th>Period</th><th>By</th><th>Outcome</th></tr></thead><tbody>${hist.map((h) => `<tr><td>${dt(h.at)}</td><td>${esc((st.reports.find((r) => r.key === h.report) || {}).title || h.report)}</td><td class="mono">${esc(h.format)}</td><td class="muted">${h.from ? dt(h.from, false) + " – " + dt(h.to, false) : "—"}</td><td>${esc(h.by || "")}</td><td>${h.outcome === "ok" ? `<span class="st good">Delivered</span>` : `<span class="st bad">Failed</span>`}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b">${none("No reports have been exported yet.", "No exports yet")}</div>`}</div>`;
   $$("[data-r]", v).forEach((b) => b.onclick = async () => {
     b.disabled = true; const t = b.innerHTML; b.textContent = "Preparing…";
-    try { await download("report", { report: b.dataset.r, format: b.dataset.f, ...p }, `doctine-${b.dataset.r}.${b.dataset.f}`); toast("Downloaded. The export was recorded."); if (A.route === "reports") VIEWS.reports(v, A.seq); }
+    try { await download("report", { report: b.dataset.r, format: b.dataset.f, ...p }, `doctine-${b.dataset.r}.${b.dataset.f}`); toast("Downloaded. The export was recorded."); if (A.route === "reports") reloadView("reports", v); }
     catch (e) { toast(ERR[e.code] || "The report could not be made.", true); } finally { b.disabled = false; b.innerHTML = t; }
   });
 };
@@ -972,7 +1026,7 @@ VIEWS.profile = async (v, seq) => {
     ${card("Activity and engagement", "Daily active people (any meaningful action) and profile savers", chart((s || []).map((r) => ({ ...r, savers: ((a.saves_by_day || []).find((x) => String(x.day).slice(0, 10) === String(r.day).slice(0, 10)) || {}).people || 0 })), [{ key: "dau", label: "Daily active people", color: S2 }, { key: "savers", label: "Saved their profile", color: S1 }], { ytitle: "People", zeroText: "Nobody was active in this period." }))}
   </div>
   <p class="hint" style="margin-top:12px">Counts and percentages only. No profile answer reaches the console. Sample-data visits are never stored, so they never appear here.</p>`;
-  const w = $("#pwin"); if (w) w.onchange = () => { ls.set("pinactive", +w.value); VIEWS.profile(v, ++A.seq); };
+  const w = $("#pwin"); if (w) w.onchange = () => { ls.set("pinactive", +w.value); reloadView("profile", v); };
 };
 
 /* Users */
@@ -1023,7 +1077,7 @@ VIEWS.users = async (v, seq) => {
       <button class="btn sm" id="pp" ${UQ.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${UQ.page} of ${pages}</span><button class="btn sm" id="pn" ${UQ.page >= pages ? "disabled" : ""}>Next</button></div>
   </div>
   <p class="hint" style="margin-top:10px">Health profile % is the average of seven sections, worked out from what each person saved. The console shows completion only: health records, answers, files and messages are never shown here.</p>`;
-  const again = () => VIEWS.users(v, A.seq);
+  const again = () => reloadView("users", v);
   $("#uf").onsubmit = (e) => { e.preventDefault(); Object.assign(UQ, { q: $("#uq").value.trim(), status: $("#us").value, reg_from: $("#urf").value, reg_to: $("#urt").value, page: 1 }); again(); };
   const cl = $("#uclear"); if (cl) cl.onclick = () => { Object.assign(UQ, { q: "", status: "", reg_from: "", reg_to: "", page: 1 }); again(); };
   $$("[data-sort]", v).forEach((b) => b.onclick = () => { UQ.sort = b.dataset.sort; UQ.page = 1; again(); });
@@ -1165,7 +1219,7 @@ VIEWS.documents = async (v, seq) => {
   ${section("Document operations", "Stored files and reported upload and reading events in the period, newest first")}
   <div class="card">${d.rows.length ? `<div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>When</th><th>Account</th><th>File type</th><th class="num">Size</th><th>Upload</th><th>Processing</th><th>Error code</th><th class="num">Duration</th></tr></thead><tbody>${d.rows.map((r) => `<tr><td>${dt(r.at)}</td><td class="mono">${esc(r.account)}</td><td>${esc(r.file_type || "—")}</td><td class="num">${r.bytes != null ? bytes(r.bytes) : "—"}</td><td>${r.upload_status ? `<span class="st ${r.upload_status === "failed" ? "bad" : "good"}">${esc(r.upload_status)}</span>` : "—"}</td><td>${r.processing_status ? `<span class="st ${r.processing_status === "failed" ? "bad" : "good"}">${esc(r.processing_status)}</span>` : `<span class="muted">—</span>`}</td><td class="mono">${esc(r.error_code || "—")}</td><td class="num">${r.ms != null ? n(r.ms) + " ms" : "—"}</td></tr>`).join("")}</tbody></table></div>
     <div class="pager"><span>${n(d.total)} rows</span><span class="spacer"></span><button class="btn sm" id="dp" ${DPAGE <= 1 ? "disabled" : ""}>Previous</button><span>Page ${DPAGE} of ${pages}</span><button class="btn sm" id="dn" ${DPAGE >= pages ? "disabled" : ""}>Next</button></div>` : `<div class="card-b">${none("No files were stored and no upload events were reported in this period.", "Nothing in this period")}</div>`}</div>`;
-  const a = $("#dp"), b = $("#dn"); if (a) a.onclick = () => { DPAGE--; VIEWS.documents(v, A.seq); }; if (b) b.onclick = () => { DPAGE++; VIEWS.documents(v, A.seq); };
+  const a = $("#dp"), b = $("#dn"); if (a) a.onclick = () => { DPAGE--; reloadView("documents", v); }; if (b) b.onclick = () => { DPAGE++; reloadView("documents", v); };
 };
 
 /* Platform health */
@@ -1179,7 +1233,7 @@ function serviceState(c, t) {
 }
 VIEWS.health = async (v, seq) => {
   v.innerHTML = `<div class="row" style="margin-bottom:12px"><p class="lead" style="margin:0">Each check runs from the server when you open this page or press Re-check, and is added to the history. Nothing is shown as operational unless it was just checked.</p><span class="spacer"></span><button class="btn" id="rc">${ic("refresh")} Re-check now</button></div><div id="hc">${skel(160)}</div><div id="uh"></div>`;
-  $("#rc").onclick = () => VIEWS.health(v, A.seq);
+  $("#rc").onclick = () => reloadView("health", v);
   const [h, u] = await Promise.all([api("health"), api("uptime", { days: 7 })]);
   if (stale(seq)) return;
   const T = Object.fromEntries(u.targets.map((t) => [t.target, t]));
@@ -1225,9 +1279,9 @@ VIEWS.errors = async (v, seq) => {
     ${groups.length ? `<div class="tbl-wrap"><table><thead><tr><th>Error</th><th>Category</th><th class="num">24 h</th><th class="num">Total</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>${groups.map((g) => `<tr class="click" data-fp="${esc(g.fingerprint)}" tabindex="0"><td><b>${esc(g.kind)}</b> <span class="trunc" style="display:inline-block;vertical-align:bottom">${esc(g.message)}</span><div class="muted">${esc(g.source === "server" ? "Server" : "App")} · <span class="mono">${esc(g.location || "—")}</span></div></td><td><span class="tag">${esc(g.category || "other")}</span></td><td class="num">${n(g.last_24h)}</td><td class="num">${n(g.count)}</td><td>${dt(g.first_seen)}</td><td>${ago(g.last_seen)}</td><td><span class="st ${g.status === "open" ? "bad" : g.status === "resolved" ? "good" : "none"}">${esc(g.status)}</span></td></tr>`).join("")}</tbody></table></div>`
       : `<div class="card-b">${none("No errors match these filters.", "No matching errors")}</div>`}
   </div>`;
-  $$("[data-es]", v).forEach((b) => b.onclick = () => { EF.status = b.dataset.es; VIEWS.errors(v, A.seq); });
-  $("#ecat").onchange = (x) => { EF.cat = x.target.value; VIEWS.errors(v, A.seq); };
-  $("#eper").onchange = (x) => { EF.period = x.target.value; VIEWS.errors(v, A.seq); };
+  $$("[data-es]", v).forEach((b) => b.onclick = () => { EF.status = b.dataset.es; reloadView("errors", v); });
+  $("#ecat").onchange = (x) => { EF.cat = x.target.value; reloadView("errors", v); };
+  $("#eper").onchange = (x) => { EF.period = x.target.value; reloadView("errors", v); };
   $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = (k) => { if (k.key === "Enter") openError(tr.dataset.fp); }; });
 };
 async function openError(fp) {
@@ -1242,7 +1296,7 @@ async function openError(fp) {
     <h4>Stack sample (cleaned)</h4>${g.sample_stack ? `<pre class="stack">${esc(g.sample_stack)}</pre>` : `<p class="hint">No stack was captured for this error.</p>`}
     <p class="hint">Before storage, numbers, quoted text, email addresses, query strings and host names are removed. No account, IP address or page content is kept.</p>
     ${g.history.length ? `<h4>History</h4><ul class="timeline">${g.history.map((x) => `<li><b class="mono">${esc(x.action)}</b><div class="muted">${dt(x.at)} · ${esc(x.by || "")}</div></li>`).join("")}</ul>` : ""}`;
-  $$("[data-s]", D.body).forEach((b) => b.onclick = async () => { try { await api("error_update", { id: fp, status: b.dataset.s }); toast("Updated."); openError(fp); if (A.route === "errors") VIEWS.errors($("#view"), A.seq); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
+  $$("[data-s]", D.body).forEach((b) => b.onclick = async () => { try { await api("error_update", { id: fp, status: b.dataset.s }); toast("Updated."); openError(fp); if (A.route === "errors") reloadView("errors", $("#view")); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
 }
 
 /* Incidents */
@@ -1270,7 +1324,7 @@ VIEWS.incidents = async (v, seq) => {
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="ic">Cancel</button><button class="btn primary">Save</button></div></form>`;
     document.body.appendChild(d); d.showModal(); $("#ic", d).onclick = () => { d.close(); d.remove(); };
     $("form", d).onsubmit = async (e) => { e.preventDefault();
-      try { await api("incident_save", { data: { id: i.id, title: $("#it", d).value, severity: $("#isev", d).value, status: $("#is", d).value, assigned_email: $("#ia", d).value, impact: $("#ii", d).value, notes: $("#in", d).value, update_note: $("#iu", d).value } }); d.close(); d.remove(); toast("Incident saved."); VIEWS.incidents(v, A.seq); refreshBadges(); }
+      try { await api("incident_save", { data: { id: i.id, title: $("#it", d).value, severity: $("#isev", d).value, status: $("#is", d).value, assigned_email: $("#ia", d).value, impact: $("#ii", d).value, notes: $("#in", d).value, update_note: $("#iu", d).value } }); d.close(); d.remove(); toast("Incident saved."); reloadView("incidents", v); refreshBadges(); }
       catch (er) { $("#ierr", d).innerHTML = errText(er); } };
   };
   const ni = $("#ni"); if (ni) ni.onclick = () => edit();
@@ -1312,7 +1366,7 @@ VIEWS.alerts = async (v, seq) => {
     <tr><td>Sign-in failure spike</td><td>30 or more failed sign-ins in an hour</td><td><span class="sev warning">warning</span></td><td><span class="st none">Not measured</span> (the app does not send these)</td></tr>
     <tr><td>Sign-up failure spike</td><td>10 or more failed sign-ups in 24 hours</td><td><span class="sev warning">warning</span></td><td><span class="st none">Not measured</span> (the app does not send these)</td></tr>
   </tbody></table></div></div>`;
-  $$("[data-a]", v).forEach((b) => b.onclick = async () => { try { await api("alert_update", { id: b.dataset.id, status: b.dataset.a }); toast(b.dataset.a === "muted" ? "Muted for 24 hours." : "Updated."); VIEWS.alerts(v, A.seq); refreshBadges(); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
+  $$("[data-a]", v).forEach((b) => b.onclick = async () => { try { await api("alert_update", { id: b.dataset.id, status: b.dataset.a }); toast(b.dataset.a === "muted" ? "Muted for 24 hours." : "Updated."); reloadView("alerts", v); refreshBadges(); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
 };
 
 /* Doctor network (phase 1): verification queue. Credential files open through 60-second links; every opening is logged. */
@@ -1350,7 +1404,7 @@ VIEWS.doctors = async (v, seq) => {
   <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Status">${[["", "All submitted"], ["DOCUMENTS_SUBMITTED", "Waiting"], ["UNDER_REVIEW", "Under review"], ["VERIFIED", "Verified"], ["REJECTED", "Not verified"], ["SUSPENDED", "Suspended"], ["EXPIRED_REQUIRES_REVERIFICATION", "Expired"], ["NOT_STARTED", "Drafts"]].map(([k, t]) => `<button data-ds="${k}" aria-pressed="${DQ.status === k}">${t}</button>`).join("")}</div></div>
   ${d.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Doctor</th><th>Council</th><th>Specialties</th><th>Status</th><th class="num">Files</th><th>Submitted</th></tr></thead><tbody>${d.items.map((r) => `<tr class="click" data-doc="${esc(r.user_id)}" tabindex="0"><td><b>${esc(r.full_name || "(no name yet)")}</b><div class="muted">${esc(r.email || "")}</div></td><td>${esc(r.registration_council || "—")}</td><td>${esc((r.specialties || []).join(", ") || "—")}</td><td>${docSt(r.status)}${r.status === "VERIFIED" && r.expires_at ? `<div class="muted">until ${dt(r.expires_at, false)}</div>` : ""}</td><td class="num">${n(r.documents)}</td><td>${r.submitted_at ? ago(r.submitted_at) : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none(DQ.status ? "No applications with this status." : "No doctor has submitted an application yet.", "No applications")}</div>`}</div>`;
-  const again = () => VIEWS.doctors(v, A.seq);
+  const again = () => reloadView("doctors", v);
   $$("[data-ds]", v).forEach((b) => b.onclick = () => { DQ.status = b.dataset.ds; again(); });
   $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = (e) => { if (e.key === "Enter") openDoctor(tr.dataset.doc, again); }; });
 };
@@ -1364,7 +1418,7 @@ VIEWS.interest = async (v, seq) => {
   <div class="card"><div class="toolbar"><div class="seg" role="group" aria-label="List">${[["doctor", "Doctors"], ["patient", "Consultation updates"]].map(([k, t]) => `<button data-ik="${k}" aria-pressed="${IQ.kind === k}">${t}</button>`).join("")}</div><span class="muted">${n(d.count || 0)} in total</span></div>
   ${items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th>${doc ? "<th>Speciality</th><th>Qualification</th><th>Council</th><th>Registration no.</th>" : "<th>Interested in</th>"}<th>City</th><th>Received</th></tr></thead><tbody>${items.map((r) => `<tr><td><b>${esc(r.full_name)}</b>${r.phone ? `<div class="muted">${esc(r.phone)}</div>` : ""}</td><td>${esc(r.email)}</td>${doc ? `<td>${esc(r.speciality || "—")}</td><td>${esc(r.qualification || "—")}</td><td>${esc(r.council || "—")}</td><td class="mono">${esc(r.registration_number || "—")}</td>` : `<td>${esc(r.speciality || "—")}</td>`}<td>${esc(r.city || "—")}</td><td>${dt(r.created_at)}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none(doc ? "No doctor has registered interest yet." : "Nobody has asked for consultation updates yet.", "Nothing yet")}</div>`}</div>`;
-  $$("[data-ik]", v).forEach((b) => b.onclick = () => { IQ.kind = b.dataset.ik; VIEWS.interest(v, A.seq); });
+  $$("[data-ik]", v).forEach((b) => b.onclick = () => { IQ.kind = b.dataset.ik; reloadView("interest", v); });
 };
 async function openDoctor(id, after) {
   const D = drawer("Doctor application");
@@ -1500,7 +1554,7 @@ VIEWS.flags = async (v, seq) => {
     const warn = k === "ai_assistant" && on ? `<div class="callout bad" style="margin:8px 0">${ic("info")}<span>Turn this on only when the provider agreement, consent wording, legal review and safety review are all in place. Health information will be sent to the AI provider for people who consent.</span></div>` : "";
     const r = await confirmBox(`Turn ${on ? "on" : "off"}: ${i.label}?`, esc(on ? i.on : i.off), { reason: true, danger: !on || i.sensitive, button: on ? "Turn on" : "Turn off", extra: warn });
     if (r === null) return;
-    try { await api("set_flag", { key: k, enabled: on, reason: r }); toast("Switch changed. Checking the live app…"); await VIEWS.flags(v, A.seq); const el = $("#prop-" + k); if (el) waitForPropagation(k, on, el); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
+    try { await api("set_flag", { key: k, enabled: on, reason: r }); toast("Switch changed. Checking the live app…"); await reloadView("flags", v); const el = $("#prop-" + k); if (el) waitForPropagation(k, on, el); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
   });
 };
 
@@ -1527,7 +1581,7 @@ VIEWS.maintenance = async (v, seq) => {
   const go = async (enabled, label, starts = val.starts_at || null, ends = val.ends_at || null) => {
     const r = await confirmBox(label + "?", enabled ? "Everyone using Doctine will see the message; uploads, the assistant and (with the hook) sign-ups pause." : "Doctine returns to normal unless a scheduled window is active.", { reason: true, danger: enabled, button: label });
     if (r === null) return;
-    try { const out = await api("set_maintenance", { enabled, message: mm.value, starts_at: starts, ends_at: ends, reason: r }); toast(out.on_now ? "Maintenance is on." : "Maintenance is off."); VIEWS.maintenance(v, A.seq); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
+    try { const out = await api("set_maintenance", { enabled, message: mm.value, starts_at: starts, ends_at: ends, reason: r }); toast(out.on_now ? "Maintenance is on." : "Maintenance is off."); reloadView("maintenance", v); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
   };
   const a = $("#mon"), b = $("#moff"), c = $("#msave"), w = $("#mwin"), x = $("#mclr");
   if (a) a.onclick = () => go(true, "Turn maintenance on"); if (b) b.onclick = () => go(false, "Turn maintenance off"); if (c) c.onclick = () => go(true, "Update the message");
@@ -1561,7 +1615,7 @@ VIEWS.announcements = async (v, seq) => {
     $$("[data-s]", d).forEach((b) => b.onclick = async () => {
       if (!$("#at", d).value.trim()) { $("#aerr", d).textContent = "Add a title."; return; }
       if ($("#as", d).value && $("#ae", d).value && $("#ae", d).value <= $("#as", d).value) { $("#aerr", d).textContent = "The end must be after the start."; return; }
-      try { await api("announcement_save", { data: { id: a.id, kind: $("#ak", d).value, audience: $("#aa", d).value, title: $("#at", d).value, body: $("#ab", d).value, status: b.dataset.s, starts_at: fromLocal($("#as", d).value), ends_at: fromLocal($("#ae", d).value) } }); d.close(); d.remove(); toast(b.dataset.s === "published" ? "Published." : b.dataset.s === "archived" ? "Unpublished." : "Draft saved."); VIEWS.announcements(v, A.seq); }
+      try { await api("announcement_save", { data: { id: a.id, kind: $("#ak", d).value, audience: $("#aa", d).value, title: $("#at", d).value, body: $("#ab", d).value, status: b.dataset.s, starts_at: fromLocal($("#as", d).value), ends_at: fromLocal($("#ae", d).value) } }); d.close(); d.remove(); toast(b.dataset.s === "published" ? "Published." : b.dataset.s === "archived" ? "Unpublished." : "Draft saved."); reloadView("announcements", v); }
       catch (e) { $("#aerr", d).innerHTML = errText(e); }
     });
   };
@@ -1601,7 +1655,7 @@ VIEWS.team = async (v, seq) => {
   </div>
   ${can("audit.view") ? `<p class="hint" style="margin-top:10px">Invitations, permission changes and sign-ins are recorded in the <a href="#/audit">audit log</a>.</p>` : ""}`;
   if (!manage) return;
-  const reload = () => VIEWS.team(v, A.seq);
+  const reload = () => reloadView("team", v);
   $("#tinv").onclick = () => {
     const d = document.createElement("dialog"); d.className = "wide";
     d.innerHTML = `<form><h3>Invite a Co-Founder</h3><p class="muted" style="margin-top:0">They get the title ${titleBadge("co_founder")} and only the permissions you choose. Someone without a Doctine account gets an invitation email; someone with one signs in at app.doctine.com/admin to accept.</p>
@@ -1698,7 +1752,7 @@ VIEWS.support = async (v, seq) => {
   ${d.rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Subject</th><th>Topic</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Updated</th></tr></thead><tbody>${d.rows.map((r) => `<tr class="click" data-sup="${esc(r.id)}" tabindex="0"><td class="mono">${esc(r.ref)}</td><td><b>${esc(r.subject)}</b>${r.awaiting_staff && ["new", "open"].includes(r.status) ? ` <span class="st warn">Needs a reply</span>` : ""}<div class="muted">${n(r.messages)} message${r.messages === 1 ? "" : "s"}</div></td><td>${esc(SUP_CAT[r.category] || r.category)}</td><td><span class="st ${(SUP_ST[r.status] || [0, "none"])[1]}">${esc((SUP_ST[r.status] || [r.status])[0])}</span></td><td><span class="sev ${r.priority === "urgent" ? "critical" : r.priority === "high" ? "major" : "minor"}">${esc(r.priority)}</span></td><td>${esc(r.assigned_email || "Unassigned")}</td><td>${ago(r.updated_at)}</td></tr>`).join("")}</tbody></table></div>
     <div class="pager"><button class="btn sm" id="sp" ${SQ.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${SQ.page} of ${pages}</span><button class="btn sm" id="sn" ${SQ.page >= pages ? "disabled" : ""}>Next</button></div>`
     : `<div class="card-b">${none(SQ.status || SQ.mine ? "No requests match these filters." : "Nobody has written in yet.", "No requests")}</div>`}</div>`;
-  const again = () => VIEWS.support(v, A.seq);
+  const again = () => reloadView("support", v);
   $$("[data-ss]", v).forEach((b) => b.onclick = () => { SQ.status = b.dataset.ss; SQ.page = 1; again(); });
   $("#smine").onchange = (e) => { SQ.mine = e.target.checked; SQ.page = 1; again(); };
   const pp = $("#sp"), pn = $("#sn"); if (pp) pp.onclick = () => { SQ.page--; again(); }; if (pn) pn.onclick = () => { SQ.page++; again(); };
@@ -1748,7 +1802,7 @@ VIEWS.feedback = async (v, seq) => {
       <td>${f.work_ref ? `<a href="#/work" class="mono">${esc(f.work_ref)}</a>` : manage ? `<button class="btn sm" data-fwork="${esc(f.id)}">Create item</button>` : "—"}</td></tr>`).join("")}</tbody></table></div>
     <div class="pager"><button class="btn sm" id="fp" ${FQ.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${FQ.page} of ${pages}</span><button class="btn sm" id="fn" ${FQ.page >= pages ? "disabled" : ""}>Next</button></div>`
     : `<div class="card-b">${none(FQ.status || FQ.kind ? "No feedback matches these filters." : "No feedback has been sent yet.", "No feedback")}</div>`}</div>`;
-  const again = () => VIEWS.feedback(v, A.seq);
+  const again = () => reloadView("feedback", v);
   $("#fst").onchange = (e) => { FQ.status = e.target.value; FQ.page = 1; again(); }; $("#fki").onchange = (e) => { FQ.kind = e.target.value; FQ.page = 1; again(); };
   const a = $("#fp"), b = $("#fn"); if (a) a.onclick = () => { FQ.page--; again(); }; if (b) b.onclick = () => { FQ.page++; again(); };
   $$("[data-fst]", v).forEach((sel) => sel.onchange = async () => { try { await api("feedback_update", { id: sel.dataset.fst, status: sel.value }); toast("Status saved."); } catch (e) { toast(ERR[e.code] || "Not saved.", true); again(); } });
@@ -1773,7 +1827,7 @@ VIEWS.work = async (v, seq) => {
     <label class="sr" for="wst">Status</label><select id="wst">${[["open", "Open"], ["", "Everything"], ...Object.entries(W_ST)].map(([k, t]) => `<option value="${k}" ${WQ.status === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
   ${d.rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Title</th><th>Type</th><th>Severity</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Updated</th></tr></thead><tbody>${d.rows.map((w) => `<tr class="click" data-w="${esc(w.id)}" tabindex="0"><td class="mono">${esc(w.ref)}</td><td><b>${esc(w.title)}</b>${w.category ? `<div class="muted">${esc(w.category)}</div>` : ""}</td><td>${esc(W_TYPE[w.type])}</td><td>${w.severity ? `<span class="sev ${esc(w.severity)}">${esc(w.severity)}</span>` : "—"}</td><td>${esc(w.priority)}</td><td><span class="st ${w.status === "done" ? "good" : w.status === "wont_do" ? "none" : "info"}">${esc(W_ST[w.status])}</span></td><td>${esc(w.assigned_email || "—")}</td><td>${ago(w.updated_at)}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none("Nothing here with these filters.", "No items")}</div>`}</div>`;
-  const again = () => VIEWS.work(v, A.seq);
+  const again = () => reloadView("work", v);
   $$("[data-wt]", v).forEach((b) => b.onclick = () => { WQ.type = b.dataset.wt; again(); }); $("#wst").onchange = (e) => { WQ.status = e.target.value; again(); };
   const nb = $("#wnew"); if (nb) nb.onclick = () => editWork({ type: can("bugs.manage") ? "bug" : "feature" }, again);
   $$("tr[data-w]", v).forEach((tr) => { const open = () => editWork(d.rows.find((x) => x.id === tr.dataset.w), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
@@ -1817,7 +1871,7 @@ VIEWS.content = async (v, seq) => {
   <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Type">${[["", "All"], ...types.map((t) => [t, C_TYPE[t] + "s"])].map(([k, t]) => `<button data-ct="${k}" aria-pressed="${CTYPE === k}">${t}</button>`).join("")}</div></div>
   ${d.rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Clinical review</th><th>Updated</th></tr></thead><tbody>${d.rows.map((x) => `<tr class="click" data-c="${esc(x.id)}" tabindex="0"><td><b>${esc(x.title)}</b></td><td>${esc(C_TYPE[x.type])}</td><td><span class="st ${C_ST[x.status][1]}">${C_ST[x.status][0]}</span>${x.published_at ? `<div class="muted">${dt(x.published_at)}</div>` : ""}</td><td>${x.clinical ? (x.clinical_reviewed_at ? `<span class="st good">Reviewed</span><div class="muted">${esc(x.clinical_note || "")}</div>` : `<span class="st warn">Needs review</span>`) : `<span class="muted">Not clinical</span>`}</td><td>${ago(x.updated_at)}<div class="muted">${esc(x.updated_by || "")}</div></td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none("No content yet.", "Nothing here")}</div>`}</div>`;
-  const again = () => VIEWS.content(v, A.seq);
+  const again = () => reloadView("content", v);
   $$("[data-ct]", v).forEach((b) => b.onclick = () => { CTYPE = b.dataset.ct; again(); });
   const nb = $("#cnew"); if (nb) nb.onclick = () => editContent({ type: CTYPE || (can("releases.view") ? "release_note" : "help_article"), status: "draft" }, again);
   $$("tr[data-c]", v).forEach((tr) => { const open = () => editContent(d.rows.find((x) => x.id === tr.dataset.c), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
@@ -1867,8 +1921,8 @@ VIEWS.audit = async (v, seq) => {
     ${can("reports.export") ? `<button class="btn sm" type="button" id="aexp">${ic("download")} Export</button>` : ""}</form>
   ${d.rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>When (IST)</th><th>Administrator</th><th>Action</th><th>Resource</th><th>Reason</th><th>Outcome</th><th>Previous → new</th><th>Correlation</th></tr></thead><tbody>${d.rows.map((r) => `<tr><td>${dt(r.at)}</td><td>${esc(r.actor_email || "—")}<div class="muted">${esc(r.actor_role || "")}</div></td><td class="mono">${esc(r.action)}</td><td>${esc(r.target_type || "")}<div class="mono muted">${esc((r.target_id || "").slice(0, 36))}</div></td><td>${esc(r.reason || "")}</td><td><span class="st ${r.outcome === "ok" ? "good" : r.outcome === "denied" || r.outcome === "failed" ? "bad" : "none"}">${esc(r.outcome)}</span></td><td class="mono" style="max-width:280px;white-space:pre-wrap;word-break:break-word;font-size:11px">${r.before || r.after ? esc(JSON.stringify({ before: r.before || undefined, after: r.after || undefined })) : ""}</td><td class="mono">${esc((r.request_id || "").slice(0, 8))}</td></tr>`).join("")}</tbody></table></div>
     <div class="pager"><button class="btn sm" id="ap" ${AQ.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${AQ.page} of ${pages}</span><button class="btn sm" id="an" ${AQ.page >= pages ? "disabled" : ""}>Next</button></div>` : `<div class="card-b">${none("No entries match these filters in this period.", "No entries")}</div>`}</div>`;
-  $("#af").onsubmit = (e) => { e.preventDefault(); Object.assign(AQ, { admin: $("#aa").value.trim(), filter_action: $("#ac2").value, target: $("#at2").value.trim(), page: 1 }); VIEWS.audit(v, A.seq); };
-  const a = $("#ap"), b = $("#an"); if (a) a.onclick = () => { AQ.page--; VIEWS.audit(v, A.seq); }; if (b) b.onclick = () => { AQ.page++; VIEWS.audit(v, A.seq); };
+  $("#af").onsubmit = (e) => { e.preventDefault(); Object.assign(AQ, { admin: $("#aa").value.trim(), filter_action: $("#ac2").value, target: $("#at2").value.trim(), page: 1 }); reloadView("audit", v); };
+  const a = $("#ap"), b = $("#an"); if (a) a.onclick = () => { AQ.page--; reloadView("audit", v); }; if (b) b.onclick = () => { AQ.page++; reloadView("audit", v); };
   const ex = $("#aexp"); if (ex) ex.onclick = async () => { try { await download("report", { report: "admin_activity", format: "csv", ...p }, "doctine-admin-activity.csv"); toast("Downloaded. The export was recorded."); } catch (e) { toast(ERR[e.code] || "Export failed.", true); } };
 };
 
@@ -1942,7 +1996,7 @@ VIEWS.settings = async (v, seq) => {
   const mf = $("#mf"); if (mf) mf.onclick = () => renderMfa();
   $("#so2").onclick = signOut;
   const pe = $("#pe"); if (pe) pe.onclick = () => pe.setAttribute("aria-checked", pe.getAttribute("aria-checked") !== "true");
-  const ps = $("#psave"); if (ps) ps.onclick = async () => { try { await api("set_prefs", { email_alerts: pe.getAttribute("aria-checked") === "true", min_severity: $("#psev").value }); toast("Preferences saved."); VIEWS.settings(v, A.seq); } catch (e) { toast(ERR[e.code] || "Not saved.", true); } };
+  const ps = $("#psave"); if (ps) ps.onclick = async () => { try { await api("set_prefs", { email_alerts: pe.getAttribute("aria-checked") === "true", min_severity: $("#psev").value }); toast("Preferences saved."); reloadView("settings", v); } catch (e) { toast(ERR[e.code] || "Not saved.", true); } };
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

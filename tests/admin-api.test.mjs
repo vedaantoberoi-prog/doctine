@@ -304,6 +304,35 @@ await test("activity and quality recover from one database timeout", async () =>
     }
   } finally { globalThis.fetch = mock; }
 });
+await test("admin timeouts retry identity and safe reads once, never replay changes", async () => {
+  const mock = globalThis.fetch;
+  try {
+    for (const [action, path] of [["me", "/auth/v1/user"], ["me", "/rpc/admin_me"], ["series", "/rpc/admin_series"],
+      ["flags", "/rpc/admin_flags"], ["support_list", "/rpc/admin_support"], ["uptime", "/rpc/admin_uptime"],
+      ["overview", "/rpc/admin_overview"], ["adoption", "/rpc/admin_adoption"], ["sharing_summary", "/rpc/admin_sharing_summary"]]) {
+      const signals = [];
+      globalThis.fetch = async (url, opts) => {
+        if (!String(url).endsWith(path)) return mock(url, opts);
+        signals.push(opts.signal);
+        if (signals.length === 1) throw new DOMException("Timeout", "AbortError");
+        return action === "me" ? mock(url, opts) : new Response("{}");
+      };
+      assert.equal((await post(admin, tok("owner"), { action }, "10.3.4.10")).status, 200, action);
+      assert.equal(signals.length, 2);
+      assert.notEqual(signals[0], signals[1]);
+    }
+    for (const [action, fn, limit] of [["flags", "admin_flags", 2], ["set_prefs", "admin_set_prefs", 1], ["doctors", "admin_practitioners", 1]]) {
+      let tries = 0;
+      globalThis.fetch = async (url, opts) => {
+        if (!String(url).endsWith("/rpc/" + fn)) return mock(url, opts);
+        tries++;
+        throw new DOMException("Timeout", "AbortError");
+      };
+      assert.equal((await post(admin, tok("owner"), { action }, "10.3.4.11")).status, 502);
+      assert.equal(tries, limit, action);
+    }
+  } finally { globalThis.fetch = mock; }
+});
 await test("data operations: quality counts, scan jobs, retention (view and run); bounded windows; refused for others", async () => {
   calls = [];
   const q = await read(await post(admin, tok("owner"), { action: "data_quality", days: 9999 }, "10.3.4.1"));

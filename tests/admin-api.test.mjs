@@ -207,6 +207,40 @@ await test("with Resend configured, new alerts are emailed once and marked", asy
   assert.ok(calls.some((c) => c.url.endsWith("/rpc/monitor_mark_notified")));
   for (const k of ["RESEND_API_KEY", "ALERT_EMAIL_TO", "ALERT_EMAIL_FROM"]) delete process.env[k];
 });
+await test("severity filters never mark skipped alerts as emailed", async () => {
+  const { emailAlerts } = await import("../netlify/lib/monitor.mjs");
+  const recipients = [{ email: "owner@example.test", min_severity: "warning" }];
+  const low = { id: "i", severity: "info", message: "Routine update", opened_at: new Date().toISOString() };
+  const mock = globalThis.fetch;
+  Object.assign(process.env, { RESEND_API_KEY: "re_TEST_not_real", ALERT_EMAIL_FROM: "alerts@example.test" });
+  try {
+    calls = [];
+    assert.deepEqual(await emailAlerts([low], recipients), { status: "filtered", delivered: [], pending: 0 });
+    assert.equal(calls.length, 0);
+    const incident = { ...low, id: "w", severity: "warning", service: "incidents", message: "Warning" };
+    assert.deepEqual(await emailAlerts([low, incident], recipients), { status: "sent", delivered: ["w"], pending: 0 });
+    assert.deepEqual(calls[0].body.to, ["owner@example.test"]);
+    assert.ok(!calls[0].body.text.includes(low.message));
+    assert.ok(calls[0].body.text.includes("#/incidents"));
+    const token = calls[0].headers["Idempotency-Key"];
+    assert.match(token, /^[a-f0-9]{64}$/);
+    await emailAlerts([incident], recipients);
+    assert.equal(calls[1].headers["Idempotency-Key"], token);
+    const critical = { ...incident, id: "c", severity: "critical" };
+    globalThis.fetch = async (url, opts) => String(url).includes("api.resend.com") && JSON.parse(opts.body).to[0] === "second@example.test"
+      ? new Response("", { status: 503 }) : mock(url, opts);
+    assert.deepEqual(await emailAlerts([critical, incident], [...recipients, { email: "second@example.test", min_severity: "critical" }]),
+      { status: "partly_sent", delivered: ["w"], pending: 1 });
+    globalThis.fetch = async (url, opts) => String(url).endsWith("/rpc/monitor_mark_notified") ? new Response("", { status: 503 }) : mock(url, opts);
+    process.env.ALERT_EMAIL_TO = "ops@example.test";
+    const result = await (await monitor(new Request("https://app.doctine.test/api/monitor"), { ip: "10.3.0.3" })).json();
+    assert.equal(result.email, "record_failed");
+    assert.equal(result.unnotified_alerts, 1);
+  } finally {
+    globalThis.fetch = mock;
+    for (const k of ["RESEND_API_KEY", "ALERT_EMAIL_TO", "ALERT_EMAIL_FROM"]) delete process.env[k];
+  }
+});
 await test("/api/errors takes reports from this site only, and passes just kind, message, place and release", async () => {
   calls = [];
   const bad = await errorsFn(new Request("https://app.doctine.test/api/errors", { method: "POST", headers: { origin: "https://evil.example" }, body: "{}" }), { ip: "10.4.0.1" });
@@ -254,6 +288,21 @@ await test("AI provider check: health.view only; a real check only when asked; r
   const no = await read(await post(admin, tok("analyst"), { action: "ai_provider_check", run: true }, "10.3.1.3"));
   assert.equal(no.status, 403); assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")), "refused before any provider call");
   delete process.env.ANTHROPIC_API_KEY;
+});
+await test("activity and quality recover from one database timeout", async () => {
+  const mock = globalThis.fetch;
+  try {
+    for (const action of ["activity", "data_quality"]) {
+      let tries = 0;
+      globalThis.fetch = async (url, opts) => {
+        if (!String(url).endsWith("/rpc/admin_" + action)) return mock(url, opts);
+        if (++tries === 1) throw new DOMException("Timeout", "AbortError");
+        return new Response("{}");
+      };
+      assert.equal((await post(admin, tok("owner"), { action }, "10.3.4.9")).status, 200);
+      assert.equal(tries, 2);
+    }
+  } finally { globalThis.fetch = mock; }
 });
 await test("data operations: quality counts, scan jobs, retention (view and run); bounded windows; refused for others", async () => {
   calls = [];

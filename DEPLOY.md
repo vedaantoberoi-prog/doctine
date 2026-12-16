@@ -141,9 +141,9 @@ Without the three Supabase variables, the app keeps its browser-only demo accoun
 6. **Sign in with Google (optional).** Do this once per Supabase project (staging and production each need it).
    1. In the Google Cloud Console, create (or choose) a project for Doctine. Under **Google Auth Platform → Branding**, set the app name *Doctine*, a support email and the app's home page (`https://doctine.com`), privacy policy and terms links. Under **Audience**, choose **External**. While the app is in *Testing*, only the test users you list can sign in; publish it before launch.
    2. **Data access**: keep the default scopes only (`openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`). Doctine needs nothing else from Google.
-   3. **Clients → Create client → Web application**. Under **Authorised JavaScript origins** add the site (`https://app.doctine.com` for production, `https://doctine-staging.netlify.app` for staging). Under **Authorised redirect URIs** add the Supabase callback shown in step 4 (`https://<project-ref>.supabase.co/auth/v1/callback`). Create, then copy the **Client ID** and **Client secret**. The secret goes only into Supabase, never into Netlify, GitHub, the page or a chat.
+   3. **Clients → Create client → Web application**. Under **Authorised JavaScript origins** add the site (`https://app.doctine.com` for production, the staging site, `vars.STAGING_URL` (https://doctine-staging.pages.dev), for staging). Under **Authorised redirect URIs** add the Supabase callback shown in step 4 (`https://<project-ref>.supabase.co/auth/v1/callback`). Create, then copy the **Client ID** and **Client secret**. The secret goes only into Supabase, never into Netlify, GitHub, the page or a chat.
    4. Supabase → **Authentication → Sign In / Providers → Google**: switch it on, paste the Client ID and secret, and save. The callback URL to give Google is shown on the same panel.
-   5. Netlify → that site's environment variables → set `AUTH_GOOGLE=true`, then redeploy (the Staging or Release workflow).
+   5. Cloudflare Pages → that project's **Settings → Variables and Secrets** → set `AUTH_GOOGLE=true`, then redeploy (the Staging workflow for staging; a new upload for production).
 
    People who use "Continue with Google" tick the same agreement as an email sign-up; it is recorded in `consents` when their account first opens, and a choice they change later is never overwritten. A Google account and an email account with the same address are the same Doctine account only if Supabase links them (Supabase links verified identities by email automatically).
 
@@ -413,7 +413,8 @@ its files public at that deployment's address; delete that deployment.
 real app (`app.doctine.com/?sample=1`).
 
 **CI:** the workflows in `.github/workflows/` run again on GitHub (CI on every push; `apps.yml` for Android/Mac; on `main`:
-nightly backup, restore drill, uptime, staging). Staging deploys to Netlify again (doctine-staging.netlify.app). Still run the local
+nightly backup, restore drill, uptime, staging). Staging deploys to Cloudflare Pages `doctine-staging` (`vars.STAGING_URL`,
+https://doctine-staging.pages.dev). The old Netlify site (doctine-staging.netlify.app) is no longer deployed and runs an old build. Still run the local
 checks in section 17 before each upload.
 
 ## 17. Checks to run before an upload

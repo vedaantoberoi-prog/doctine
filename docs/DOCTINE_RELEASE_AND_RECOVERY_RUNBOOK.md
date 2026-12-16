@@ -21,7 +21,7 @@ notifications). It doesn't repeat them.
 | 5 | Tests | CI on the PR: code quality, security checks, backend, database (including the restore-drill test), browser. Or locally, `DEPLOY.md` §17. | Green CI run |
 | 6 | Security checks | gitleaks, secret scan, `npm audit`, CSP tests (in CI) | Same run |
 | 7 | Review the diff | No secrets, no switch flipped by accident, no migration you didn't intend | PR review |
-| 8 | Staging | Merge to `main`; the Staging workflow deploys to doctine-staging.netlify.app | Staging run |
+| 8 | Staging | Merge to `main`; the Staging workflow deploys to Cloudflare Pages `doctine-staging` (`vars.STAGING_URL`, https://doctine-staging.pages.dev) | Staging run |
 | 9 | Synthetic data on staging | Staging end-to-end with synthetic accounts. For access changes, repeat the two-account test from the security review (and delete the accounts after). | Run summary |
 | 10 | Switches | Admin console → Switches, on both. A new feature ships **off**. | Screenshot or query |
 | 11 | Database isolation | Each environment's `/api/config` names only its own Supabase project; the CSP allows only that host (`tests/browser/csp.test.mjs`) | Probe output |

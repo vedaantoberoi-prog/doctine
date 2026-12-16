@@ -3,7 +3,7 @@
  * Supabase (row security on) and the evidence engine. One throw-away synthetic account is created at the start (with
  * fictional cholesterol reports and AI consent) and deleted at the end through /api/account.
  * No AI model is called unless staging has a provider key (then each request costs a little; capped by LOAD_MAX).
- *   SITE_URL=https://doctine-staging.netlify.app PRODUCTION_URL=https://app.doctine.com node tools/staging-load.mjs
+ *   SITE_URL=https://doctine-staging.pages.dev PRODUCTION_URL=https://app.doctine.com node tools/staging-load.mjs
  * Optional: LOAD_STEPS="1,5,10" (concurrency levels), LOAD_PER_STEP=10 (requests per level), LOAD_MAX=60.
  * Refuses any site that doesn't report environment "staging", and the production address. Never prints tokens.
  * Writes REPORT_DIR/staging-load.json and prints a table: per level p50 / p95 / max, errors, server-side ms.

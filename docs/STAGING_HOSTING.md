@@ -1,5 +1,7 @@
 # Staging hosting: Netlify failure and the Vercel option (26 Nov 2026)
 
+> **Superseded (16 Dec 2026).** Staging now runs on Cloudflare Pages `doctine-staging` (https://doctine-staging.pages.dev, `vars.STAGING_URL`), deployed by `.github/workflows/staging.yml`. This page is kept as the record of the November decision. The Netlify site below is no longer deployed and still serves an old build.
+
 Production is not touched by anything here:
 - app.doctine.com stays on Cloudflare Pages (`doctine-app-direct`), with the production Supabase project.
 - No DNS changes.

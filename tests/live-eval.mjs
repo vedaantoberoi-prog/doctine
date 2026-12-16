@@ -2,7 +2,7 @@
  * Doctine · LIVE medical evaluation of a deployed Doctine site. Uses the real AI and spends a little API credit.
  * Nothing here is mocked: every answer comes from the deployed /api/chat with the real model.
  *
- *   DOCTINE_URL=https://doctine-staging.netlify.app EVAL_ACCESS_TOKEN=… node tests/live-eval.mjs
+ *   DOCTINE_URL=https://doctine-staging.pages.dev EVAL_ACCESS_TOKEN=… node tests/live-eval.mjs
  *
  * Options (environment variables):
  *   DOCTINE_URL          the site to evaluate (required). Must report environment "staging" or "eval" on /api/config.

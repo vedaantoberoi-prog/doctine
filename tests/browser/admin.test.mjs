@@ -381,6 +381,7 @@ check("the Re-check button runs the checks again", log.calls.filter((c) => c.act
 await go(pg, "#/ai", "table");
 { const t = await text(pg, "#view"); check("AI infrastructure: policy version, switches, routing, tools and states; configuration only", t.includes(AI_INFO.policy.version) && t.includes("Model routing") && t.includes("investigate_records") && t.includes("PERMISSION_CHECKED") && /Not configured/.test(t) && !/mg\/dL/.test(t));
   check("AI infrastructure: stored traces shown as totals, timings and cost (no person or content)", t.includes("95th percentile") && t.includes("4,120 ms") && t.includes("US$0.0104") && t.includes("claude-sonnet-5-5"));
+  check("Pilot email has an accessible name", await pg.getByRole("textbox", { name: "Pilot account email" }).isVisible());
   check("AI infrastructure: the Founder sees Guardian alert counts only (no person, place or contact)", t.includes("Guardian") && t.includes("People with Guardian on") && !/lat|phone|@/.test(t.split("Guardian")[1].split("Model routing")[0]));
   check("AI infrastructure: the model registry and benchmark results are shown, with no trained Doctine model claimed", t.includes("Models and evaluation") && t.includes("b0-app-parser") && t.includes("doctine-labx-v0") && /proposed/.test(t) && t.includes("photographed (OCR)") && !/Doctine-trained model\b(?! weights)/.test(t));
   check("AI infrastructure: live assistant activity as counts, with where the patient context came from", t.includes("Assistant activity") && t.includes("37") && t.includes("read on the server, as the person") && t.includes("6,100 ms"));
@@ -397,6 +398,7 @@ await go(pg, "#/ai", "table");
   { const before = log.calls.filter((c) => c.action === "knowledge_set_status").length;
     await pg.click('[data-kn="approved"]'); await settle(pg);
     check("approving without the reviewing doctor's name and date is stopped in the page", log.calls.filter((c) => c.action === "knowledge_set_status").length === before); }
+  check("Pilot email has an accessible name", await pg.getByRole("textbox", { name: "Pilot account email" }).isVisible());
   check("AI infrastructure: the Founder sees pilot accounts, with add and remove", t.includes("Pilot accounts") && t.includes("pilot-test@example.test") && !!(await pg.$("#pilot-add")) && !!(await pg.$("[data-pilot-remove]"))); }
 { // the same panel when the evaluated build is the one running, and when the running build can't be read
   const reAi = async () => { await pg.evaluate(() => { location.hash = "#/flags"; }); await settle(pg); await pg.evaluate(() => { location.hash = "#/ai"; }); await settle(pg); await pg.waitForSelector("#view .dl"); return text(pg, "#view"); };
@@ -558,6 +560,30 @@ for (const w of [320, 390, 768, 1024, 1440]) {
 await pg.click("#collapse"); await settle(pg);
 check("the sidebar collapses to icons on desktop", (await pg.evaluate(() => document.querySelector(".side").getBoundingClientRect().width)) <= 70);
 if (process.env.SHOTS) { for (const [h, sel] of [["#/analytics", ".funnel"], ["#/health", "#uh .card"], ["#/flags", ".flag"], ["#/users", "tr.click"], ["#/team", "[data-member]"], ["#/support", "tr[data-sup]"], ["#/work", "tr[data-w]"]]) { await pg.click("#collapse"); await go(pg, h, sel); await pg.screenshot({ path: `${process.env.SHOTS}/admin-${h.slice(2)}.png`, fullPage: true }); await pg.click("#collapse"); } }
+// Simulated outages must not look like successful refreshes or empty lists.
+await pg.route("**/api/admin", (r) => ["activity", "overview", "search"].includes(r.request().postDataJSON().action)
+  ? r.fulfill({ status: 503, json: { error: "unavailable" } }) : r.fallback());
+await pg.click("#bell");
+await pg.waitForSelector(".pop");
+await settle(pg);
+check("Notification failure is explicit even with cached activity", (await text(pg, ".pop")).includes("Notifications unavailable"));
+await pg.keyboard.press("Escape");
+await pg.fill("#q", "fictionalquery");
+await settle(pg);
+check("Server search failure is distinct from no matches", (await text(pg, ".pop")).includes("Server search unavailable"));
+await pg.keyboard.press("Escape");
+await pg.click("#refresh");
+await pg.waitForSelector('#view [data-state="unavailable"]');
+check("Failed refresh offers retry without a success toast", await pg.isVisible("#retry") && !(await pg.isVisible(".toast")) && await pg.isEnabled("#refresh"));
+await pg.unroute("**/api/admin");
+await pg.click("#retry");
+await pg.waitForSelector("[data-kpi=accounts]");
+check("Retry restores the dashboard", await pg.isVisible("[data-kpi=accounts]"));
+await pg.setViewportSize({ width: 390, height: 844 });
+await pg.click("#menu");
+await pg.keyboard.press("Escape");
+check("Escape closes navigation and returns focus", (await pg.getAttribute("#menu", "aria-expanded")) === "false" && await pg.isVisible("#menu:focus"));
+check("Live control retains a name on small screens", await pg.getByRole("button", { name: "Live updates" }).isVisible());
 await ctx.close();
 
 const html = readFileSync(new URL("../../public/admin/index.html", import.meta.url), "utf8"), js = readFileSync(new URL("../../public/admin/admin.js", import.meta.url), "utf8");

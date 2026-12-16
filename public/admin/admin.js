@@ -533,7 +533,7 @@ function hbars(items, { total, fmt = n, color } = {}) {
   return `<div class="hbar">${items.map((i) => i.unmeasured ? `<div>${esc(i.label)}</div><div class="track"></div><div class="v"><span class="st none">Not measured</span></div>` : `<div>${esc(i.label)}</div><div class="track"><div class="bar" style="width:${((+i.value || 0) / max) * 100}%;${color || i.color ? "background:" + (i.color || color) : ""}"></div></div><div class="v">${fmt(i.value)}${total ? ` <small>${pct(+i.value || 0, total)}</small>` : ""}</div>`).join("")}</div>`;
 }
 const S1 = "#2a62b8", S2 = "#b8781c", S3 = "#16927a", SG = "#98a2b3", RED = "#b42318";
-const SERVICE = { app: "Main application", database: "Database / Data API", auth: "Authentication", storage: "File storage", ai: "AI provider (Anthropic)", monitoring: "Scheduled monitoring" };
+const SERVICE = { incidents: "Incidents", app: "Main application", database: "Database / Data API", auth: "Authentication", storage: "File storage", ai: "AI provider (Anthropic)", monitoring: "Scheduled monitoring" };
 
 /* KPI card. A change is shown only with real comparison data; "invert" marks metrics where up is bad. */
 function delta(cur, prev, { invert = false } = {}) {
@@ -670,20 +670,20 @@ const DQ_LABEL = { profile_birth_date_missing: "Date of birth missing", profile_
 function dataOpsSection(q, j, rt, dl) {
   const when = (t) => (t ? esc(new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })) : "never");
   const findings = q && q.available ? Object.entries(q.findings || {}).sort((a, b) => b[1].runs - a[1].runs) : [];
-  const dq = !q || !q.available ? `<p class="muted">Not installed on this site yet (migration 20261204000000_data_quality).</p>`
+  const dq = q?.loadFailed ? `<p role="status">Data quality could not be loaded. Refresh to retry.</p>` : !q || !q.available ? `<p class="muted">Not installed on this site yet (migration 20261204000000_data_quality).</p>`
     : !q.runs ? `<p class="muted">No one has run "Check my record" in the last ${n(q.days)} days.</p>`
     : `${dl([["Checks run", n(q.runs)], ["Average score", n(q.avg_score) + " / 100"], ["Lowest quarter scored under", n(q.p25_score)], ["Last check", when(q.last_at)]])}
        ${findings.length ? `<table style="margin-top:10px"><thead><tr><th>Finding</th><th>Checks with it</th><th>Items</th></tr></thead><tbody>${findings.map(([k, x]) =>
          `<tr><td>${esc(DQ_LABEL[k] || k)}</td><td>${n(x.runs)}</td><td>${n(x.items)}</td></tr>`).join("")}</tbody></table>` : ""}`;
   const errs = j && j.available ? Object.entries(j.errors || {}) : [];
-  const sj = !j || !j.available ? `<p class="muted">Not installed on this site yet (migration 20261204010000_scan_jobs).</p>`
+  const sj = j?.loadFailed ? `<p role="status">Scan jobs could not be loaded. Refresh to retry.</p>` : !j || !j.available ? `<p class="muted">Not installed on this site yet (migration 20261204010000_scan_jobs).</p>`
     : dl([["Reading now", `${n(j.running_now)} <span class="muted">of ${n((j.limits || {}).everyone)} at once (${n((j.limits || {}).per_person)} per person)</span>`],
         ["Read in 24 hours", n(j.done)], ["Failed", n(j.failed)], ["Needed a retry", n(j.retried)],
         ["Median time", j.p50_ms == null ? "—" : n(j.p50_ms) + " ms"], ["95th percentile", j.p95_ms == null ? "—" : n(j.p95_ms) + " ms"],
         ...errs.map(([k, x]) => [esc(k.replace(/_/g, " ")), n(x)])]);
   const rules = rt && rt.available ? rt.rules || [] : [];
   const last = rt && rt.available && (rt.runs || [])[0];
-  const ret = !rt || !rt.available ? `<p class="muted">Not installed on this site yet (migration 20261204020000_retention), or you don't have security access.</p>`
+  const ret = rt?.loadFailed ? `<p role="status">Retention could not be loaded. Refresh to retry.</p>` : !rt || !rt.available ? `<p class="muted">Not installed on this site yet (migration 20261204020000_retention), or you don't have security access.</p>`
     : `<p class="hint">Operational logs only. A person's records, documents, medicines and conversations are kept until they delete them or their account (docs/RETENTION.md).</p>
        ${dl([["Daily schedule", rt.scheduled ? `<span class="st good">On</span> <span class="muted">03:17 UTC</span>` : `<span class="st warn">Off</span> <span class="muted">switch on pg_cron in Supabase → Database → Extensions; until then use Run now</span>`],
          ["Last run", last ? `${when(last.at)} ${last.ok ? `<span class="st good">ok</span>` : `<span class="st bad">error</span> <span class="muted">${esc(last.error || "")}</span>`}` : "never"]])}
@@ -719,30 +719,34 @@ function releaseSection(r, pc, k, a, dl, ver) {
     const link = /^https:\/\/github\.com\//.test(at.workflow_run || "") ? ` · <a href="${esc(at.workflow_run)}" target="_blank" rel="noopener">workflow run</a>` : "";
     return `<span class="st ${cls}">${word}</span> <span class="muted">${esc(at.date || "")} on ${short(at.commit)}${running && sameCommit(running, at.commit) ? " (this build)" : ""} · ${n(at.passed)}/${n(at.total)} passed, ${n(at.failed)} failed, ${n(at.errors)} errors, ${n(at.critical)} critical · ${at.ai === "live" ? "real AI" : "simulated AI"}, on ${esc(at.where || "unknown")}${link}</span>`; })() : null;
   const p = r.production || {};
-  const prodRow = p.status === "approved" ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
+  const matches = running && sameCommit(running, p.code);
+  const productionNote = matches ? esc(p.note || "") : p.code
+    ? `Historical record for ${short(p.code)}. ${running ? "This site runs " + short(running) + "." : "Current build unknown."} Approval for this build is unconfirmed.`
+    : "No build linked to the production record.";
+  const prodRow = p.status === "approved" && matches ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
   const gates = [
     ["Build running on this site", running ? short(running) : `<span class="st none">Unknown</span> <span class="muted">version.json couldn't be read</span>`],
     ["The AI answers with this site's key", ls ? `${ok(true)} <span class="muted">last real check ${esc(new Date(ls.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</span>` : `${ok(false)} <span class="muted">press "Run a real check" below</span>`],
-    ["Real answers today", a && a.available && a.replies ? `${ok(true)} <span class="muted">${n(a.replies)} in 24 hours</span>` : `<span class="st none">None yet</span>`],
+    ["Real answers today", !a || !a.available ? `<span class="st none">Unknown</span>` : a.replies ? `${ok(true)} <span class="muted">${n(a.replies)} in 24 hours</span>` : `<span class="st none">None yet</span>`],
     ["Medical evaluation: 0 critical failures, on this build", evalRow],
     ...(atRow ? [["Latest live evaluation", atRow]] : []),
     ["Doctor's review and sign-off", `${ok(r.doctor_review && r.doctor_review.status === "signed")} <span class="muted">${esc((r.doctor_review || {}).note || "")}</span>`],
-    ["Medical sources approved (optional for release)", k && k.available && k.approved ? `${ok(true)} <span class="muted">${n(k.approved)}</span>` : `<span class="st none">None</span>`],
-    ["Owner's go-ahead for the assistant in production", `${prodRow} <span class="muted">${esc(p.note || "")}</span>`],
+    ["Medical sources approved (optional for release)", !k || !k.available ? `<span class="st none">Unknown</span>` : k.approved ? `${ok(true)} <span class="muted">${n(k.approved)}</span>` : `<span class="st none">None</span>`],
+    ["Owner's go-ahead for the assistant in production", `${prodRow} <span class="muted">${productionNote}</span>`],
   ];
   return `${section("Release readiness", `What a production release still needs. Recorded by hand on ${esc(r.updated)} with its evidence; the build, key check and today's answers are live. Automated evaluations are not a doctor's review or clinical validation.`)}
   <div class="card"><div class="card-b">${dl(gates)}
     ${at && at.note ? `<p class="hint" style="margin-top:10px">Latest live evaluation: ${esc(at.note)}</p>` : ""}
     ${(e.open || []).length ? `<p class="hint" style="margin-top:10px">Open in the recorded evaluation: ${e.open.map((o) => `<b>${esc(o.case)}</b> ${esc(o.note)}`).join(" · ")}</p>` : ""}
-    ${e.note ? `<p class="hint">${esc(e.note)}</p>` : ""}</div></div>`;
+    ${e.note && sameCommit(running, e.commit) ? `<p class="hint">${esc(e.note)}</p>` : ""}</div></div>`;
 }
 
 /* AI infrastructure: configuration of the Intelligence Orchestrator only (lib/orchestrator/info.mjs). No health data. */
 VIEWS.ai = async (v, seq) => {
   if (!A.quiet) v.innerHTML = skel(200);
   const [act, kn, rs, dq, sj, rt] = await Promise.all([api("ai_activity", { hours: 24 }).catch(() => ({ available: false })), api("knowledge").catch(() => ({ available: false, provider: "none" })),
-    api("release_status").catch(() => null), can("analytics.view") ? api("data_quality", { days: 30 }).catch(() => ({ available: false })) : null,
-    can("health.view") ? api("scan_jobs", { hours: 24 }).catch(() => ({ available: false })) : null, can("security.view") ? api("retention").catch(() => ({ available: false })) : null]);
+    api("release_status").catch(() => null), can("analytics.view") ? api("data_quality", { days: 30 }).catch(() => ({ available: false, loadFailed: true })) : null,
+    can("health.view") ? api("scan_jobs", { hours: 24 }).catch(() => ({ available: false, loadFailed: true })) : null, can("security.view") ? api("retention").catch(() => ({ available: false, loadFailed: true })) : null]);
   const [d, tr, pl, gs, pc, ver] = await Promise.all([api("ai_infrastructure"), api("ai_traces", { days: 7 }).catch(() => ({ available: false })), can("ai.manage") ? api("ai_pilot", { op: "list" }).catch(() => null) : null, can("ai.manage") ? api("guardian_summary").catch(() => null) : null, api("ai_provider_check").catch(() => null),
     fetch("/version.json", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
   if (stale(seq)) return;
@@ -1305,8 +1309,8 @@ VIEWS.incidents = async (v, seq) => {
   if (stale(seq)) return;
   const ST = { investigating: "bad", degraded: "warn", operational: "info", resolved: "good" };
   const open = list.filter((i) => i.status !== "resolved"), done = list.filter((i) => i.status === "resolved");
-  const table = (l, empty) => (l.length ? `<div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Assigned</th><th>Created</th><th>Resolved / updated</th></tr></thead><tbody>${l.map((i) => `<tr class="click" data-id="${esc(i.id)}" tabindex="0"><td><b>${esc(i.title)}</b><div class="muted trunc">${esc(i.impact || "")}</div></td><td><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span></td><td><span class="st ${ST[i.status]}">${esc(i.status)}</span></td><td>${esc(i.assigned_email || "Unassigned")}</td><td>${dt(i.started_at)}</td><td>${i.resolved_at ? dt(i.resolved_at) : ago(i.updated_at)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b">${none(empty)}</div>`);
-  v.innerHTML = `<div class="row" style="margin-bottom:12px"><p class="lead" style="margin:0">Incidents are an internal record of what went wrong and how it was handled. They are not shown to users.</p><span class="spacer"></span>${can("incidents.manage") ? `<button class="btn primary" id="ni">Open an incident</button>` : ""}</div>
+  const table = (l, empty) => (l.length ? `<div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Assigned</th><th>Created</th><th>Resolved / updated</th></tr></thead><tbody>${l.map((i) => `<tr class="click" data-id="${esc(i.id)}" tabindex="0"><td><b>${esc(i.title)}</b> <span class="mono muted">ref ${esc(String(i.id).slice(0, 8))}</span><div class="muted trunc">${esc(i.impact || "")}</div></td><td><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span></td><td><span class="st ${ST[i.status]}">${esc(i.status)}</span></td><td>${esc(i.assigned_email || "Unassigned")}</td><td>${dt(i.started_at)}</td><td>${i.resolved_at ? dt(i.resolved_at) : ago(i.updated_at)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b">${none(empty)}</div>`);
+  v.innerHTML = `<div class="row" style="margin-bottom:12px"><p class="lead" style="margin:0">Incidents are an internal record of what went wrong and how it was handled. They are not shown to users. <a href="#/alerts">View alert history</a>.</p><span class="spacer"></span>${can("incidents.manage") ? `<button class="btn primary" id="ni">Open an incident</button>` : ""}</div>
     ${section("Open", `${open.length} open`)}<div class="card">${table(open, "No open incidents.")}</div>
     ${section("Resolved")}<div class="card">${table(done, "No resolved incidents yet.")}</div>`;
   const edit = (i = {}) => {
@@ -1320,12 +1324,16 @@ VIEWS.incidents = async (v, seq) => {
       <label class="f" for="ii">Description and impact on people</label><textarea id="ii" maxlength="600">${esc(i.impact || "")}</textarea>
       <label class="f" for="in">Resolution notes (internal, no health details)</label><textarea id="in" maxlength="2000">${esc(i.notes || "")}</textarea>
       <label class="f" for="iu">What changed (added to the timeline)</label><input id="iu" type="text" maxlength="300" style="width:100%" placeholder="${i.id ? "e.g. Rolled back the last deploy" : "e.g. Uploads failing for some people"}">
+      ${i.id ? "" : `<p class="hint">Creating an incident queues a notice for the next scheduled check (normally every 15 minutes). Minor and major incidents trigger warnings. Critical incidents trigger critical alerts. Email includes severity and reference only, without the title or notes.</p>`}
       <p class="err" id="ierr" role="alert"></p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="ic">Cancel</button><button class="btn primary">Save</button></div></form>`;
     document.body.appendChild(d); d.showModal(); $("#ic", d).onclick = () => { d.close(); d.remove(); };
     $("form", d).onsubmit = async (e) => { e.preventDefault();
+      const save = $("button.primary", d);
+      if (save.disabled) return;
+      save.disabled = true;
       try { await api("incident_save", { data: { id: i.id, title: $("#it", d).value, severity: $("#isev", d).value, status: $("#is", d).value, assigned_email: $("#ia", d).value, impact: $("#ii", d).value, notes: $("#in", d).value, update_note: $("#iu", d).value } }); d.close(); d.remove(); toast("Incident saved."); reloadView("incidents", v); refreshBadges(); }
-      catch (er) { $("#ierr", d).innerHTML = errText(er); } };
+      catch (er) { save.disabled = false; $("#ierr", d).innerHTML = errText(er); } };
   };
   const ni = $("#ni"); if (ni) ni.onclick = () => edit();
   $$("tr.click", v).forEach((tr) => tr.onclick = () => {
@@ -1348,10 +1356,10 @@ VIEWS.alerts = async (v, seq) => {
   if (stale(seq)) return;
   const SEV = { info: "none", warning: "warn", critical: "bad" }, S = { open: "bad", acknowledged: "warn", muted: "none", resolved: "good" };
   const live = list.filter((a) => a.status !== "resolved"), old = list.filter((a) => a.status === "resolved");
-  const row = (a) => `<tr><td><span class="st ${SEV[a.severity]}">${esc(a.severity)}</span></td><td>${dt(a.opened_at)}<div class="muted">updated ${ago(a.updated_at)}</div></td><td>${esc(SERVICE[a.service] || a.service || "—")}</td><td style="max-width:440px;white-space:normal"><b>${esc(a.message)}</b><div class="muted">${esc(ALERT_HELP[a.rule] || "")}</div>${a.notified_at ? `<div class="muted">Emailed ${dt(a.notified_at)}</div>` : ""}</td><td><span class="st ${S[a.status]}">${esc(a.status)}${a.status === "muted" && a.muted_until ? " until " + esc(dt(a.muted_until)) : ""}</span></td>
+  const row = (a) => `<tr><td><span class="st ${SEV[a.severity]}">${esc(a.severity)}</span></td><td>${dt(a.opened_at)}<div class="muted">updated ${ago(a.updated_at)}</div></td><td>${esc(SERVICE[a.service] || a.service || "—")}</td><td style="max-width:440px;white-space:normal"><b>${esc(a.message)}</b><div class="muted">${a.service === "incidents" ? '<a href="#/incidents">Review incidents</a>. Closing a notice leaves the incident unchanged.' : esc(ALERT_HELP[a.rule] || "")}</div>${a.notified_at ? `<div class="muted">Emailed ${dt(a.notified_at)}</div>` : ""}</td><td><span class="st ${S[a.status]}">${esc(a.status)}${a.status === "muted" && a.muted_until ? " until " + esc(dt(a.muted_until)) : ""}</span></td>
     <td>${can("alerts.manage") && a.status !== "resolved" ? `<div class="row">${a.status === "open" ? `<button class="btn sm" data-a="acknowledged" data-id="${esc(a.id)}">Acknowledge</button>` : ""}${a.status !== "muted" ? `<button class="btn sm ghost" data-a="muted" data-id="${esc(a.id)}">Mute 24 h</button>` : ""}<button class="btn sm" data-a="resolved" data-id="${esc(a.id)}">Resolve</button></div>` : ""}</td></tr>`;
   const head = `<thead><tr><th>Severity</th><th>Time</th><th>Affected service</th><th>Description and recommended action</th><th>Status</th><th></th></tr></thead>`;
-  v.innerHTML = `<div class="callout ${st.config.email_provider ? "good" : "warn"}" style="margin-bottom:12px">${ic("info")}<span>${st.config.email_provider ? `Email alerts are configured. Admins who switch them on in <a href="#/settings">Admin settings</a> receive each new alert once.` : `Email delivery is <b>not configured</b> on the server, so the console sends no alert emails. Until it is, the GitHub uptime workflow fails on new alerts, which makes GitHub email the repository owner.`}</span></div>
+  v.innerHTML = `<div class="callout ${st.config.email_provider ? "good" : "warn"}" style="margin-bottom:12px">${ic("info")}<span>${st.config.email_provider ? `Email alerts are configured. Admins who switch them on in <a href="#/settings">Admin settings</a> receive alerts at or above their selected minimum severity.` : `Email delivery is <b>not configured</b> on the server, so the console sends no alert emails. Until it is, the GitHub uptime workflow fails on new alerts, which makes GitHub email the repository owner.`}</span></div>
   <p class="lead">Rules are checked by every scheduled health round and each time this page opens. An alert opens only when there are enough measurements to judge.</p>
   <div class="card">${live.length ? `<div class="tbl-wrap" style="border-top:0"><table>${head}<tbody>${live.map(row).join("")}</tbody></table></div>` : `<div class="card-b">${none("No open, acknowledged or muted alerts. All rules were checked just now.", "Nothing needs attention")}</div>`}</div>
   ${old.length ? `${section("Resolved")}<div class="card"><div class="tbl-wrap" style="border-top:0"><table>${head}<tbody>${old.slice(0, 30).map(row).join("")}</tbody></table></div></div>` : ""}
@@ -1988,9 +1996,9 @@ VIEWS.settings = async (v, seq) => {
     ${card("Notification preferences", "Email for new platform alerts", !can("health.view") ? `<p class="muted">Your permissions do not include platform alerts.</p>` : `
       <div class="row"><button class="switch" role="switch" id="pe" aria-checked="${!!pr.email_alerts}" aria-label="Email me new alerts"></button><span>Email me new alerts</span></div>
       <label class="f" for="psev">Minimum severity</label><select id="psev">${[["info", "All alerts"], ["warning", "Warnings and critical"], ["critical", "Critical only"]].map(([k, t]) => `<option value="${k}" ${pr.min_severity === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-      <div class="callout ${c.email_provider ? "good" : "warn"}" style="margin-top:12px">${ic("info")}<span>${c.email_provider ? "Email delivery is configured on the server. New alerts are emailed once." : "<b>Email delivery is not configured</b> on the server, so no alert emails are sent, whatever you choose here. Your choice is saved and takes effect once an email provider is set up."}</span></div>
+      <div class="callout ${c.email_provider ? "good" : "warn"}" style="margin-top:12px">${ic("info")}<span>${c.email_provider ? "Email delivery is configured on the server. Your minimum severity applies to email subscriptions. Minor and major incidents count as warnings." : "<b>Email delivery is not configured</b> on the server, so no alert emails are sent, whatever you choose here. Your choice is saved and takes effect once an email provider is set up."}</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="psave">Save preferences</button>${pr.updated_at ? `<span class="muted" style="font-size:12px">saved ${ago(pr.updated_at)}</span>` : ""}</div>`)}
-    ${card("Configuration status", "What the server has set up (names only, never values)", `<dl class="dl" style="grid-template-columns:1fr auto"><dt>Environment</dt><dd>${esc(c.environment)}</dd><dt>Release</dt><dd class="mono">${esc(c.release || "—")}</dd><dt>Supabase (database, auth, storage)</dt><dd>${yes(c.supabase)}</dd><dt>AI provider key</dt><dd>${yes(c.ai_key)}</dd><dt>Email provider (alerts)</dt><dd>${yes(c.email_provider)}</dd><dt>Fixed alert recipients</dt><dd>${yes(c.alert_email_to)}</dd><dt>Rate-limit secret</dt><dd>${yes(c.rate_limit_secret)}</dd><dt>Google sign-in</dt><dd>${yes(c.google_sign_in, "On", "Off")}</dd><dt>Two-step sign-in required</dt><dd>${yes(c.admin_mfa_required, "Yes, for everyone", "No")}</dd></dl>`)}
+    ${card("Configuration status", "What the server has set up (names only, never values)", `<dl class="dl" style="grid-template-columns:1fr auto"><dt>Environment</dt><dd>${esc(c.environment)}</dd><dt>Release</dt><dd class="mono">${esc(c.release || "—")}</dd><dt>Supabase (database, auth, storage)</dt><dd>${yes(c.supabase)}</dd><dt>AI provider key</dt><dd>${yes(c.ai_key)}</dd><dt>Email provider (alerts)</dt><dd>${yes(c.email_provider)}</dd><dt>Fixed alert recipients (optional)</dt><dd>${c.alert_email_to ? yes(true) : "None"}</dd><dt>Rate-limit secret</dt><dd>${yes(c.rate_limit_secret)}</dd><dt>Google sign-in</dt><dd>${yes(c.google_sign_in, "On", "Off")}</dd><dt>Two-step sign-in required</dt><dd>${yes(c.admin_mfa_required, "Yes, for everyone", "No")}</dd></dl>`)}
     ${card("Time and data", "", `<dl class="dl"><dt>Time zone</dt><dd>India Standard Time (Asia/Kolkata) for every date and day boundary</dd><dt>Data retention</dt><dd>Measurements about 13 months · errors 180 days · checks 90 days · audit log kept</dd><dt>Health data</dt><dd>Never shown or exported by the console</dd></dl>`)}
   </div>`;
   const mf = $("#mf"); if (mf) mf.onclick = () => renderMfa();

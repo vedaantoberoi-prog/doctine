@@ -110,15 +110,27 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
 
 // ---- audit of 16 Dec 2026 (docs/DOCTINE_WEBSITE_AUDIT_2026-12-16.md) -----------------------------------------------
 {
+  // the homepage's doctor journey describes a service that isn't open: every step carries its status from status.json,
+  // and none may read "Available now" while production has no verified doctor (0 practitioners, 16 Dec 2026)
+  const care = (html["/"].match(/<section[^>]*aria-labelledby="care-title"[\s\S]*?<\/section>/) || [""])[0];
+  const steps = [...care.matchAll(/<li><div><b>([^<]+)<\/b>[\s\S]*?<\/li>/g)].map((m) => [m[1], (m[0].match(/data-cap="([\w-]+)"/) || [])[1]]);
+  const badSteps = steps.filter(([, k]) => !k || !status[k] || status[k].status === "now").map(([t, k]) => `${t}:${k || "no label"}`);
+  check("every step of the homepage's doctor journey shows its status, and none is marked available", steps.length === 7 && badSteps.length === 0, badSteps.join(" | ") || `${steps.length} steps`);
+  // the hero doesn't present doctors as part of the platform today
+  const lede = text((html["/"].match(/<p class="lede">[\s\S]*?<\/p>/) || [""])[0]);
+  check("the homepage hero presents doctors as joining when the network opens, not as connected today", /as our doctor network opens/.test(lede) && !/and the doctors who care for you, brought together/.test(lede), lede);
+  // the release of the app now in production (0c9009d) did not pass the live evaluation (staging run of 15 Dec: the
+  // evaluation account ran out of credit, and 4 cases failed), so no page may say answers are checked or must pass before release
+  const evalClaims = PAGES.flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(before each release|before every release|must pass our (safety )?test)[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
+  check("no page says the assistant passes its tests before each release (not true of the release in production)", evalClaims.length === 0, evalClaims.join(" | "));
+  check("medical safety states Doctine's intended use", /id="intended-use"/.test(html["/medical-safety/"]) && /not intended to diagnose, treat, cure or prevent any disease/.test(html["/medical-safety/"]));
   // web reminders fire only while the app is open (public/sw.js only handles notification clicks): every page that
   // describes reminders as a feature says so
   const remPages = ["/platform/medicines/", "/medical-safety/"].filter((p) => PAGES.includes(p));
   const noLimit = remPages.filter((p) => !/only while Doctine is open/.test(text(html[p])));
   check("pages that describe medicine reminders say they appear only while Doctine is open", remPages.length === 2 && noLimit.length === 0, noLimit.join(" "));
   // unbuilt capabilities use the registry's words, not a promise of sequence or timing
-  // the homepage is excluded on purpose: its "Next, we want to bring in…" sentence and its no-badge design were approved by
-  // the founders (PR #145) and are pinned by website.test.mjs; the audit proposes a change for their decision (V12)
-  const timing = PAGES.filter((p) => p !== "/").flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(are next|is next|Next, we|coming soon|launching soon)\b[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
+    const timing = PAGES.flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(are next|is next|Next, we|coming soon|launching soon)\b[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
   check("no page promises timing for unbuilt features (\"next\", \"coming soon\")", timing.length === 0, timing.join(" | "));
 }
 

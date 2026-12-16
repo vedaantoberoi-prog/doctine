@@ -76,6 +76,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url === "https://api.anthropic.com/v1/messages") return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }));
   if (url.endsWith("/rpc/admin_data_quality")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ runs: 3, avg_score: 81, findings: { lab_unconfirmed: { runs: 2, items: 5 } }, got: body.p_days })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/rpc/admin_scan_jobs")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ running_now: 1, done: 7, failed: 1, retried: 1, errors: { ai_timeout: 1 }, limits: { per_person: 2, everyone: 6 }, got: body.p_hours })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
+  if (url.endsWith("/rpc/admin_retention") && Object.hasOwn(body, "p_weeks")) return new Response(JSON.stringify([{ week: "2026-12-14", size: 3 }]));
   if (url.endsWith("/rpc/admin_retention")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ rules: [{ table: "ai_chat_events", keep_days: 30, rows: 4, overdue: false }], scheduled: false, runs: [] })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/rpc/admin_retention_run")) return ROLES[body.p_actor] === "founder" ? new Response(JSON.stringify({ ai_chat_events: 2, ok: true, request: body.p_request })) : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
   if (url.endsWith("/rpc/admin_incidents")) return ROLES[body.p_actor] === "founder" ? new Response("[]") : new Response(JSON.stringify({ code: "42501" }), { status: 403 });
@@ -303,6 +304,48 @@ await test("activity and quality recover from one database timeout", async () =>
       assert.equal(tries, 2);
     }
   } finally { globalThis.fetch = mock; }
+});
+await test("admin timeouts retry identity and safe reads once, never replay changes", async () => {
+  const mock = globalThis.fetch;
+  try {
+    for (const [action, path] of [["me", "/auth/v1/user"], ["me", "/rpc/admin_me"], ["series", "/rpc/admin_series"],
+      ["flags", "/rpc/admin_flags"], ["support_list", "/rpc/admin_support"], ["uptime", "/rpc/admin_uptime"],
+      ["overview", "/rpc/admin_overview"], ["adoption", "/rpc/admin_adoption"], ["sharing_summary", "/rpc/admin_sharing_summary"]]) {
+      const signals = [];
+      globalThis.fetch = async (url, opts) => {
+        if (!String(url).endsWith(path)) return mock(url, opts);
+        signals.push(opts.signal);
+        if (signals.length === 1) throw new DOMException("Timeout", "AbortError");
+        return action === "me" ? mock(url, opts) : new Response("{}");
+      };
+      assert.equal((await post(admin, tok("owner"), { action }, "10.3.4.10")).status, 200, action);
+      assert.equal(signals.length, 2);
+      assert.notEqual(signals[0], signals[1]);
+    }
+    for (const [action, fn, limit] of [["flags", "admin_flags", 2], ["set_prefs", "admin_set_prefs", 1], ["doctors", "admin_practitioners", 1]]) {
+      let tries = 0;
+      globalThis.fetch = async (url, opts) => {
+        if (!String(url).endsWith("/rpc/" + fn)) return mock(url, opts);
+        tries++;
+        throw new DOMException("Timeout", "AbortError");
+      };
+      assert.equal((await post(admin, tok("owner"), { action }, "10.3.4.11")).status, 502);
+      assert.equal(tries, limit, action);
+    }
+  } finally { globalThis.fetch = mock; }
+});
+await test("analytics gets cohort rows while log retention uses the no-window overload", async () => {
+  for (const [weeks, expected] of [[8, 8], [0, 1], [90, 26]]) {
+    calls = [];
+    const result = await read(await post(admin, tok("owner"), { action: "retention", weeks }, "10.3.4.12"));
+    assert.equal(result.status, 200);
+    assert.equal(result.j.data[0].size, 3);
+    assert.equal(calls.find(c => c.url.endsWith("/rpc/admin_retention")).body.p_weeks, expected);
+  }
+  calls = [];
+  const logs = await read(await post(admin, tok("owner"), { action: "retention" }, "10.3.4.13"));
+  assert.ok(Array.isArray(logs.j.data.rules));
+  assert.ok(!Object.hasOwn(calls.find(c => c.url.endsWith("/rpc/admin_retention")).body, "p_weeks"));
 });
 await test("data operations: quality counts, scan jobs, retention (view and run); bounded windows; refused for others", async () => {
   calls = [];

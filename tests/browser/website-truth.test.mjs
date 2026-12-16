@@ -108,6 +108,20 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   check("every page in the navigation exists", missing.length === 0 && [...header.matchAll(/href="(\/[^"#]*)"/g)].every((m) => existsSync(join(root, m[1], m[1].endsWith("/") ? "index.html" : ""))));
 }
 
+// ---- audit of 16 Dec 2026 (docs/DOCTINE_WEBSITE_AUDIT_2026-12-16.md) -----------------------------------------------
+{
+  // web reminders fire only while the app is open (public/sw.js only handles notification clicks): every page that
+  // describes reminders as a feature says so
+  const remPages = ["/platform/medicines/", "/medical-safety/"].filter((p) => PAGES.includes(p));
+  const noLimit = remPages.filter((p) => !/only while Doctine is open/.test(text(html[p])));
+  check("pages that describe medicine reminders say they appear only while Doctine is open", remPages.length === 2 && noLimit.length === 0, noLimit.join(" "));
+  // unbuilt capabilities use the registry's words, not a promise of sequence or timing
+  // the homepage is excluded on purpose: its "Next, we want to bring in…" sentence and its no-badge design were approved by
+  // the founders (PR #145) and are pinned by website.test.mjs; the audit proposes a change for their decision (V12)
+  const timing = PAGES.filter((p) => p !== "/").flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(are next|is next|Next, we|coming soon|launching soon)\b[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
+  check("no page promises timing for unbuilt features (\"next\", \"coming soon\")", timing.length === 0, timing.join(" | "));
+}
+
 console.log(results.join("\n"));
 console.log(results.filter((r) => r.startsWith("PASS")).length + "/" + results.length + " passed");
 process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

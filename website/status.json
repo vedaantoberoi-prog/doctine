@@ -1,5 +1,5 @@
 {
-  "_about": "Doctine feature status: the single source for every status label on doctine.com. tools/build-website.mjs writes each <span class=\"status\" data-cap=\"key\"> from this file. Change a status here only after checking production (switch on, used, verified). Verified against production on 2026-12-14 (switches, tables and code; see the website build report).",
+  "_about": "Doctine feature status: the single source for every status label on doctine.com. tools/build-website.mjs writes each <span class=\"status\" data-cap=\"key\"> from this file. Change a status here only after checking production (switch on, used, verified). Verified against production on 2026-12-16 (public config switches, an aggregate read-only count of doctor and share rows, and code; see docs/DOCTINE_WEBSITE_AUDIT_2026-12-16.md). Note: the record_sharing switch is on in production but no doctor is registered, so sharing stays \"dev\" here until a verified doctor exists.",
   "_labels": {
     "now": "Available now",
     "dev": "In development",

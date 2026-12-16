@@ -38,9 +38,19 @@ const period = (b) => {
 };
 function httpError(status, error) { return Object.assign(new Error(error), { status, error }); }
 
-async function call(url, init = {}, ms = 10000) {
+// Only retry known reads after a timeout. A write may have committed even if its response was lost.
+// The practitioner list runs expiry maintenance, so allow more time but never replay it.
+const retryableReads = new Set([
+  "admin_me", "admin_activity", "admin_data_quality", "admin_overview", "admin_series", "admin_adoption",
+  "admin_flags", "admin_support", "admin_uptime", "admin_incidents", "admin_sharing_summary",
+]);
+async function call(url, init = {}, ms = 10000, retry = false) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
-  try { return await fetch(url, { ...init, signal: ac.signal }); } finally { clearTimeout(t); }
+  try { return await fetch(url, { ...init, signal: ac.signal }); }
+  catch (err) {
+    if (!retry || err?.name !== "AbortError") throw err;
+    return call(url, init, 4000, false);
+  } finally { clearTimeout(t); }
 }
 
 function env() {
@@ -51,12 +61,9 @@ function env() {
 /** Calls a database function with the server key. Database refusals come back as HTTP errors. */
 async function rpc(fn, args) {
   const { base, service } = env();
-  const request = (ms) => call(`${base}/rest/v1/rpc/${fn}`, { method: "POST", headers: serviceHeaders(service, { "content-type": "application/json" }), body: JSON.stringify(args) }, ms);
-  // Only retry these read-only panels. A write may already have committed.
-  const r = await request().catch((err) => {
-    if (err?.name !== "AbortError" || !["admin_activity", "admin_data_quality"].includes(fn)) throw err;
-    return request(4000);
-  });
+  const r = await call(`${base}/rest/v1/rpc/${fn}`, {
+    method: "POST", headers: serviceHeaders(service, { "content-type": "application/json" }), body: JSON.stringify(args),
+  }, fn === "admin_practitioners" ? 14000 : 10000, retryableReads.has(fn));
   const text = await r.text();
   let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (r.ok) return body;
@@ -368,7 +375,7 @@ export default async (req, context) => {
 
   try {
     // 1. Who is this? Supabase checks the token itself (expired, signed out and banned tokens are refused).
-    const who = await call(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${token}` } }, 5000);
+    const who = await call(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${token}` } }, 5000, true);
     if (!who.ok) return json({ error: "unauthorized" }, 401);
     const user = await who.json();
     const uid = user && UUID.test(user.id || "") ? user.id : null;

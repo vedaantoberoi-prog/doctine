@@ -51,7 +51,12 @@ function env() {
 /** Calls a database function with the server key. Database refusals come back as HTTP errors. */
 async function rpc(fn, args) {
   const { base, service } = env();
-  const r = await call(`${base}/rest/v1/rpc/${fn}`, { method: "POST", headers: serviceHeaders(service, { "content-type": "application/json" }), body: JSON.stringify(args) });
+  const request = (ms) => call(`${base}/rest/v1/rpc/${fn}`, { method: "POST", headers: serviceHeaders(service, { "content-type": "application/json" }), body: JSON.stringify(args) }, ms);
+  // Only retry these read-only panels. A write may already have committed.
+  const r = await request().catch((err) => {
+    if (err?.name !== "AbortError" || !["admin_activity", "admin_data_quality"].includes(fn)) throw err;
+    return request(4000);
+  });
   const text = await r.text();
   let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (r.ok) return body;

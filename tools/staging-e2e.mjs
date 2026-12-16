@@ -1,7 +1,7 @@
 /**
  * Doctine · end-to-end check of the deployed STAGING site against its real Supabase project, using two throw-away
  * synthetic accounts that are created at the start and deleted at the end. Synthetic data only.
- *   SITE_URL=https://doctine-staging.netlify.app PRODUCTION_URL=https://… EXPECT_COMMIT=<sha> node tools/staging-e2e.mjs
+ *   SITE_URL=https://doctine-staging.pages.dev PRODUCTION_URL=https://… EXPECT_COMMIT=<sha> node tools/staging-e2e.mjs
  *
  * Covers: sign-up and sign-in, the health profile, consent, document records and an upload to private storage,
  * medicines, schedules and dose events (reminders), cross-account isolation (tables and files), refused writes in

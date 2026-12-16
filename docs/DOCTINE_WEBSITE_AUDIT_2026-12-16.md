@@ -137,7 +137,7 @@ Categories follow the brief (§5).
 
 **What a physician or regulator would question:**
 1. **AI live without completed doctor review (High; owner and clinician).** The site discloses this as "Not yet reviewed by a doctor", which is honest. A clinician reader will still conclude that the company switched on a health AI before clinical sign-off, against its own roadmap. Either complete the review (`docs/medical-review/orchestrator-review-pack.md`, `gateway-review-pack.md`), or document a risk acceptance by the founders and say on `/trust/clinical-governance/` who accepted it and why.
-2. **Regulatory position (Medium; legal).** The site says Doctine is not a medical device and isn't regulated as one. Under India's Medical Devices Rules 2017, software intended for diagnosis can be a device. Doctine's intended use is designed to stay outside that. The site should state the **intended use** in one place, in the way regulated products publish one; Ada does this for its symptom assessment. Proposed wording in V9.
+2. **Regulatory position (Medium; legal).** Correction (see §17): the site makes no classification claim; it says a review with advisers is under way. Under India's Medical Devices Rules 2017, software intended for diagnosis can be a device. Doctine's intended use is designed to stay outside that. The site should state the **intended use** in one place, in the way regulated products publish one; Ada does this for its symptom assessment. Proposed wording in V9.
 3. **"Psychiatry" among the homepage specialities (Low).** It's acceptable, but a mental-health listing on an unopened network needs the same crisis routing as the AI. Keep Tele-MANAS next to any future psychiatry listing.
 4. **Telemedicine Practice Guidelines (2020).** These are cited on the methodology and governance pages. No consultation exists, so nothing contradicts them yet. Legal review is still required before any consultation feature opens, as the site says.
 
@@ -299,3 +299,22 @@ Deliberately left untouched:
 - the founders' copy;
 - the homepage;
 - every legal and policy text.
+
+## 17. Follow-up on 16 Dec (owner: "fix it all")
+
+| Item | What was done | State |
+|---|---|---|
+| V1 homepage hero | It now reads "…your everyday health, brought together in one platform that grows with you. The doctors you choose will join it as our doctor network opens." | **Live** (PR #151) |
+| V12 homepage doctor journey | Each of the 7 steps shows its status from `status.json` (4 In development, 3 Planned). The homepage's no-badge rule now excepts only this list, and the tests were updated. | **Live** (PR #151) |
+| V12 devices sentence | "We plan to bring in activity, sleep and heart-rate trends…" | **Live** (PR #151) |
+| V8 pre-release evaluation claim | The staging run for the release now in production (`0c9009d`, 15 Dec) **failed gate 6**. Most of the 145 live cases errored with `HTTP 502 insufficient_credits`, because the evaluation account ran out of credit. Four ran and failed: RULE-011 under-triage, and RULE-040 to RULE-042 over-triage. Four sentences on `/ai/` (2), `/about/` and `/research/` said answers are checked, or must pass, before every release. They now say the assistant "is tested against" the cases. A new truth test forbids the old wording. | Wording **live**. The evaluation still needs a passing run: add credit to the staging AI account and re-run the Staging workflow. |
+| V9 intended use | Added to `/medical-safety/#intended-use`. | **Live**; legal review is still advised |
+| V6 regulatory position | Correction to §6: the site does **not** claim Doctine is outside device rules. `/medical-safety/#regulation` says no classification is claimed until a review with advisers is complete. No change was needed. | — |
+| V4 interest-list 12-month deletion | Database tests passed locally (19 files). Applied to staging (rule present, column present), then to production (13 rules, `interest_list` kept 365 days, 0 rows, so nothing deleted). PR #148 merged. | **Done** |
+| V7 AI actions | The production switch `ai_actions` is on, but the app has no `ORCHESTRATOR_SECRET` (checked by name only), so the feature cannot run. The website correctly doesn't mention it. | Owner: switch it off, or add the secret after review |
+| V2 record sharing | The production switch is still on with 0 doctors. Its card shows it was switched on from the owner's account 3 days ago. The attempt to switch it off from the admin console was blocked by the session's safety check, pending the owner's explicit confirmation. | **Waiting for the owner** |
+| V3 doctor review of the AI | Needs a registered doctor; cannot be done by software. | **Waiting** |
+| V5 company details | The registered office, CIN and grievance contact aren't known to this session. | **Waiting for the owner** |
+| V11 DPDP legal review | Needs a lawyer. | **Waiting** |
+| P5 header button, P6 research-heavy menu | Both come from the owner's own earlier briefs and are pinned by tests. They are design choices, not inaccuracies, so they were left as they are. | Owner's choice |
+| P7, P8, P10, P11, P12 page merges, hero variety, menu trimming, mobile length | Design work with no factual error, so it was not done without a design decision. | Proposed |

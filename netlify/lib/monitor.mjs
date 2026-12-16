@@ -59,22 +59,33 @@ const RANK = { info: 0, warning: 1, critical: 2 };
 export function emailConfigured() { return Boolean(process.env.RESEND_API_KEY && process.env.ALERT_EMAIL_FROM); }
 export async function emailAlerts(alerts, recipients = []) {
   const key = process.env.RESEND_API_KEY, from = process.env.ALERT_EMAIL_FROM;
-  if (!key || !from) return "not_configured";
+  if (!key || !from) return { status: "not_configured", delivered: [], pending: alerts.length };
   const fixed = String(process.env.ALERT_EMAIL_TO || "").split(",").map((x) => x.trim()).filter(Boolean);
   const people = new Map(fixed.map((e) => [e.toLowerCase(), { email: e, min: 0 }]));
   for (const r of recipients || []) if (r && r.email && !people.has(r.email.toLowerCase())) people.set(r.email.toLowerCase(), { email: r.email, min: RANK[r.min_severity] ?? 1 });
-  if (!people.size) return "no_recipients";
-  let sent = 0, failed = 0;
+  if (!people.size) return { status: "no_recipients", delivered: [], pending: alerts.length };
+  const eligible = new Set(), retry = new Set();
+  let sent = 0;
+  const ordered = [...alerts].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const { email, min } of people.values()) {
-    const mine = alerts.filter((a) => (RANK[a.severity] ?? 1) >= min);
+    const mine = ordered.filter((a) => (RANK[a.severity] ?? 1) >= min);
     if (!mine.length) continue;
+    for (const a of mine) eligible.add(a.id);
     const lines = mine.map((a) => `• [${a.severity}]${a.service ? " " + a.service + ":" : ""} ${a.message} (opened ${new Date(a.opened_at).toUTCString()})`).join("\n");
+    const incident = mine.some((a) => a.service === "incidents") ? "\nReview incidents: https://app.doctine.com/admin/#/incidents" : "";
+    const body = JSON.stringify({ from, to: [email], subject: `Doctine alert: ${mine.length === 1 ? mine[0].message : mine.length + " new alerts"}`,
+      text: `${lines}\n${incident}\nOpen the alert centre: https://app.doctine.com/admin/#/alerts\nChange your email preferences under Admin settings.` });
     try {
-      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify({ from, to: [email], subject: `Doctine alert: ${mine.length === 1 ? mine[0].message : mine.length + " new alerts"}`,
-          text: `${lines}\n\nOpen the alert centre: https://app.doctine.com/admin/#/alerts\nAcknowledge, mute or resolve alerts there. Change your email settings under Admin settings.` }) });
-      if (r.ok) sent++; else failed++;
-    } catch { failed++; }
+      // Identical retries (including concurrent rounds) share a key. Never expose addresses in the key.
+      const bytes = new TextEncoder().encode(JSON.stringify([mine.map((a) => a.id), body]));
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const token = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", body,
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "Idempotency-Key": token } });
+      if (r.ok) { sent++; continue; }
+    } catch { /* Keep these alerts pending for the next round. */ }
+    for (const a of mine) retry.add(a.id);
   }
-  return sent && !failed ? "sent" : sent ? "partly_sent" : "failed";
+  const status = retry.size ? (sent ? "partly_sent" : "failed") : sent ? "sent" : "filtered";
+  return { status, delivered: [...eligible].filter((id) => !retry.has(id)), pending: retry.size };
 }

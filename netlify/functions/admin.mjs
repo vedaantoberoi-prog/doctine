@@ -127,7 +127,6 @@ const ACTIONS = {
   accept_invite: async () => null, // handled below (only for people who are not yet members)
   overview: (uid, b) => rpc("admin_overview", { p_actor: uid, ...period(b) }),
   series: (uid, b) => rpc("admin_series", { p_actor: uid, ...period(b) }),
-  retention: (uid, b) => rpc("admin_retention", { p_actor: uid, p_weeks: Math.min(Math.max(int(b.weeks, 8), 1), 26) }),
   funnel: (uid, b) => rpc("admin_funnel", { p_actor: uid, ...period(b) }),
   adoption: (uid, b) => rpc("admin_adoption", { p_actor: uid, ...period(b) }),
   adoption_trend: (uid, b) => rpc("admin_adoption_trend", { p_actor: uid, p_weeks: Math.min(Math.max(int(b.weeks, 12), 2), 52) }),
@@ -307,7 +306,10 @@ const ACTIONS = {
   },
   // Retention (migration 20261204020000): the rules, rows and oldest row per table, recent runs (security.view);
   // run the purge now (maintenance.manage, audited). It never deletes anyone's health records (docs/RETENTION.md).
-  retention: async (uid) => {
+  retention: async (uid, b) => {
+    // Analytics requests a cohort window. The no-window overload reads log policies.
+    // Each database overload enforces its own permission.
+    if (Object.hasOwn(b, "weeks")) return rpc("admin_retention", { p_actor: uid, p_weeks: Math.min(Math.max(int(b.weeks, 8), 1), 26) });
     try { return { available: true, ...(await rpc("admin_retention", { p_actor: uid })) }; }
     catch (e) { if (e.status === 503) { await rpc("admin_incidents", { p_actor: uid }); return { available: false }; } throw e; }
   },

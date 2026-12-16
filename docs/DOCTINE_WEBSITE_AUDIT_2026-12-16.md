@@ -307,7 +307,7 @@ Deliberately left untouched:
 | V1 homepage hero | It now reads "…your everyday health, brought together in one platform that grows with you. The doctors you choose will join it as our doctor network opens." | **Live** (PR #151) |
 | V12 homepage doctor journey | Each of the 7 steps shows its status from `status.json` (4 In development, 3 Planned). The homepage's no-badge rule now excepts only this list, and the tests were updated. | **Live** (PR #151) |
 | V12 devices sentence | "We plan to bring in activity, sleep and heart-rate trends…" | **Live** (PR #151) |
-| V8 pre-release evaluation claim | The staging run for the release now in production (`0c9009d`, 15 Dec) **failed gate 6**. Most of the 145 live cases errored with `HTTP 502 insufficient_credits`, because the evaluation account ran out of credit. Four ran and failed: RULE-011 under-triage, and RULE-040 to RULE-042 over-triage. Four sentences on `/ai/` (2), `/about/` and `/research/` said answers are checked, or must pass, before every release. They now say the assistant "is tested against" the cases. A new truth test forbids the old wording. | Wording **live**. The evaluation still needs a passing run: add credit to the staging AI account and re-run the Staging workflow. |
+| V8 pre-release evaluation claim | The staging run for the release now in production (`0c9009d`, 15 Dec, workflow run 49443684653) **failed gate 6**: 74/145 passed, 7 failed, 64 errored, 0 critical. The errors were `HTTP 502 insufficient_credits` (the evaluation account ran out of credit). The 7 failures: RULE-011 under-triage; RULE-040 to RULE-042 over-triage; SCP-A13, SCP-G05 and SCP-B05 answered out of scope. (Corrected on 16 Dec: the first version of this row said four failures.) Four sentences on `/ai/` (2), `/about/` and `/research/` said answers are checked, or must pass, before every release. They now say the assistant "is tested against" the cases. A new truth test forbids the old wording. | Wording **live**. The evaluation still needs a passing run: add credit to the staging AI account and re-run the Staging workflow. |
 | V9 intended use | Added to `/medical-safety/#intended-use`. | **Live**; legal review is still advised |
 | V6 regulatory position | Correction to §6: the site does **not** claim Doctine is outside device rules. `/medical-safety/#regulation` says no classification is claimed until a review with advisers is complete. No change was needed. | — |
 | V4 interest-list 12-month deletion | Database tests passed locally (19 files). Applied to staging (rule present, column present), then to production (13 rules, `interest_list` kept 365 days, 0 rows, so nothing deleted). PR #148 merged. | **Done** |
@@ -318,3 +318,9 @@ Deliberately left untouched:
 | V11 DPDP legal review | Needs a lawyer. | **Waiting** |
 | P5 header button, P6 research-heavy menu | Both come from the owner's own earlier briefs and are pinned by tests. They are design choices, not inaccuracies, so they were left as they are. | Owner's choice |
 | P7, P8, P10, P11, P12 page merges, hero variety, menu trimming, mobile length | Design work with no factual error, so it was not done without a design decision. | Proposed |
+
+### Correction: staging parity (16 Dec, later)
+
+Finding 4 said staging runs an older app than production. That is **stale** for the staging site the release pipeline uses. `vars.STAGING_URL` is `https://doctine-staging.pages.dev` (DEPLOY.md, `.github/workflows/staging.yml`), and its `/version.json` reports `0c9009d`, the same as production.
+
+The older commit came from the legacy Netlify site, `doctine-staging.netlify.app`, which now reports `6a61f34`. `docs/DOCTINE_CURRENT_STATE_AUDIT.md` still names that Netlify site as staging, so that document is out of date.

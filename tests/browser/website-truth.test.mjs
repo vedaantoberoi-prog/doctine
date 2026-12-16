@@ -120,7 +120,7 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   const lede = text((html["/"].match(/<p class="lede">[\s\S]*?<\/p>/) || [""])[0]);
   check("the homepage hero presents doctors as joining when the network opens, not as connected today", /as our doctor network opens/.test(lede) && !/and the doctors who care for you, brought together/.test(lede), lede);
   // the release of the app now in production (0c9009d) did not pass the live evaluation (staging run of 15 Dec: the
-  // evaluation account ran out of credit, and 4 cases failed), so no page may say answers are checked or must pass before release
+  // evaluation account ran out of credit: 74/145 passed, 7 failed, 64 errors), so no page may say answers are checked or must pass before release
   const evalClaims = PAGES.flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(before each release|before every release|must pass our (safety )?test)[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));
   check("no page says the assistant passes its tests before each release (not true of the release in production)", evalClaims.length === 0, evalClaims.join(" | "));
   check("medical safety states Doctine's intended use", /id="intended-use"/.test(html["/medical-safety/"]) && /not intended to diagnose, treat, cure or prevent any disease/.test(html["/medical-safety/"]));

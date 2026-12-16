@@ -15,7 +15,7 @@ not attached to the session and was not read.
 | Rollback target | `a05172f6` (commit 6a61f34). It refuses API calls at its own address (421). | Cloudflare API, live probe |
 | Other Cloudflare deployments | None. All older ones were deleted, the last on 26 Nov (61fc245e had no address guard). | Cloudflare API, 404 probe |
 | `main` | 5af48ea, the same as production | git |
-| Staging | doctine-staging.netlify.app, auto-deployed from `main`, on its own database | Netlify, `/api/config` |
+| Staging | **Updated 16 Dec 2026:** Cloudflare Pages `doctine-staging` (https://doctine-staging.pages.dev, `vars.STAGING_URL`), deployed by `.github/workflows/staging.yml` from `main`, on its own database. On 16 Dec it ran `0c9009d`, the same as production. The Netlify site doctine-staging.netlify.app is legacy and stale (`6a61f34`). | `/version.json` on both sites |
 | Production database | Supabase `ggqctflfwpfkemgehizq`: 56 tables (public and private), row-level security on all of them, 66 policies, 177 functions | catalogue query |
 | Staging database | Supabase `hmlxqmhqfaxfgbizcjyg`, identical fingerprint of policies, functions, grants and buckets | catalogue hash comparison |
 | Migration history | There is no `supabase_migrations` table: migrations are applied by hand. Both databases match a database built from the repository's 25 migrations exactly: 177 functions with security mode, 601 columns and policies. | SHA-256 of sorted catalogue lists, computed locally and on both databases |

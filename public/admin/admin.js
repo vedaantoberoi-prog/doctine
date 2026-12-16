@@ -646,21 +646,40 @@ function dataOpsSection(q, j, rt, dl) {
 
 /* Release readiness: the evidence a production release needs. Evaluation, doctor sign-off and approval come from
    lib/release-status.mjs (updated with the evidence in the repository); the provider, sources and activity are live. */
-function releaseSection(r, pc, k, a, dl) {
+// Release readiness. RELEASE_STATUS (netlify/lib/release-status.mjs, health.view) is recorded by hand with its evidence;
+// `ver` is this site's own /version.json, the build actually running here. An evaluation counts only for the build it
+// ran on: when the commits differ the gate says so, and when the running build can't be read it says Unknown, never Done.
+const sameCommit = (x, y) => typeof x === "string" && typeof y === "string" && Math.min(x.length, y.length) >= 7 && (x.startsWith(y) || y.startsWith(x));
+function releaseSection(r, pc, k, a, dl, ver) {
   if (!r) return "";
   const ok = (b) => (b ? `<span class="st good">Done</span>` : `<span class="st warn">Needed</span>`);
   const ls = pc && pc.history && pc.history.last_success, e = r.evaluation || {};
+  const running = ver && typeof ver.commit === "string" && /^[0-9a-f]{7,40}$/.test(ver.commit) ? ver.commit : null;
+  const short = (c) => `<span class="mono">${esc(String(c || "").slice(0, 7))}</span>`;
+  const evalRow = !running ? `<span class="st none">Unknown</span> <span class="muted">evaluated ${short(e.commit)}; this site's build couldn't be read</span>`
+    : sameCommit(running, e.commit) ? `${ok(e.critical === 0)} <span class="muted">${n(e.passed)}/${n(e.total)} passed, ${n(e.critical)} critical · ${esc(e.run || "")} on ${short(e.commit)}</span>`
+    : `<span class="st warn">Not for this build</span> <span class="muted">the recorded evaluation (${esc(e.run || "")}, ${n(e.passed)}/${n(e.total)}) was on ${short(e.commit)}; this site runs ${short(running)}</span>`;
+  const at = (r.attempts || [])[0];
+  const OUT = { passed: ["good", "Passed"], failed: ["bad", "Failed"], incomplete: ["warn", "Incomplete"] };
+  const atRow = at ? (() => { const [cls, word] = OUT[at.outcome] || ["none", "Unknown"];
+    const link = /^https:\/\/github\.com\//.test(at.workflow_run || "") ? ` · <a href="${esc(at.workflow_run)}" target="_blank" rel="noopener">workflow run</a>` : "";
+    return `<span class="st ${cls}">${word}</span> <span class="muted">${esc(at.date || "")} on ${short(at.commit)}${running && sameCommit(running, at.commit) ? " (this build)" : ""} · ${n(at.passed)}/${n(at.total)} passed, ${n(at.failed)} failed, ${n(at.errors)} errors, ${n(at.critical)} critical · ${at.ai === "live" ? "real AI" : "simulated AI"}, on ${esc(at.where || "unknown")}${link}</span>`; })() : null;
+  const p = r.production || {};
+  const prodRow = p.status === "approved" ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
   const gates = [
+    ["Build running on this site", running ? short(running) : `<span class="st none">Unknown</span> <span class="muted">version.json couldn't be read</span>`],
     ["The AI answers with this site's key", ls ? `${ok(true)} <span class="muted">last real check ${esc(new Date(ls.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</span>` : `${ok(false)} <span class="muted">press "Run a real check" below</span>`],
     ["Real answers today", a && a.available && a.replies ? `${ok(true)} <span class="muted">${n(a.replies)} in 24 hours</span>` : `<span class="st none">None yet</span>`],
-    ["Medical evaluation: 0 critical failures", `${ok(e.critical === 0)} <span class="muted">${n(e.passed)}/${n(e.total)} passed, ${n(e.critical)} critical · ${esc(e.run || "")} on ${esc(e.commit || "")}</span>`],
+    ["Medical evaluation: 0 critical failures, on this build", evalRow],
+    ...(atRow ? [["Latest live evaluation", atRow]] : []),
     ["Doctor's review and sign-off", `${ok(r.doctor_review && r.doctor_review.status === "signed")} <span class="muted">${esc((r.doctor_review || {}).note || "")}</span>`],
     ["Medical sources approved (optional for release)", k && k.available && k.approved ? `${ok(true)} <span class="muted">${n(k.approved)}</span>` : `<span class="st none">None</span>`],
-    ["Owner's go-ahead for the assistant in production", `${ok(r.production && r.production.status === "approved")} <span class="muted">${esc((r.production || {}).note || "")}</span>`],
+    ["Owner's go-ahead for the assistant in production", `${prodRow} <span class="muted">${esc(p.note || "")}</span>`],
   ];
-  return `${section("Release readiness", `What a production release still needs. Recorded ${esc(r.updated)}; live parts update by themselves.`)}
+  return `${section("Release readiness", `What a production release still needs. Recorded by hand on ${esc(r.updated)} with its evidence; the build, key check and today's answers are live. Automated evaluations are not a doctor's review or clinical validation.`)}
   <div class="card"><div class="card-b">${dl(gates)}
-    ${(e.open || []).length ? `<p class="hint" style="margin-top:10px">Open in the last evaluation: ${e.open.map((o) => `<b>${esc(o.case)}</b> ${esc(o.note)}`).join(" · ")}</p>` : ""}
+    ${at && at.note ? `<p class="hint" style="margin-top:10px">Latest live evaluation: ${esc(at.note)}</p>` : ""}
+    ${(e.open || []).length ? `<p class="hint" style="margin-top:10px">Open in the recorded evaluation: ${e.open.map((o) => `<b>${esc(o.case)}</b> ${esc(o.note)}`).join(" · ")}</p>` : ""}
     ${e.note ? `<p class="hint">${esc(e.note)}</p>` : ""}</div></div>`;
 }
 
@@ -670,7 +689,8 @@ VIEWS.ai = async (v, seq) => {
   const [act, kn, rs, dq, sj, rt] = await Promise.all([api("ai_activity", { hours: 24 }).catch(() => ({ available: false })), api("knowledge").catch(() => ({ available: false, provider: "none" })),
     api("release_status").catch(() => null), can("analytics.view") ? api("data_quality", { days: 30 }).catch(() => ({ available: false })) : null,
     can("health.view") ? api("scan_jobs", { hours: 24 }).catch(() => ({ available: false })) : null, can("security.view") ? api("retention").catch(() => ({ available: false })) : null]);
-  const [d, tr, pl, gs, pc] = await Promise.all([api("ai_infrastructure"), api("ai_traces", { days: 7 }).catch(() => ({ available: false })), can("ai.manage") ? api("ai_pilot", { op: "list" }).catch(() => null) : null, can("ai.manage") ? api("guardian_summary").catch(() => null) : null, api("ai_provider_check").catch(() => null)]);
+  const [d, tr, pl, gs, pc, ver] = await Promise.all([api("ai_infrastructure"), api("ai_traces", { days: 7 }).catch(() => ({ available: false })), can("ai.manage") ? api("ai_pilot", { op: "list" }).catch(() => null) : null, can("ai.manage") ? api("guardian_summary").catch(() => null) : null, api("ai_provider_check").catch(() => null),
+    fetch("/version.json", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
   if (stale(seq)) return;
   const dl = (rows) => `<dl class="dl" style="grid-template-columns:1fr auto;gap:5px 8px">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
   const onoff = (b) => (b ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
@@ -678,7 +698,7 @@ VIEWS.ai = async (v, seq) => {
   v.innerHTML = `<p class="lead">The assistant on this site: how it is answering right now, where its health context and medical sources come from, what a release still needs, and how it is set up. Counts and settings only: no health data, accounts or conversations are shown here.</p>
   ${activitySection(act, dl)}
   ${knowledgeSection(kn, dl)}
-  ${releaseSection(rs, pc, kn, act, dl)}
+  ${releaseSection(rs, pc, kn, act, dl, ver)}
   ${dataOpsSection(dq, sj, rt, dl)}
   ${section("Configuration")}
   <div class="grid cols-3">
@@ -1306,16 +1326,27 @@ const DOC_KIND = { registration_certificate: "Registration certificate", degree_
 const docSt = (k) => { const [t, c] = DOC_ST[k] || [k, "none"]; return `<span class="st ${c}">${esc(t)}</span>`; };
 const DQ = { status: "" };
 VIEWS.doctors = async (v, seq) => {
-  const [d, sh] = await Promise.all([api("doctors", { status: DQ.status }), api("sharing_summary").catch(() => null)]); if (stale(seq)) return;
+  const [d, sh, fl] = await Promise.all([api("doctors", { status: DQ.status }), api("sharing_summary").catch(() => null), can("flags.view") ? api("flags").catch(() => null) : null]); if (stale(seq)) return;
   const c = d.counts || {};
+  // Readiness: whether patients are offered sharing (switch) versus whether anyone can receive a share (verified doctors).
+  // A switch this person can't read, or couldn't load, is Unknown, never Off. Interest-list entries are not counted here:
+  // they are not applications, and reading that list is audited.
+  const sw = (key) => { const f = Array.isArray(fl) ? fl.find((x) => x.key === key) : null; return f ? !!f.enabled : null; };
+  const swTxt = (v) => (v === null ? `<span class="st none">Unknown</span>` : v ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
+  const shareOn = sw("record_sharing"), onboardOn = sw("doctor_onboarding"), verified = c.VERIFIED || 0;
+  const ready = `<div class="card" style="margin-bottom:12px" id="d-ready"><div class="card-b"><b>Readiness</b> <span class="muted">switches from Feature switches; verified count from the applications below</span>
+    <dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Doctors can apply (doctor_onboarding)</dt><dd>${swTxt(onboardOn)}</dd><dt>Patients are offered “Share with a doctor” (record_sharing)</dt><dd>${swTxt(shareOn)}</dd><dt>Verified doctors who can receive a share</dt><dd>${n(verified)}</dd></dl>
+    ${shareOn === true && verified === 0 ? `<div class="callout warn" style="margin-top:8px" id="d-ready-warn">${ic("info")}<span>Patients can see “Share with a doctor”, but no doctor is verified, so no share can start. Review the switch in <a href="#/flags">Feature switches</a>.</span></div>` : ""}
+    <p class="hint" style="margin:8px 0 0">Interest-list entries are not applications and never make anyone verified: see <a href="#/interest">Interest list</a>.</p></div></div>`;
   v.innerHTML = `<div class="callout" style="margin-bottom:12px">${ic("info")}<span>Verify a doctor only after checking their registration yourself on the official register: the NMC's National Medical Register or their State Medical Council's register. “Verified” records that check and its evidence; it is not a rating, and nothing here shows a doctor to patients. You can't review your own application. Opening a credential file is recorded in the audit log.</span></div>
+  ${ready}
   <div class="grid kpis">
     ${kpi({ id: "d-sub", label: "Waiting for review", value: c.DOCUMENTS_SUBMITTED || 0 })}
     ${kpi({ id: "d-rev", label: "Under review", value: c.UNDER_REVIEW || 0 })}
     ${kpi({ id: "d-ver", label: "Verified", value: c.VERIFIED || 0, meta: `<span class="muted">${n(c.EXPIRED_REQUIRES_REVERIFICATION || 0)} need re-verification</span>` })}
     ${kpi({ id: "d-rej", label: "Not verified or suspended", value: (c.REJECTED || 0) + (c.SUSPENDED || 0) })}
   </div>
-  ${sh && sh.available ? `<div class="card" style="margin-top:12px"><div class="card-b"><b>Record sharing</b> <span class="muted">(counts only; who shared what with whom is never shown here)</span><dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Active shares</dt><dd>${n(sh.active_shares)}</dd><dt>Shares started, last 30 days</dt><dd>${n(sh.shares_30d)}</dd><dt>Stopped by patients, last 30 days</dt><dd>${n(sh.stopped_30d)}</dd><dt>Times doctors opened a shared part, last 30 days</dt><dd>${n(sh.openings_30d)}</dd></dl></div></div>` : ""}
+  ${sh && sh.available ? `<div class="card" style="margin-top:12px"><div class="card-b"><b>Record sharing use</b> <span class="muted">(how often sharing was used, not whether it is available; counts only; who shared what with whom is never shown here)</span><dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Active shares</dt><dd>${n(sh.active_shares)}</dd><dt>Shares started, last 30 days</dt><dd>${n(sh.shares_30d)}</dd><dt>Stopped by patients, last 30 days</dt><dd>${n(sh.stopped_30d)}</dd><dt>Times doctors opened a shared part, last 30 days</dt><dd>${n(sh.openings_30d)}</dd></dl></div></div>` : ""}
   <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Status">${[["", "All submitted"], ["DOCUMENTS_SUBMITTED", "Waiting"], ["UNDER_REVIEW", "Under review"], ["VERIFIED", "Verified"], ["REJECTED", "Not verified"], ["SUSPENDED", "Suspended"], ["EXPIRED_REQUIRES_REVERIFICATION", "Expired"], ["NOT_STARTED", "Drafts"]].map(([k, t]) => `<button data-ds="${k}" aria-pressed="${DQ.status === k}">${t}</button>`).join("")}</div></div>
   ${d.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Doctor</th><th>Council</th><th>Specialties</th><th>Status</th><th class="num">Files</th><th>Submitted</th></tr></thead><tbody>${d.items.map((r) => `<tr class="click" data-doc="${esc(r.user_id)}" tabindex="0"><td><b>${esc(r.full_name || "(no name yet)")}</b><div class="muted">${esc(r.email || "")}</div></td><td>${esc(r.registration_council || "—")}</td><td>${esc((r.specialties || []).join(", ") || "—")}</td><td>${docSt(r.status)}${r.status === "VERIFIED" && r.expires_at ? `<div class="muted">until ${dt(r.expires_at, false)}</div>` : ""}</td><td class="num">${n(r.documents)}</td><td>${r.submitted_at ? ago(r.submitted_at) : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none(DQ.status ? "No applications with this status." : "No doctor has submitted an application yet.", "No applications")}</div>`}</div>`;

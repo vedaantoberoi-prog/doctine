@@ -55,6 +55,9 @@ const errs = [];
 const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
 const day = (i, len = 30) => new Date(now - (len - 1 - i) * 864e5 + 330 * 6e4).toISOString().slice(0, 10);
 const SECRET_MARK = "SECRET-HEALTH-VALUE";
+// Readiness fixtures (fictional): the build this console reports for itself (/version.json; null = not readable), extra
+// switches for the doctor-readiness strip, and a switch to make the flags request fail.
+let VERSION_BODY = { commit: "def5678900000000000000000000000000000000" }, EXTRA_FLAGS = [], FAIL_FLAGS = false;
 
 function data(action, body) {
   const len = Math.max(1, Math.round((Date.parse(body.to || iso(now)) - Date.parse(body.from || iso(now - 30 * 864e5))) / 864e5));
@@ -95,7 +98,7 @@ function data(action, body) {
     documents: { summary: { records: 7, records_total: 14, by_source: { scan: 5, manual: 2 }, by_category: { "Lab report": 6, Other: 1 }, by_category_total: {}, files: 5, files_total: 9, by_type: { "image/jpeg": 5 }, by_type_total: {}, bytes: 400000, storage_bytes: 5242880, storage_limit: 1073741824,
       upload_completed: 0, upload_failed: 0, failure_reasons: {}, processing_completed: 0, processing_failed: 0, pdf_completed: 0, pdf_failed: 0, processing_reasons: {}, processing_ms_avg: null, events_since: null },
       total: 1, rows: [{ at: iso(now), account: "1a2b3c4d5e", file_type: "image/jpeg", bytes: 100000, upload_status: "stored", processing_status: null, error_code: null, ms: null }] },
-    flags: [{ key: "ai_assistant", enabled: false, value: {}, updated_at: null }, { key: "document_upload", enabled: true, value: {}, updated_at: null }, { key: "guardian", enabled: false, value: {}, updated_at: null }, { key: "maintenance", enabled: false, value: {}, updated_at: null, on_now: false }],
+    flags: [{ key: "ai_assistant", enabled: false, value: {}, updated_at: null }, { key: "document_upload", enabled: true, value: {}, updated_at: null }, { key: "guardian", enabled: false, value: {}, updated_at: null }, { key: "maintenance", enabled: false, value: {}, updated_at: null, on_now: false }, ...EXTRA_FLAGS],
     set_flag: { ok: true }, set_maintenance: { ok: true, on_now: !!body.enabled },
     ai_infrastructure: AI_INFO,
     ai_activity: { available: true, hours: 24, replies: 37, failed: 2, errors: { ai_timeout: 2 }, emergency: 1, safety: { rule: 1 }, context: { server: 21, none: 16 }, with_sources: 4,
@@ -106,7 +109,9 @@ function data(action, body) {
       { id: "11111111-2222-4333-8444-555555555551", publisher: "Fictional Health Agency", title: "Blood sugar basics (fictional)", url: "https://example.gov/sugar", licence: "Public domain (fictional)", status: "draft", passages: 6, ingested_at: iso(now - 864e5) },
       { id: "11111111-2222-4333-8444-555555555552", publisher: "Fictional Health Agency", title: "Fever in adults (fictional)", url: "https://example.gov/fever", licence: "Public domain (fictional)", status: "approved", reviewed_by: "Dr Fictional", reviewed_on: "2026-11-20", passages: 12, ingested_at: iso(now - 2 * 864e5) }] },
     knowledge_set_status: { id: body.id, status: body.status },
-    release_status: { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" }, production: { status: "not_approved", note: "needs the owner" } },
+    release_status: { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" },
+      attempts: [{ run: "run-fictional-2", commit: "def5678", date: "2026-12-15", outcome: "incomplete", ai: "live", where: "staging", passed: 70, failed: 5, errors: 70, total: 145, critical: 0, workflow_run: "https://github.com/example/fictional/actions/runs/1", note: "fictional: the evaluation account ran out of credit" }],
+      production: { status: "not_recorded", note: "switched on; no go-ahead recorded (fictional)" } },
     interest_list: { kind: "doctor", count: 1, items: [{ id: "i1", full_name: "Dr Test Fictional", email: "dr.test.fictional@example.test", phone: null, speciality: "Cardiology", qualification: "MBBS, MD", council: "Maharashtra Medical Council", registration_number: "FICT123", city: "Pune", status: "new", created_at: iso(now), updated_at: iso(now) }] },
     doctors: { counts: { DOCUMENTS_SUBMITTED: 1, UNDER_REVIEW: 1, VERIFIED: 0 }, items: [{ user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", full_name: "Dr Asha Fictional", status: "UNDER_REVIEW", registration_council: "Maharashtra Medical Council", specialties: ["General physician"], submitted_at: iso(now - 864e5), updated_at: iso(now), expires_at: null, documents: 3 }] },
     doctor: { user_id: "f3000000-0000-0000-0000-0000000000a1", email: "dr.asha.fictional@example.test", status: "UNDER_REVIEW", full_name: "Dr Asha Fictional", registration_number: "MMC/2010/12345", registration_council: "Maharashtra Medical Council", registration_year: 2010,
@@ -187,12 +192,14 @@ async function open(email, { width = 1440, hash = "" } = {}) {
       if (body.action === "me") return send(200, { role, title: role === "founder" ? "Founder" : "Co-Founder", perms, email: em, mfa_enrolled: true, aal: "aal2" });
       if (!String(NEEDS[body.action]).split("|").some((p) => perms.includes(p))) return send(403, { error: "forbidden", request_id: "22222222-bbbb" });
       if (body.action === "set_flag") flagState = { ...flagState, [body.key]: body.enabled };
+      if (body.action === "flags" && FAIL_FLAGS) return send(500, { error: "server_error" });
       if (body.action === "report") {
         const isPdf = body.format === "pdf";
         return r.fulfill({ status: 200, headers: { "content-type": isPdf ? "application/pdf" : "text/csv; charset=utf-8", "content-disposition": `attachment; filename="doctine-${body.report}-x.${isPdf ? "pdf" : "csv"}"` }, body: isPdf ? "%PDF-1.4\n%%EOF\n" : "# Report\nDay,Value\n" });
       }
       return send(200, { data: data(body.action, body), request_id: "33333333-cccc" });
     }
+    if (u.split("?")[0].endsWith("/version.json")) return VERSION_BODY ? r.fulfill({ contentType: "application/json", body: JSON.stringify(VERSION_BODY) }) : r.fulfill({ status: 404, body: "not found" });
     if (u.startsWith(BASE)) return r.continue();
     log.direct.push(u); return r.abort();
   });
@@ -381,12 +388,24 @@ await go(pg, "#/ai", "table");
   check("AI infrastructure: healthcare scope as counts (declined, mixed) and how it was decided (rules, classifier, fallback)", t.includes("Healthcare scope") && t.includes("unrelated (declined)") && t.includes("classifier model") && t.includes("fallback (classifier unavailable)"));
   check("AI infrastructure: medical sources with licence and status; the Founder can approve a draft only with a reviewer and date", t.includes("Medical sources") && t.includes("Public domain (fictional)") && !!(await pg.$('[data-kn="approved"]')));
   check("AI infrastructure: release readiness lists evaluation, doctor review and owner approval as still needed", t.includes("Release readiness") && t.includes("74/77") && t.includes("Owner's go-ahead"));
+  check("release readiness: shows the build running on this site, from its own version.json", /Build running on this site\s*def5678/.test(t));
+  check("release readiness: an evaluation of another build is 'Not for this build', never Done", /0 critical failures, on this build\s*Not for this build/.test(t) && t.includes("abc1234") && t.includes("this site runs def5678"));
+  check("release readiness: the latest live evaluation shows its outcome, counts, real AI on staging, a link to its workflow run, and that it is this build", /Latest live evaluation\s*Incomplete/.test(t) && t.includes("70/145 passed, 5 failed, 70 errors, 0 critical") && t.includes("real AI, on staging") && t.includes("(this build)") && !!(await pg.$('a[href="https://github.com/example/fictional/actions/runs/1"][rel="noopener"]')));
+  check("release readiness: an unrecorded owner go-ahead says Not recorded, and automated evaluations are not called a doctor's review", /Owner's go-ahead for the assistant in production\s*Not recorded/.test(t) && t.includes("not a doctor's review or clinical validation"));
   check("the Live toggle is in the top bar and on by default", (await pg.getAttribute("#live", "aria-pressed")) === "true");
   if (process.env.ADMIN_SHOT) await pg.screenshot({ path: process.env.ADMIN_SHOT, fullPage: true });
   { const before = log.calls.filter((c) => c.action === "knowledge_set_status").length;
     await pg.click('[data-kn="approved"]'); await settle(pg);
     check("approving without the reviewing doctor's name and date is stopped in the page", log.calls.filter((c) => c.action === "knowledge_set_status").length === before); }
   check("AI infrastructure: the Founder sees pilot accounts, with add and remove", t.includes("Pilot accounts") && t.includes("pilot-test@example.test") && !!(await pg.$("#pilot-add")) && !!(await pg.$("[data-pilot-remove]"))); }
+{ // the same panel when the evaluated build is the one running, and when the running build can't be read
+  const reAi = async () => { await pg.evaluate(() => { location.hash = "#/flags"; }); await settle(pg); await pg.evaluate(() => { location.hash = "#/ai"; }); await settle(pg); await pg.waitForSelector("#view .dl"); return text(pg, "#view"); };
+  VERSION_BODY = { commit: "abc1234000000000000000000000000000000000" };
+  let t2 = await reAi();
+  check("release readiness: when the evaluated build is running, the gate is judged on its own result (here 2 critical, so Needed)", /0 critical failures, on this build\s*Needed\s*74\/77 passed, 2 critical/.test(t2) && !t2.includes("Not for this build"));
+  VERSION_BODY = null; t2 = await reAi();
+  check("release readiness: when version.json can't be read, the build and the evaluation gate say Unknown, never Done", /Build running on this site\s*Unknown/.test(t2) && /0 critical failures, on this build\s*Unknown/.test(t2) && t2.includes("couldn't be read"));
+  VERSION_BODY = { commit: "def5678900000000000000000000000000000000" }; }
 
 // audit, settings
 await go(pg, "#/audit", "#af");
@@ -467,8 +486,19 @@ check("auditor dashboard has headline figures but no trend charts", !!(await pg.
 await ctx.close();
 
 // ── doctor verification (Founder holds doctors.view and doctors.verify) ──
+EXTRA_FLAGS = [{ key: "record_sharing", enabled: true, value: {}, updated_at: null }, { key: "doctor_onboarding", enabled: false, value: {}, updated_at: null }];
 ({ ctx, pg, log } = await open("owner@example.test", { hash: "#/doctors" }));
 await pg.waitForSelector("tr[data-doc]");
+{ const t = await text(pg, "#d-ready");
+  check("doctor readiness: switch states sit beside the verified count, and sharing on with no verified doctor is a warning", /doctor_onboarding\)\s*Off/.test(t) && /record_sharing\)\s*On/.test(t) && /Verified doctors who can receive a share\s*0/.test(t) && !!(await pg.$("#d-ready-warn")) && !!(await pg.$('#d-ready-warn a[href="#/flags"]')));
+  check("doctor readiness: interest-list entries are not counted here and are said not to be applications", /not applications/.test(t) && !log.calls.some((c) => c.action === "interest_list"));
+  check("doctor readiness: share counts are labelled as use, not availability", /Record sharing use[\s\S]*not whether it is available/.test(await text(pg, "#view"))); }
+const reDoc = async () => { await pg.evaluate(() => { location.hash = "#/flags"; }); await settle(pg); await pg.evaluate(() => { location.hash = "#/doctors"; }); await settle(pg); await pg.waitForSelector("#d-ready"); return text(pg, "#d-ready"); };
+EXTRA_FLAGS = [{ key: "record_sharing", enabled: false, value: {}, updated_at: null }];
+{ const t = await reDoc(); check("doctor readiness: no warning when sharing is off; a switch missing from the list is Unknown, not Off", /record_sharing\)\s*Off/.test(t) && /doctor_onboarding\)\s*Unknown/.test(t) && !(await pg.$("#d-ready-warn"))); }
+FAIL_FLAGS = true;
+{ const t = await reDoc(); check("doctor readiness: when the switches can't be loaded they are Unknown and no warning is guessed", /record_sharing\)\s*Unknown/.test(t) && /doctor_onboarding\)\s*Unknown/.test(t) && !(await pg.$("#d-ready-warn"))); }
+FAIL_FLAGS = false; EXTRA_FLAGS = [];
 check("doctor verification: the queue lists applications with their status", (await text(pg, "#view")).includes("Dr Asha Fictional") && (await text(pg, "#view")).includes("Under review") && (await text(pg, "#view")).includes("official register") && /Record sharing[\s\S]*never shown/.test(await text(pg, "#view")));
 await pg.click("tr[data-doc]"); await pg.waitForSelector(".drawer [data-to=VERIFIED]");
 check("…the application shows registration details to check, files, history and the allowed actions", /MMC\/2010\/12345/.test(await text(pg, ".drawer")) && !!(await pg.$(".drawer [data-open]")) && !!(await pg.$(".drawer [data-to=REJECTED]")) && !(await pg.$(".drawer [data-to=SUSPENDED]")));

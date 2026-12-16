@@ -27,6 +27,6 @@ export const RELEASE_STATUS = {
       workflow_run: "https://github.com/vedaantoberoi-prog/doctine/actions/runs/49443684653",
       note: "64 cases errored with HTTP 502 insufficient_credits (the evaluation account ran out of credit). Failed: RULE-011 under-triage; RULE-040, RULE-041, RULE-042 over-triage; SCP-A13, SCP-G05, SCP-B05 answered out of scope. Gate 6 failed; the release was deployed to production anyway." },
   ],
-  production: { status: "not_recorded", code: "0c9009d",
-    note: "Production runs 0c9009d (version.json and Cloudflare, 16 Dec 2026) with the assistant switched on (ai_assistant, ai_gateway, ai_orchestrator on in /api/config, 16 Dec 2026). No owner go-ahead and no doctor's sign-off for running it in production are recorded in the repository. The production AI key expires 27 Dec 2026." },
+  production: { status: "not_recorded", code: "d357af4",
+    note: "Production runs d357af4 (version.json and Cloudflare deployment bb892fb3, 16 Dec 2026). The owner approved this manual release on 16 Dec 2026 knowing that release gates 6 (staging AI evaluation, blocked by insufficient_credits) and 7 (doctor's sign-off) had not passed; the app change since 0c9009d is the leadership console only. Rollback target: deployment a86c0506 (0c9009d). The assistant stays switched on (ai_assistant, ai_gateway, ai_orchestrator on in /api/config, 16 Dec 2026). No owner go-ahead and no doctor's sign-off for running the assistant in production are recorded in the repository. The production AI key expires 27 Dec 2026." },
 };

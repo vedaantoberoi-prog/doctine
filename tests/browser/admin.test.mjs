@@ -50,7 +50,7 @@ const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", s
 
 const out = [];
 const check = (name, ok, d = "") => { out.push((ok ? "PASS " : "FAIL ") + name + (d ? "  — " + d : "")); console.log(out[out.length - 1]); };
-let cohortOverride, releaseOverride;
+let cohortOverride, releaseOverride, priceOverride;
 let providerHistory = { available: true, last_success: { at: "2026-01-01T00:00:00Z" } };
 const b = await chromium.launch();
 const errs = [];
@@ -127,7 +127,7 @@ function data(action, body) {
     guardian_summary: { available: true, by_state: { CANCELLED: 2 }, by_type: { sos: 2 }, people_enabled: 3 },
     ai_pilot: { pilots: [{ email: "pilot-test@example.test", added_at: "2026-11-23T10:00:00Z", note: "fictional pilot" }], max: 10 },
     ai_traces: { available: true, days: 7, total: 3, by_state: { COMPLETED: 2, FAILED: 1 }, by_outcome: { completed: 2, retrieval_failed: 1 }, by_route: { C: 2, A: 1 }, degraded: {},
-      ms_p50: 1840, ms_p95: 4120, tokens_in: 3600, tokens_out: 320, cost_usd: 0.0104, rows_without_price: 0, cache_hits: 1, per_day: [],
+      ms_p50: 1840, ms_p95: 4120, tokens_in: 3600, tokens_out: 320, cost_usd: 0.0104, rows_without_price: 0, ...priceOverride, cache_hits: 1, per_day: [],
       recent: [{ at: "2026-11-23T08:00:00Z", state: "COMPLETED", outcome: "completed", route_category: "C", model: "claude-sonnet-5-5", ms: 1840, tokens_in: 1800, tokens_out: 160 }] },
     health: { checks: [{ target: "app", name: "App", ok: true, status: 200, ms: 80, checked_at: iso(now) }, { target: "database", name: "DB", ok: true, status: 200, ms: 90, checked_at: iso(now) }, { target: "auth", name: "Auth", ok: false, status: null, ms: 5000, error: "timeout", checked_at: iso(now) }, { target: "storage", name: "Storage", ok: true, status: 200, ms: 4200, checked_at: iso(now) }],
       ai_state: "not_configured", config: { environment: "staging", supabase: true, ai_key: false, email_provider: false, alert_email_to: false, admin_mfa_required: false, rate_limit_secret: true, google_sign_in: false, release: "abc" } },
@@ -456,6 +456,13 @@ await pg.waitForSelector("[data-ai-panel][aria-busy]", { state: "detached" });
   let t2 = await reAi();
   check("a later failure supersedes an old successful check", /Provider check history\s*Last check failed/.test(t2));
   check("release readiness: when the evaluated build is running, the gate is judged on its own result (here 2 critical, so Needed)", /0 critical failures, on this build\s*Needed\s*74\/77 passed, 2 critical/.test(t2) && !t2.includes("Not for this build"));
+  priceOverride = {rows_without_price:1};
+  t2 = await reAi();
+  check("partly priced activity never presents the subtotal as total spend", /Estimated total\s*Unknown/.test(t2) && /Priced requests only\s*US\$0.0104/.test(t2));
+  priceOverride = {cost_usd:null};
+  t2 = await reAi();
+  check("no price does not imply free usage", /Estimated total\s*Unknown/.test(t2) && !t2.includes("US$0.0000"));
+  priceOverride = undefined;
   const commit = VERSION_BODY.commit, run = "fictional-run";
   releaseOverride = {
     evaluation: {run, commit, passed:2, total:2, failed:0, errors:0, critical:0},

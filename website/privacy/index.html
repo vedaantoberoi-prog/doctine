@@ -187,7 +187,7 @@
       <tr><td>Supabase</td><td>Database, file storage and sign-in. Your account, records and documents live here.</td><td>Mumbai, India</td></tr>
       <tr><td>Supabase (email)</td><td>Sends sign-in emails: confirming your address and resetting your password. These contain your email address, never your health data.</td><td>Outside India (Supabase's email service)</td></tr>
       <tr><td>Cloudflare</td><td>Hosts the website and app, and runs our server code. Your requests pass through it. Also forwards emails you send to <!--email_off-->support@doctine.com<!--/email_off--> to our inbox.</td><td>Global network, including the United States</td></tr>
-      <tr><td>GitHub</td><td>Stores our encrypted nightly backups of the database (records, accounts and file details), kept for 30 days. Each backup is locked with a key only we hold, so GitHub can't read it.</td><td>United States</td></tr>
+      <tr><td>GitHub</td><td>Stores encrypted nightly backups for 30 days. We back up the database and uploaded files separately. The file backup includes uploaded health documents and practitioner credentials.</td><td>United States</td></tr>
       <tr><td>Anthropic</td><td>The AI that answers questions and reads scanned documents.</td><td>United States</td></tr>
       <tr><td>Google</td><td><span class="hang">“</span>Continue with Google” sign-in, if you choose it, and email for messages you send us.</td><td>Global</td></tr>
       <tr><td>jsDelivr and cdnjs (public code libraries)</td><td>Deliver the code for sign-in and for reading text in photos to your browser. They see your IP address when they send it, but none of your health data. The code files are checked against fixed fingerprints before they run.</td><td>Global</td></tr>

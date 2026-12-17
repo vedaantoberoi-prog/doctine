@@ -155,6 +155,48 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
   check("320 px: the Guardian screen fits without sideways scrolling", over <= 0, "overflow " + over);
   await ctx.close();
 }
+{
+  const { ctx, pg, st } = await device({ guardian: true });
+  await pg.evaluate(() => go("guardian")); await W(pg, 900);
+  await pg.check("[data-gset=enabled]"); await W(pg, 800);
+  st.offline = true;
+  const blocked = await pg.evaluate(async () => {
+    const save = Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem = function(k,v) {
+        if (k.startsWith("dct_gq_")) throw new Error("storage unavailable");
+        return save.call(this,k,v);
+      };
+      await gSOS();
+      return G.note + " " + G.err;
+    } finally { Storage.prototype.setItem = save; }
+  });
+  check("storage failure never promises a saved SOS and gives a manual action",
+    !blocked.includes("saved on this device") && blocked.includes("couldn’t save") && blocked.includes("112"));
+  const switched = await pg.evaluate(async () => {
+    const original = CLOUD.uid, locate = gLocate;
+    try {
+      gLocate = async () => { CLOUD.uid = "fictional-other"; return null; };
+      await gSOS();
+      return gQ.get().length;
+    } finally { CLOUD.uid = original; gLocate = locate; }
+  });
+  check("changing accounts during location acquisition cannot queue the prior user's SOS", switched === 0);
+  const report = { action:"report", event:{event_id:"synthetic", event_type:"sos"} };
+  await pg.evaluate(body => gSend(body), report);
+  st.offline = false;
+  let sends = 0;
+  await pg.route("**/api/guardian", async r => {
+    sends++;
+    await r.fulfill({status:503, contentType:"application/json", body:'{"error":"unavailable"}'});
+  });
+  const pending = await pg.evaluate(async () => {
+    await Promise.all([gFlush(),gFlush()]);
+    return gQ.get().length;
+  });
+  check("concurrent reconnects share one retry and a 503 keeps the pending alert", sends === 1 && pending === 1);
+  await ctx.close();
+}
 check("no script errors on the page", errs.length === 0, errs.slice(0, 3).join(" | "));
 await b.close();
 console.log(`\nguardian (browser): ${out.filter((l) => l.startsWith("PASS")).length} passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);

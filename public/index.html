@@ -1552,7 +1552,8 @@ async function readAnswerStream(r,q,turnId,ac){
  const m={r:'a',p:{reply:'',sections:[],urgency:'routine',record_claims:[]},map:S.ctxMap||{},live:{stage:'preparing',policy:null,turn:turnId}};
  S.msgs.push(m);render();
  let finished=false,reqId=null;
- const end=(err)=>{finished=true;S.typing=false;S.abort=null;if(err)S.cerr=err;render();const c=$('#ci');if(c)c.focus({preventScroll:true})};
+ // A queued preview paint after teardown can redraw the composer and erase the restored question.
+ const end=(err)=>{if(livePaint){cancelAnimationFrame(livePaint);livePaint=0}finished=true;S.typing=false;S.abort=null;if(err)S.cerr=err;render();const c=$('#ci');if(c)c.focus({preventScroll:true})};
  const incomplete=(why)=>{m.p.incomplete=why||'interrupted';delete m.live;end()};
  // No answer text was shown: remove the placeholder and the question (as before streaming), keep the question in the box.
  const drop=(err)=>{const i=S.msgs.indexOf(m);if(i<0){end();return}S.msgs.splice(i,1);const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u'&&u.t===q)S.msgs.pop();S.cinfo={};end(err);const c=$('#ci');if(c&&!c.value&&err!=='cancelled')c.value=q};

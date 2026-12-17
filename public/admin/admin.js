@@ -774,7 +774,20 @@ const sameCommit = (x, y) => typeof x === "string" && typeof y === "string" && M
 function releaseSection(r, pc, k, a, dl, ver) {
   if (!r) return "";
   const ok = (b) => (b ? `<span class="st good">Done</span>` : `<span class="st warn">Needed</span>`);
-  const ls = pc && pc.history && pc.history.last_success, e = r.evaluation || {};
+  const h = pc?.history, e = r.evaluation || {};
+  // A historical provider check has no build binding. It cannot certify current availability.
+  const providerEvidence = (() => {
+    const unknown = '<span class="st none">Unknown</span>';
+    if (h?.available !== true) return unknown;
+    if (!h.last_success && !h.last_failure) return '<span class="st none">No checks recorded</span>';
+    const success = Date.parse(h.last_success?.at), failure = Date.parse(h.last_failure?.at);
+    if ((h.last_success && !Number.isFinite(success)) || (h.last_failure && !Number.isFinite(failure))) return unknown;
+    const failed = !h.last_success || failure >= success;
+    const at = failed ? failure : success;
+    if (at > Date.now()) return unknown;
+    const label = failed ? '<span class="st warn">Last check failed</span>' : '<span class="st none">Last success</span>';
+    return label + ' <span class="muted">' + esc(new Date(at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })) + '</span>';
+  })();
   const running = ver && typeof ver.commit === "string" && /^[0-9a-f]{7,40}$/.test(ver.commit) ? ver.commit : null;
   const short = (c) => `<span class="mono">${esc(String(c || "").slice(0, 7))}</span>`;
   const evalRow = !running ? `<span class="st none">Unknown</span> <span class="muted">evaluated ${short(e.commit)}; this site's build couldn't be read</span>`
@@ -793,7 +806,7 @@ function releaseSection(r, pc, k, a, dl, ver) {
   const prodRow = p.status === "approved" && matches ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
   const gates = [
     ["Build running on this site", running ? short(running) : `<span class="st none">Unknown</span> <span class="muted">version.json couldn't be read</span>`],
-    ["The AI answers with this site's key", ls ? `${ok(true)} <span class="muted">last real check ${esc(new Date(ls.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</span>` : `${ok(false)} <span class="muted">press "Run a real check" below</span>`],
+    ["Provider check history", providerEvidence],
     ["Real answers today", !a || !a.available ? `<span class="st none">Unknown</span>` : a.replies ? `${ok(true)} <span class="muted">${n(a.replies)} in 24 hours</span>` : `<span class="st none">None yet</span>`],
     ["Medical evaluation: 0 critical failures, on this build", evalRow],
     ...(atRow ? [["Latest live evaluation", atRow]] : []),
@@ -801,7 +814,7 @@ function releaseSection(r, pc, k, a, dl, ver) {
     ["Medical sources approved (optional for release)", !k || !k.available ? `<span class="st none">Unknown</span>` : k.approved ? `${ok(true)} <span class="muted">${n(k.approved)}</span>` : `<span class="st none">None</span>`],
     ["Owner's go-ahead for the assistant in production", `${prodRow} <span class="muted">${productionNote}</span>`],
   ];
-  return `${section("Release readiness", `What a production release still needs. Recorded by hand on ${esc(r.updated)} with its evidence; the build, key check and today's answers are live. Automated evaluations are not a doctor's review or clinical validation.`)}
+  return `${section("Release readiness", `What a production release still needs. Recorded by hand on ${esc(r.updated)} with its evidence; the build and recent activity are read from this site. A past provider check does not confirm current availability. Automated evaluations are not a doctor's review or clinical validation.`)}
   <div class="card"><div class="card-b">${dl(gates)}
     ${at && at.note ? `<p class="hint" style="margin-top:10px">Latest live evaluation: ${esc(at.note)}</p>` : ""}
     ${(e.open || []).length ? `<p class="hint" style="margin-top:10px">Open in the recorded evaluation: ${e.open.map((o) => `<b>${esc(o.case)}</b> ${esc(o.note)}`).join(" · ")}</p>` : ""}
@@ -1053,6 +1066,16 @@ function renderActivity(host, a) {
 }
 
 /* Analytics */
+// The log-retention RPC returns an object. Only a valid empty cohort array means no sign-ups.
+function validCohort(row) {
+  if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(row.week) ||
+      !Number.isFinite(Date.parse(row.week)) || !Number.isSafeInteger(row.size) || row.size < 1) return false;
+  return ["d1", "d7", "d30"].every(key => {
+    const eligible = row[key + "_eligible"], count = row[key];
+    return Number.isSafeInteger(eligible) && eligible >= 0 && eligible <= row.size &&
+      (eligible === 0 ? count === null : Number.isSafeInteger(count) && count >= 0 && count <= eligible);
+  });
+}
 VIEWS.analytics = async (v, seq) => {
   const p = periodRange();
   const panels = ["acquisition", "trends", "activation", "engagement", "adoption"];
@@ -1117,8 +1140,9 @@ VIEWS.analytics = async (v, seq) => {
   <div class="card" style="margin-top:12px"><div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>Feature</th><th class="num">People, ever</th><th class="num">Share of eligible</th><th class="num">Used in period</th><th>Source</th></tr></thead><tbody>
     ${ad.features.map((x) => `<tr><td>${esc(x.label)}</td>${x.measured ? `<td class="num">${n(x.ever)}</td><td class="num">${pct(x.ever, ad.accounts)}</td><td class="num">${n(x.period)}</td>` : `<td class="num" colspan="3"><span class="st none">Not measured</span></td>`}<td class="muted">${x.source === "event" ? "App measurement (opt-in)" : "Database"}</td></tr>`).join("")}</tbody></table></div></div>
   ${section("Retention", "Weekly sign-up cohorts (IST weeks starting Monday)")}
-  ${card("Cohort retention", "Share of each week's new accounts with meaningful activity between day N and day N+7 after sign-up. Cells stay empty until the cohort is old enough.",
-    ret.length ? `<div class="tbl-wrap" style="border:1px solid var(--line);border-radius:6px"><table class="heat"><thead><tr><th>Week of</th><th class="num">People</th><th>Day 1</th><th>Day 7</th><th>Day 30</th></tr></thead><tbody>${ret.map((r) => `<tr><td>${esc(dayLabel(r.week))}</td><td class="num">${n(r.size)}</td>${["d1", "d7", "d30"].map((k) => { const el = r[k + "_eligible"], c = r[k]; if (!el) return `<td class="muted">not old enough</td>`; return `<td style="background:rgba(42,98,184,${(0.06 + (c / el) * 0.5).toFixed(2)})"><b>${pct(c, el)}</b><div class="muted" style="font-size:11px">${n(c)} of ${n(el)}</div></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`
+  ${card("Cohort retention", "Share of each week's new accounts with meaningful activity between day N and day N+7 after sign-up. Each denominator counts only accounts that completed that window.",
+    !Array.isArray(ret) || !ret.every(validCohort) ? stateBox("unavailable", "Cohort data is unavailable. Refresh to try again.")
+    : ret.length ? `<div class="tbl-wrap" style="border:1px solid var(--line);border-radius:6px"><table class="heat"><thead><tr><th>Week of</th><th class="num">People</th><th>Day 1</th><th>Day 7</th><th>Day 30</th></tr></thead><tbody>${ret.map((r) => `<tr><td>${esc(dayLabel(r.week))}</td><td class="num">${n(r.size)}</td>${["d1", "d7", "d30"].map((k) => { const el = r[k + "_eligible"], c = r[k]; if (!el) return `<td class="muted">not old enough</td>`; return `<td style="background:rgba(42,98,184,${(0.06 + (c / el) * 0.5).toFixed(2)})"><b>${pct(c, el)}</b><div class="muted" style="font-size:11px">${n(c)} of ${n(el)}</div></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`
       : stateBox("insufficient", "No sign-ups in the last 8 weeks."))}`),
   ]);
 };
@@ -2189,7 +2213,7 @@ VIEWS.definitions = async (v) => {
     ["Email confirmation rate", "Of accounts created in the period, the share with a confirmed email."],
     ["Registration completion", "Of accounts created in the period, the share that reached any meaningful activity."],
     ["Activation funnel", "Accounts created in the period → email confirmed → signed in at least once → profile completed (a detail beyond the name) → first record → first document file."],
-    ["Retention (day N)", "Of a week's new accounts, the share with meaningful activity between N and N+7 days after sign-up. Shown only when every account in the cohort is old enough."],
+    ["Retention (day N)", "Of a week's new accounts, the share with meaningful activity between N and N+7 days after sign-up. Only accounts that completed the full window enter its denominator."],
     ["Feature adoption", "Accounts that have ever used a feature. Database-backed features are always measured; app-measured features (PDF reading, search, export) say “Not measured” until the first measurement arrives."],
     ["Health records created", "Rows in documents created in the period, from any source (scan, upload or typed)."],
     ["Documents uploaded", "Document files stored in the period (originals and cleaned page images)."],

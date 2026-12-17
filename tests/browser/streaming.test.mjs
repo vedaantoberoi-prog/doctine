@@ -76,6 +76,27 @@ for (let i = 0; i < 80 && (await isLive(pg)); i++) { if ((await liveText(pg)).tr
 await waitDone(pg);
 check("a medicine question shows progress only, then the checked answer (no unvalidated text)", heldEmpty && sawStatus && /general health information/.test(await pg.textContent("#view")), `held empty ${heldEmpty}, status shown ${sawStatus}`);
 
+// Simulate a final assessment outage after an earlier section passed.
+{
+  const count = await assistantCards(pg);
+  const question = "Can I skip my blood pressure tablet if I feel fine?";
+  let intercepted = false;
+  await pg.route("**/api/chat", async route => {
+    intercepted = true;
+    const frame = (event, payload) => "event: " + event + "\ndata: " + JSON.stringify({ v: 1, request_id: "held-check", ...payload }) + "\n\n";
+    await route.fulfill({ contentType: "text/event-stream", body:
+      frame("start", { policy: "hold" }) + frame("delta", { text: "Preview sentinel" }) +
+      frame("reset", { reason: "safety_check" }) + frame("error", { error: "bad_output", partial: false }) });
+  }, { times: 1 });
+  await ask(pg, question);
+  await pg.waitForTimeout(200);
+  await waitDone(pg);
+  check("final check outage removes preview and incomplete card", intercepted &&
+    !/Preview sentinel/.test(await pg.textContent("#view")) && await assistantCards(pg) === count &&
+    !await pg.evaluate("JSON.stringify(S.msgs).includes('Preview sentinel')"));
+  check("question remains editable after blocked answer", await pg.inputValue("#ci") === question);
+}
+
 // 4 · emergency first
 await stream({ delay: 200 });
 await ask(pg, "my father has crushing chest pain and is sweating");

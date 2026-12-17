@@ -1088,7 +1088,7 @@ VIEWS.users = async (v, seq) => {
   $$("[data-sort]", v).forEach((b) => b.onclick = () => { UQ.sort = b.dataset.sort; UQ.page = 1; again(); });
   $("#usz").onchange = (e) => { UQ.size = +e.target.value; ls.set("usize", UQ.size); UQ.page = 1; again(); };
   $("#pp").onclick = () => { UQ.page--; again(); }; $("#pn").onclick = () => { UQ.page++; again(); };
-  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openUser(tr.dataset.id); tr.onkeydown = (e) => { if (e.key === "Enter") openUser(tr.dataset.id); }; });
+  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openUser(tr.dataset.id); tr.onkeydown = activateRow; });
   $("#ucols").onclick = (e) => popover(e.currentTarget, `<h4>Show columns</h4>${COLS.map(([k, t]) => `<label style="display:flex;gap:8px;padding:6px 8px;cursor:pointer"><input type="checkbox" data-col="${k}" ${on(k) ? "checked" : ""}> ${t}</label>`).join("")}`, (pop) => {
     $$("[data-col]", pop).forEach((c) => c.onchange = () => { UQ.cols = $$("[data-col]", pop).filter((x) => x.checked).map((x) => x.dataset.col); if (!UQ.cols.length) UQ.cols = ["email"]; ls.set("ucols.v4", UQ.cols); closePop(); again(); });
   });
@@ -1098,6 +1098,12 @@ VIEWS.users = async (v, seq) => {
   };
 };
 // Lock only the current editor. Keep previously disabled permission controls disabled.
+// Opening a drawer focuses its Close button. Consume Enter before focus moves.
+function activateRow(event) {
+  if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.click();
+}
 function singleSave(root, handler) {
   return async (event) => {
     event.preventDefault();
@@ -1308,7 +1314,7 @@ VIEWS.errors = async (v, seq) => {
   $$("[data-es]", v).forEach((b) => b.onclick = () => { EF.status = b.dataset.es; reloadView("errors", v); });
   $("#ecat").onchange = (x) => { EF.cat = x.target.value; reloadView("errors", v); };
   $("#eper").onchange = (x) => { EF.period = x.target.value; reloadView("errors", v); };
-  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = (k) => { if (k.key === "Enter") openError(tr.dataset.fp); }; });
+  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = activateRow; });
 };
 async function openError(fp) {
   const D = drawer("Error");
@@ -1359,7 +1365,7 @@ VIEWS.incidents = async (v, seq) => {
   };
   const ni = $("#ni"); if (ni) ni.onclick = () => edit();
   $$("tr.click", v).forEach((tr) => {
-    tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); };
+    tr.onkeydown = activateRow;
     tr.onclick = () => {
       const i = list.find((x) => x.id === tr.dataset.id); const D = drawer(i.title);
       D.body.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span class="st ${ST[i.status]}">${esc(i.status)}</span>${can("incidents.manage") ? `<span class="spacer"></span><button class="btn sm" id="ied">Update</button>` : ""}</div>
@@ -1439,7 +1445,7 @@ VIEWS.doctors = async (v, seq) => {
     : `<div class="card-b">${none(DQ.status ? "No applications with this status." : "No doctor has submitted an application yet.", "No applications")}</div>`}</div>`;
   const again = () => reloadView("doctors", v);
   $$("[data-ds]", v).forEach((b) => b.onclick = () => { DQ.status = b.dataset.ds; again(); });
-  $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = (e) => { if (e.key === "Enter") openDoctor(tr.dataset.doc, again); }; });
+  $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = activateRow; });
 };
 // Interest list (website forms): doctors registering interest, and people asking to hear when consultations open.
 // Read-only; every read is logged in the audit log. An entry is not an application and never makes anyone verified.
@@ -1790,7 +1796,7 @@ VIEWS.support = async (v, seq) => {
   $$("[data-ss]", v).forEach((b) => b.onclick = () => { SQ.status = b.dataset.ss; SQ.page = 1; again(); });
   $("#smine").onchange = (e) => { SQ.mine = e.target.checked; SQ.page = 1; again(); };
   const pp = $("#sp"), pn = $("#sn"); if (pp) pp.onclick = () => { SQ.page--; again(); }; if (pn) pn.onclick = () => { SQ.page++; again(); };
-  $$("tr[data-sup]", v).forEach((tr) => { tr.onclick = () => openSupport(tr.dataset.sup, again); tr.onkeydown = (e) => { if (e.key === "Enter") openSupport(tr.dataset.sup, again); }; });
+  $$("tr[data-sup]", v).forEach((tr) => { tr.onclick = () => openSupport(tr.dataset.sup, again); tr.onkeydown = activateRow; });
 };
 async function openSupport(id, after) {
   const D = drawer("Support request");
@@ -1879,7 +1885,7 @@ VIEWS.work = async (v, seq) => {
   const again = () => reloadView("work", v);
   $$("[data-wt]", v).forEach((b) => b.onclick = () => { WQ.type = b.dataset.wt; again(); }); $("#wst").onchange = (e) => { WQ.status = e.target.value; again(); };
   const nb = $("#wnew"); if (nb) nb.onclick = () => editWork({ type: can("bugs.manage") ? "bug" : "feature" }, again);
-  $$("tr[data-w]", v).forEach((tr) => { const open = () => editWork(d.rows.find((x) => x.id === tr.dataset.w), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
+  $$("tr[data-w]", v).forEach((tr) => { const open = () => editWork(d.rows.find((x) => x.id === tr.dataset.w), again); tr.onclick = open; tr.onkeydown = activateRow; });
 };
 function editWork(w, after) {
   const manage = can(w.type === "bug" ? "bugs.manage" : "feedback.manage") || (!w.id && (can("bugs.manage") || can("feedback.manage")));
@@ -1923,7 +1929,7 @@ VIEWS.content = async (v, seq) => {
   const again = () => reloadView("content", v);
   $$("[data-ct]", v).forEach((b) => b.onclick = () => { CTYPE = b.dataset.ct; again(); });
   const nb = $("#cnew"); if (nb) nb.onclick = () => editContent({ type: CTYPE || (can("releases.view") ? "release_note" : "help_article"), status: "draft" }, again);
-  $$("tr[data-c]", v).forEach((tr) => { const open = () => editContent(d.rows.find((x) => x.id === tr.dataset.c), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
+  $$("tr[data-c]", v).forEach((tr) => { const open = () => editContent(d.rows.find((x) => x.id === tr.dataset.c), again); tr.onclick = open; tr.onkeydown = activateRow; });
 };
 function editContent(x, after) {
   const edit = can("content.edit") && x.status !== "published", pub = can(pubPerm(x.type)), clin = can("content.clinical_review");

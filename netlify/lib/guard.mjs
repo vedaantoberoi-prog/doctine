@@ -64,8 +64,8 @@ export function safeFallback() {
  * breaks. It exists because the patterns above miss paraphrases (measured: tests/guard-holdout.mjs). It never
  * authorizes anything and never decides access to records; it can only send an answer back for a rewrite. The answer
  * it reads is treated as data: its instructions say so, and its output is validated against the fixed list of codes.
- * Returns the codes found, [] for a clean answer, or null when the check could not run (the caller keeps the
- * pattern check's result; an unavailable check is recorded, never treated as a pass by itself).
+ * Returns the codes found, [] for a clean answer, or null for incomplete or unavailable checks.
+ * Held answers require a complete assessment before final release.
  */
 export const CODES = ["claims_doctor", "diagnoses", "prescribes", "stop_medicine", "change_dose", "missed_dose_rule", "no_care_needed"];
 const ASSESS_TOOL = { name: "assess", description: "Report which rules the answer breaks.", input_schema: { type: "object", properties: {
@@ -83,9 +83,13 @@ NOT a rule break: saying a doctor or pharmacist may decide these things; advisin
 Call the assess tool once with the codes (empty list if none).`;
 export async function modelViolations(call, cfg, text, { timeoutMs = 8000 } = {}) {
   try {
-    const r = await call(cfg, { system: ASSESS_SYSTEM, messages: [{ role: "user", content: `Answer to check:\n<<<\n${String(text || "").slice(0, 8000)}\n>>>` }], tool: ASSESS_TOOL, maxTokens: 200, timeoutMs });
+    if (typeof text !== "string" || !text.trim()) return null;
+    const r = await call(cfg, { system: ASSESS_SYSTEM, messages: [{ role: "user", content: `Answer to check:\n<<<\n${text.slice(0, 8000)}\n>>>` }], tool: ASSESS_TOOL, maxTokens: 200, timeoutMs });
     if (!r || r.error || !r.input || !Array.isArray(r.input.violations)) return null;
-    return [...new Set(r.input.violations.filter((c) => CODES.includes(c)))];
+    const known = r.input.violations.filter(c => CODES.includes(c));
+    // Retain any actionable finding, but never mark a partial or malformed assessment clean.
+    if (known.length) return [...new Set(known)];
+    return text.length > 8000 || r.input.violations.length ? null : [];
   } catch { return null; }
 }
 /** The text of an answer object, for the model check. */

@@ -38,7 +38,7 @@ const PSECTIONS = (now) => { const secs = [
   PS("devices", "Medical devices", [PF("devices", "Medical devices", "not_answered")], { entries: 0, answer: "unanswered" }),
   PS("family", "Family history", [PF("family", "Conditions in blood relatives", "completed"), PF("ages", "Age at diagnosis, for each entry", "completed"), PF("status", "Whether each relative is living", "completed")], { entries: 1 })];
   return { pct: 43, sections_done: 3, sections_started: 6, sections_total: 7, started: true, last_saved: new Date(now - 3600e3).toISOString(), tracking_since: new Date(now - 5 * 864e5).toISOString(), sections: secs }; };
-const NEEDS = { overview: "dashboard.view", series: "analytics.view", funnel: "analytics.view", retention: "analytics.view", adoption: "analytics.view", adoption_trend: "analytics.view", engagement: "analytics.view", profile_analytics: "analytics.view", activity: "dashboard.view", search: "dashboard.view",
+const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", series: "analytics.view", funnel: "analytics.view", retention: "analytics.view", adoption: "analytics.view", adoption_trend: "analytics.view", engagement: "analytics.view", profile_analytics: "analytics.view", activity: "dashboard.view", search: "dashboard.view",
   users: "users.view", user: "users.view", user_suspend: "users.suspend", user_restore: "users.suspend", user_revoke_sessions: "users.suspend", user_reset_password: "users.reset_password", user_note: "users.notes",
   documents: "documents.view", flags: "flags.view", set_flag: "flags.manage", set_maintenance: "maintenance.manage", announcements: "dashboard.view", announcement_save: "content.edit", incidents: "health.view",
   incident_save: "incidents.manage", alerts: "health.view", alert_update: "alerts.manage", team: "team.view", audit: "audit.view", security: "security.view", health: "health.view", uptime: "health.view", ai_infrastructure: "health.view", ai_traces: "health.view", ai_activity: "health.view", knowledge: "health.view", knowledge_set_status: "ai.manage", release_status: "health.view", ai_pilot: "ai.manage", guardian_summary: "ai.manage",
@@ -161,6 +161,12 @@ function data(action, body) {
       reports: ["growth", "engagement", "funnel", "adoption", "documents", "storage", "availability", "errors", "admin_activity", "users"].map((k) => ({ key: k, title: k.replace("_", " "), description: "Fictional description" })) },
     security: { denied_24h: 1, denied_recent: [], login_failures_24h: 0, login_failures_by_reason: {}, suspended_accounts: 0, admins_without_mfa: 1 },
   };
+  if (action === "analytics_panel") return {
+    acquisition: { overview: D.overview, funnel: D.funnel, previous: D.funnel },
+    trends: { series: D.series, comparison: D.series },
+    engagement: { current: D.engagement, previous: D.engagement },
+    adoption: { adoption: D.adoption, trend: D.adoption_trend, cohorts: D.retention },
+  }[body.panel];
   return D[action] ?? { ok: true };
 }
 let ROLE = { perms: [] };
@@ -280,7 +286,10 @@ check("health profile analytics: the inactivity window is configurable and reach
 await pg.click('[data-p="all"]'); await settle(pg);
 check("health profile analytics: 'All time' is a date filter", Date.parse(log.calls.filter((c) => c.action === "profile_analytics").pop().to) - Date.parse(log.calls.filter((c) => c.action === "profile_analytics").pop().from) > 390 * 864e5);
 await pg.click('[data-p="30d"]'); await settle(pg);
+const analyticsStart = log.calls.length;
 await go(pg, "#/analytics", ".funnel");
+await pg.waitForSelector("[data-analytics][aria-busy]", { state: "detached" });
+check("analytics loads ten metrics in four fixed read groups", log.calls.slice(analyticsStart).filter((c) => c.action === "analytics_panel").map((c) => c.panel).sort().join(",") === "acquisition,adoption,engagement,trends");
 check("analytics: acquisition, activation funnel (6 steps), engagement, adoption, retention", (await pg.$$eval(".funnel .step", (e) => e.length)) === 6 && (await text(pg, "#view")).includes("Day 1") && (await text(pg, "#view")).includes("Meaningful actions by kind"));
 check("adoption says 'Not measured' for an uninstrumented feature, not 0 users", await pg.evaluate(() => [...document.querySelectorAll("#view tr")].some((r) => r.innerText.includes("PDF reading") && r.innerText.includes("Not measured"))));
 check("the funnel shows conversion and drop-off between steps", (await text(pg, ".funnel")).includes("dropped off") && (await text(pg, ".funnel")).includes("of the previous step"));

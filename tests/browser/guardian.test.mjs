@@ -18,6 +18,16 @@ async function device(features, { width = 390 } = {}) {
   _resetGuardianCache();
   const ctx = await b.newContext({ viewport: { width, height: 844 }, permissions: [] });
   await ctx.addInitScript({ content: fakeSrc });
+  // Keep the native SMS prompt out of this fictional browser run. Count attempts, never message text.
+  await ctx.addInitScript(() => {
+    window.smsAttempts = 0;
+    window.navigation?.addEventListener("navigate", event => {
+      if (event.destination.url.startsWith("sms:")) {
+        event.preventDefault();
+        window.smsAttempts++;
+      }
+    });
+  });
   const pg = await ctx.newPage(); pg.on("pageerror", (e) => errs.push(e.message));
   const st = { store: createMemoryStore(), skew: 0, offline: false, calls: [] };
   const env = { SUPABASE_URL: "https://fictional.supabase.test", SUPABASE_ANON_KEY: "anon", GUARDIAN_LINK_SECRET: "fictional-test-secret-".padEnd(48, "x") };
@@ -66,6 +76,7 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
   check("a trusted contact is added and shown as not verified", t.includes("Fictional Sister") && t.includes("Not confirmed yet") && (await st.store.listContacts(UID)).length === 1);
 
   await pg.click("[data-ginvite]"); await W(pg, 1200);
+  check("invitation requests one SMS handoff", await pg.evaluate(() => window.smsAttempts === 1));
   const inv = await pg.$eval("#ginvmsg", (e) => e.value).catch(() => "");
   const link = (inv.match(/https?:\/\/\S+/) || [""])[0];
   check("'Ask to confirm' prepares a message with the contact's own link", /^Asha would like you to be a trusted contact on Doctine/.test(inv) && link.includes("/api/guardian?consent="), inv.slice(0, 60));
@@ -92,6 +103,7 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
 
   await pg.click("[data-gshare]"); await W(pg, 1200);
   t = await text(pg);
+  check("manual contact requests one more SMS handoff", await pg.evaluate(() => window.smsAttempts === 2));
   const msg = await pg.$eval("#gmsg", (e) => e.value).catch(() => "");
   check("'Message' prepares the text to send yourself, ending with 112", /^Doctine alert: Asha pressed SOS at .* IST\..*call 112\.$/.test(msg), msg.slice(0, 80));
   check("…and records it honestly as opened by you, not as delivered", t.includes("You opened a message to them (Doctine can’t see whether it was sent)"));

@@ -1359,7 +1359,12 @@ VIEWS.incidents = async (v, seq) => {
   };
   const ni = $("#ni"); if (ni) ni.onclick = () => edit();
   $$("tr.click", v).forEach((tr) => {
-    tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); };
+    tr.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.target !== tr) return;
+      // The drawer focuses Close. Suppress the same Enter key's default button activation.
+      e.preventDefault();
+      tr.click();
+    };
     tr.onclick = () => {
       const i = list.find((x) => x.id === tr.dataset.id); const D = drawer(i.title);
       D.body.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span class="st ${ST[i.status]}">${esc(i.status)}</span>${can("incidents.manage") ? `<span class="spacer"></span><button class="btn sm" id="ied">Update</button>` : ""}</div>

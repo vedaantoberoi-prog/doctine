@@ -50,7 +50,7 @@ const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", s
 
 const out = [];
 const check = (name, ok, d = "") => { out.push((ok ? "PASS " : "FAIL ") + name + (d ? "  — " + d : "")); console.log(out[out.length - 1]); };
-let cohortOverride;
+let cohortOverride, releaseOverride;
 let providerHistory = { available: true, last_success: { at: "2026-01-01T00:00:00Z" } };
 const b = await chromium.launch();
 const errs = [];
@@ -113,7 +113,7 @@ function data(action, body) {
       { id: "11111111-2222-4333-8444-555555555551", publisher: "Fictional Health Agency", title: "Blood sugar basics (fictional)", url: "https://example.gov/sugar", licence: "Public domain (fictional)", status: "draft", passages: 6, ingested_at: iso(now - 864e5) },
       { id: "11111111-2222-4333-8444-555555555552", publisher: "Fictional Health Agency", title: "Fever in adults (fictional)", url: "https://example.gov/fever", licence: "Public domain (fictional)", status: "approved", reviewed_by: "Dr Fictional", reviewed_on: "2026-11-20", passages: 12, ingested_at: iso(now - 2 * 864e5) }] },
     knowledge_set_status: { id: body.id, status: body.status },
-    release_status: { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" },
+    release_status: releaseOverride ?? { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" },
       attempts: [{ run: "run-fictional-2", commit: "def5678", date: "2026-12-15", outcome: "incomplete", ai: "live", where: "staging", passed: 70, failed: 5, errors: 70, total: 145, critical: 0, workflow_run: "https://github.com/example/fictional/actions/runs/1", note: "fictional: the evaluation account ran out of credit" }],
       production: { status: "not_recorded", note: "switched on; no go-ahead recorded (fictional)" } },
     interest_list: { kind: "doctor", count: 1, items: [{ id: "i1", full_name: "Dr Test Fictional", email: "dr.test.fictional@example.test", phone: null, speciality: "Cardiology", qualification: "MBBS, MD", council: "Maharashtra Medical Council", registration_number: "FICT123", city: "Pune", status: "new", created_at: iso(now), updated_at: iso(now) }] },
@@ -456,6 +456,21 @@ await pg.waitForSelector("[data-ai-panel][aria-busy]", { state: "detached" });
   let t2 = await reAi();
   check("a later failure supersedes an old successful check", /Provider check history\s*Last check failed/.test(t2));
   check("release readiness: when the evaluated build is running, the gate is judged on its own result (here 2 critical, so Needed)", /0 critical failures, on this build\s*Needed\s*74\/77 passed, 2 critical/.test(t2) && !t2.includes("Not for this build"));
+  const commit = VERSION_BODY.commit, run = "fictional-run";
+  releaseOverride = {
+    evaluation: {run, commit, passed:2, total:2, failed:0, errors:0, critical:0},
+    doctor_review: {status:"signed", run:"previous-run", commit},
+    production: {status:"approved", run, code:commit}
+  };
+  t2 = await reAi();
+  check("review for a different run cannot approve this build", /Doctor's review and sign-off\s*Needed/.test(t2) && /Owner's go-ahead for the assistant in production\s*Needed/.test(t2));
+  releaseOverride.doctor_review.run = run;
+  t2 = await reAi();
+  check("review linked to the completed run and exact build is displayed", /Doctor's review and sign-off\s*Done/.test(t2));
+  releaseOverride.attempts = [{run:"newer-run", outcome:"incomplete",commit,errors:1,critical:0,total:2,passed:1,failed:0}];
+  t2 = await reAi();
+  check("a newer incomplete attempt invalidates prior green status", /0 critical failures, on this build\s*Needed/.test(t2) && /Doctor's review and sign-off\s*Needed/.test(t2));
+  releaseOverride = undefined;
   providerHistory = { available: false };
   VERSION_BODY = null; t2 = await reAi();
   check("missing provider history stays unknown", /Provider check history\s*Unknown/.test(t2));

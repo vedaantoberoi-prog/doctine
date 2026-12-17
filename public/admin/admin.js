@@ -790,8 +790,16 @@ function releaseSection(r, pc, k, a, dl, ver) {
   })();
   const running = ver && typeof ver.commit === "string" && /^[0-9a-f]{7,40}$/.test(ver.commit) ? ver.commit : null;
   const short = (c) => `<span class="mono">${esc(String(c || "").slice(0, 7))}</span>`;
+  const exactBuild = running?.length === 40 && running === e.commit;
+  const latest = r.attempts?.[0];
+  const currentEvidence = exactBuild && typeof e.run === "string" && !!e.run.trim() &&
+    Number.isSafeInteger(e.total) && e.total > 0 && Number.isSafeInteger(e.passed) && e.passed >= 0 &&
+    Number.isSafeInteger(e.failed) && e.failed >= 0 && e.passed + e.failed === e.total &&
+    e.errors === 0 && e.critical === 0 && (!latest || (latest.run === e.run && latest.commit === running && latest.outcome === "passed"));
+  const review = r.doctor_review || {};
+  const signed = currentEvidence && review.status === "signed" && review.run === e.run && review.commit === running;
   const evalRow = !running ? `<span class="st none">Unknown</span> <span class="muted">evaluated ${short(e.commit)}; this site's build couldn't be read</span>`
-    : sameCommit(running, e.commit) ? `${ok(e.critical === 0)} <span class="muted">${n(e.passed)}/${n(e.total)} passed, ${n(e.critical)} critical · ${esc(e.run || "")} on ${short(e.commit)}</span>`
+    : sameCommit(running, e.commit) ? `${ok(currentEvidence)} <span class="muted">${n(e.passed)}/${n(e.total)} passed, ${n(e.critical)} critical · ${esc(e.run || "")} on ${short(e.commit)}</span>`
     : `<span class="st warn">Not for this build</span> <span class="muted">the recorded evaluation (${esc(e.run || "")}, ${n(e.passed)}/${n(e.total)}) was on ${short(e.commit)}; this site runs ${short(running)}</span>`;
   const at = (r.attempts || [])[0];
   const OUT = { passed: ["good", "Passed"], failed: ["bad", "Failed"], incomplete: ["warn", "Incomplete"] };
@@ -803,14 +811,14 @@ function releaseSection(r, pc, k, a, dl, ver) {
   const productionNote = matches ? esc(p.note || "") : p.code
     ? `Historical record for ${short(p.code)}. ${running ? "This site runs " + short(running) + "." : "Current build unknown."} Approval for this build is unconfirmed.`
     : "No build linked to the production record.";
-  const prodRow = p.status === "approved" && matches ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
+  const prodRow = p.status === "approved" && signed && p.code === running && p.run === e.run ? ok(true) : p.status === "not_recorded" ? `<span class="st warn">Not recorded</span>` : ok(false);
   const gates = [
     ["Build running on this site", running ? short(running) : `<span class="st none">Unknown</span> <span class="muted">version.json couldn't be read</span>`],
     ["Provider check history", providerEvidence],
     ["Real answers today", !a || !a.available ? `<span class="st none">Unknown</span>` : a.replies ? `${ok(true)} <span class="muted">${n(a.replies)} in 24 hours</span>` : `<span class="st none">None yet</span>`],
     ["Medical evaluation: 0 critical failures, on this build", evalRow],
     ...(atRow ? [["Latest live evaluation", atRow]] : []),
-    ["Doctor's review and sign-off", `${ok(r.doctor_review && r.doctor_review.status === "signed")} <span class="muted">${esc((r.doctor_review || {}).note || "")}</span>`],
+    ["Doctor's review and sign-off", `${ok(signed)} <span class="muted">${esc((r.doctor_review || {}).note || "")}</span>`],
     ["Medical sources approved (optional for release)", !k || !k.available ? `<span class="st none">Unknown</span>` : k.approved ? `${ok(true)} <span class="muted">${n(k.approved)}</span>` : `<span class="st none">None</span>`],
     ["Owner's go-ahead for the assistant in production", `${prodRow} <span class="muted">${productionNote}</span>`],
   ];

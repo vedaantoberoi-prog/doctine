@@ -80,6 +80,17 @@ select pg_temp.expect(public.admin_me(:analyst)->>'title' = 'Co-Founder' and (pu
 select pg_temp.expect((public.admin_overview(:analyst, now() - interval '7 days', now())->>'users_total')::int = 9, 'analysts see the dashboard (9 accounts)');
 select pg_temp.expect((public.admin_overview(:owner, now() - interval '7 days', now())->>'users_new')::int = 2, 'new accounts in the period are counted (2)');
 select pg_temp.expect((public.admin_overview(:owner, now() - interval '7 days', now())->>'active')::int = 1, 'one person had qualifying activity this week');
+-- Nine fictional accounts are 60, 50, 40, 30, 20, 10, 10, 3 days and 2 hours old.
+-- Seven, five and three respectively have completed the eight, fourteen and thirty-seven day windows.
+select pg_temp.expect((
+  select sum((c->>'size')::int) = 9
+     and sum((c->>'d1_eligible')::int) = 7
+     and sum((c->>'d7_eligible')::int) = 5
+     and sum((c->>'d30_eligible')::int) = 3
+     and bool_and((c->>'d30_eligible')::int > 0 or c->'d30' = 'null'::jsonb)
+  from jsonb_array_elements(public.admin_retention(:analyst, 26)) c
+), 'cohort totals reconcile to all nine signups and eligible accounts only');
+select pg_temp.denied(format('select public.admin_retention(%L,26)', :auditor), 'security audit access does not grant cohort analytics');
 select pg_temp.expect(jsonb_array_length(public.admin_series(:analyst, now() - interval '7 days', now())) between 7 and 8, 'daily series covers the period');
 select pg_temp.denied(format('select public.admin_series(%L, now() - interval ''7 days'', now())', :support), 'support cannot see analytics charts');
 select pg_temp.denied(format('select public.admin_users(%L, null, null, null, 1, 25, null, null)', :analyst), 'analysts cannot see the user list');

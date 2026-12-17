@@ -229,6 +229,26 @@ await test("severity filters never mark skipped alerts as emailed", async () => 
     assert.match(token, /^[a-f0-9]{64}$/);
     await emailAlerts([incident], recipients);
     assert.equal(calls[1].headers["Idempotency-Key"], token);
+    // Simulate a failed first attempt and provider acceptance of its one retry.
+    const receipts = new Map(), attempts = [];
+    globalThis.fetch = async (url, opts) => {
+      assert.equal(String(url),"https://api.resend.com/emails");
+      const key = opts.headers["Idempotency-Key"];
+      attempts.push(key);
+      if (attempts.length === 1) return new Response("",{status:503});
+      receipts.set(key,"fictional-receipt");
+      return new Response(JSON.stringify({id:receipts.get(key)}));
+    };
+    const notice = [{...incident,id:"recovery-drill"}];
+    const initial = await emailAlerts(notice, recipients);
+    assert.deepEqual(initial,{status:"failed",delivered:[],pending:1});
+    const retry = await emailAlerts(notice, recipients);
+    assert.deepEqual(retry,{status:"sent",delivered:["recovery-drill"],pending:0});
+    assert.equal(attempts.length,2);
+    assert.equal(attempts[0],attempts[1]);
+    assert.equal(receipts.get(attempts[0]),"fictional-receipt");
+    assert.equal(receipts.size,1);
+    globalThis.fetch = mock;
     const critical = { ...incident, id: "c", severity: "critical" };
     globalThis.fetch = async (url, opts) => String(url).includes("api.resend.com") && JSON.parse(opts.body).to[0] === "second@example.test"
       ? new Response("", { status: 503 }) : mock(url, opts);

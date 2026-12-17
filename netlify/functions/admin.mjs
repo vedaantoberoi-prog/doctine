@@ -124,7 +124,64 @@ async function runReport(uid, b, rid) {
 }
 
 /* ─────────────── actions ─────────────── */
+// The overview can read recorded results without generating a provider request.
+async function providerHistory(uid, check = null) {
+  let history = null;
+  try {
+    if (check) {
+      await rpc("ai_provider_check_add", { p_row: { kind: "model_lookup", ok: check.model_accessible === true, ms: check.lookup_ms ?? null, provider: check.provider, model: check.model,
+        error: check.model_accessible ? null : check.error, actor: uid } });
+      if (check.test_request) await rpc("ai_provider_check_add", { p_row: { kind: "test_request", ok: check.test_request.ok, ms: check.test_request.ms, provider: check.provider, model: check.model,
+        error: check.test_request.ok ? null : check.error, actor: uid } });
+    }
+    history = { available: true, ...(await rpc("admin_ai_provider_checks", { p_actor: uid })) };
+  } catch (e) { if (e.status === 503) history = { available: false }; else throw e; }
+  // The key's shape (length, prefix, stray spaces or quotes; never the key) explains a refused key without exposing it.
+  return { check, history, key_shape: keyShape(process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY || ""), workspace_set: /^wrkspc_[A-Za-z0-9]{8,64}$/.test(String(process.env.ANTHROPIC_WORKSPACE_ID || "").trim()) };
+}
+
+// A failed optional read must not discard its siblings. Never forward an exception or RPC details.
+async function overviewGroup(reads) {
+  const entries = await Promise.all(Object.entries(reads).map(async ([key, value]) => {
+    try { return [key, { data: await value }]; }
+    catch (e) { return [key, { status: e.status || 502 }]; }
+  }));
+  return Object.fromEntries(entries);
+}
+
 const ACTIONS = {
+  // Fixed, read-only groups. Keep the same database permission checks as each standalone
+  // action and never pass caller-supplied operations into a write-capable action.
+  ai_overview: async (uid, b, rid) => {
+    switch (b.panel) {
+      case "configuration": {
+        await rpc("admin_incidents", { p_actor: uid }); // health.view, shared by all three reads
+        return overviewGroup({
+          ai_infrastructure: getSettings({ fresh: true }).then((st) => infrastructure({ flags: st.flags })),
+          ai_provider_check: providerHistory(uid),
+          release_status: RELEASE_STATUS,
+        });
+      }
+      case "activity":
+        return overviewGroup({
+          ai_activity: ACTIONS.ai_activity(uid, { hours: 24 }),
+          ai_traces: ACTIONS.ai_traces(uid, { days: 7 }),
+          knowledge: ACTIONS.knowledge(uid),
+        });
+      case "operations":
+        return overviewGroup({
+          scan_jobs: ACTIONS.scan_jobs(uid, { hours: 24 }),
+          ...(b.quality === true ? { data_quality: ACTIONS.data_quality(uid, { days: 30 }) } : {}),
+          ...(b.retention === true ? { retention: ACTIONS.retention(uid, {}) } : {}),
+        });
+      case "management":
+        return overviewGroup({
+          ai_pilot: ACTIONS.ai_pilot(uid, { op: "list" }, rid),
+          guardian_summary: ACTIONS.guardian_summary(uid),
+        });
+      default: throw httpError(400, "invalid");
+    }
+  },
   me: async () => null, // handled below
   accept_invite: async () => null, // handled below (only for people who are not yet members)
   // Fixed groups only. Each RPC still checks the signed-in actor's permissions.
@@ -295,18 +352,7 @@ const ACTIONS = {
     await rpc("admin_incidents", { p_actor: uid });
     const run = b.run === true;
     const check = run ? await providerCheck({ generate: true }) : null;
-    let history = null;
-    try {
-      if (check) {
-        await rpc("ai_provider_check_add", { p_row: { kind: "model_lookup", ok: check.model_accessible === true, ms: check.lookup_ms ?? null, provider: check.provider, model: check.model,
-          error: check.model_accessible ? null : check.error, actor: uid } });
-        if (check.test_request) await rpc("ai_provider_check_add", { p_row: { kind: "test_request", ok: check.test_request.ok, ms: check.test_request.ms, provider: check.provider, model: check.model,
-          error: check.test_request.ok ? null : check.error, actor: uid } });
-      }
-      history = { available: true, ...(await rpc("admin_ai_provider_checks", { p_actor: uid })) };
-    } catch (e) { if (e.status === 503) history = { available: false }; else throw e; }
-    // The key's shape (length, prefix, stray spaces or quotes; never the key) explains a refused key without exposing it.
-    return { check, history, key_shape: keyShape(process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY || ""), workspace_set: /^wrkspc_[A-Za-z0-9]{8,64}$/.test(String(process.env.ANTHROPIC_WORKSPACE_ID || "").trim()) };
+    return providerHistory(uid, check);
   },
   // Assistant activity (migration 20261130000000_knowledge): counts and codes only, from one metadata row per reply.
   ai_activity: async (uid, b) => {

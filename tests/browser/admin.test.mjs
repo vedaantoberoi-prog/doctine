@@ -38,7 +38,7 @@ const PSECTIONS = (now) => { const secs = [
   PS("devices", "Medical devices", [PF("devices", "Medical devices", "not_answered")], { entries: 0, answer: "unanswered" }),
   PS("family", "Family history", [PF("family", "Conditions in blood relatives", "completed"), PF("ages", "Age at diagnosis, for each entry", "completed"), PF("status", "Whether each relative is living", "completed")], { entries: 1 })];
   return { pct: 43, sections_done: 3, sections_started: 6, sections_total: 7, started: true, last_saved: new Date(now - 3600e3).toISOString(), tracking_since: new Date(now - 5 * 864e5).toISOString(), sections: secs }; };
-const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", series: "analytics.view", funnel: "analytics.view", retention: "analytics.view", adoption: "analytics.view", adoption_trend: "analytics.view", engagement: "analytics.view", profile_analytics: "analytics.view", activity: "dashboard.view", search: "dashboard.view",
+const NEEDS = { ai_overview: "health.view", analytics_panel: "analytics.view", overview: "dashboard.view", series: "analytics.view", funnel: "analytics.view", retention: "analytics.view", adoption: "analytics.view", adoption_trend: "analytics.view", engagement: "analytics.view", profile_analytics: "analytics.view", activity: "dashboard.view", search: "dashboard.view",
   users: "users.view", user: "users.view", user_suspend: "users.suspend", user_restore: "users.suspend", user_revoke_sessions: "users.suspend", user_reset_password: "users.reset_password", user_note: "users.notes",
   documents: "documents.view", flags: "flags.view", set_flag: "flags.manage", set_maintenance: "maintenance.manage", announcements: "dashboard.view", announcement_save: "content.edit", incidents: "health.view",
   incident_save: "incidents.manage", alerts: "health.view", alert_update: "alerts.manage", team: "team.view", audit: "audit.view", security: "security.view", health: "health.view", uptime: "health.view", ai_infrastructure: "health.view", ai_traces: "health.view", ai_activity: "health.view", knowledge: "health.view", knowledge_set_status: "ai.manage", release_status: "health.view", ai_pilot: "ai.manage", guardian_summary: "ai.manage",
@@ -167,6 +167,15 @@ function data(action, body) {
     engagement: { current: D.engagement, previous: D.engagement },
     adoption: { adoption: D.adoption, trend: D.adoption_trend, cohorts: D.retention },
   }[body.panel];
+  if (action === "ai_overview") {
+    const keys = {
+      configuration: ["ai_infrastructure", "release_status", "ai_provider_check"],
+      activity: ["ai_activity", "ai_traces", "knowledge"],
+      operations: ["scan_jobs", ...(body.quality ? ["data_quality"] : []), ...(body.retention ? ["retention"] : [])],
+      management: ["ai_pilot", "guardian_summary"],
+    }[body.panel];
+    return Object.fromEntries(keys.map((k) => [k, { data: k === "ai_provider_check" ? { check: null, history: {} } : k === "retention" ? { available: false } : D[k] || { available: false } }]));
+  }
   return D[action] ?? { ok: true };
 }
 let ROLE = { perms: [] };
@@ -199,7 +208,7 @@ async function open(email, { width = 1440, hash = "" } = {}) {
       if (body.action === "me") return send(200, { role, title: role === "founder" ? "Founder" : "Co-Founder", perms, email: em, mfa_enrolled: true, aal: "aal2" });
       if (!String(NEEDS[body.action]).split("|").some((p) => perms.includes(p))) return send(403, { error: "forbidden", request_id: "22222222-bbbb" });
       if (body.action === "set_flag") flagState = { ...flagState, [body.key]: body.enabled };
-      if (body.action === "ai_activity" && holdActivity) {
+      if (body.action === "ai_overview" && body.panel === "activity" && holdActivity) {
         const held = holdActivity;
         holdActivity = null;
         await held;
@@ -395,14 +404,15 @@ check("health: uptime history, response time, failed checks and recent checks", 
 const hc = log.calls.filter((c) => c.action === "health").length; await pg.click("#rc"); await settle(pg);
 check("the Re-check button runs the checks again", log.calls.filter((c) => c.action === "health").length === hc + 1);
 // Hold an early request open. The second group used to wait for it before even starting.
-const readsBefore = log.calls.filter((c) => c.action === "ai_activity").length;
+const readsBefore = log.calls.filter((c) => c.action === "ai_overview" && c.panel === "activity").length;
 let releaseActivity;
 holdActivity = new Promise((resolve) => { releaseActivity = resolve; });
 try {
   await go(pg, "#/ai", '[data-ai-panel="models"] table');
   check("AI configuration is usable before activity returns", !!(await pg.$('[data-ai-panel="activity"][aria-busy]')) && (await text(pg, "#view")).includes(AI_INFO.policy.version));
   await pg.waitForSelector('[data-ai-panel="activity"] .card', { timeout: 9000 });
-  check("a stalled activity request recovers once without a page refresh", log.calls.filter((c) => c.action === "ai_activity").length === readsBefore + 2 && (await text(pg, '[data-ai-panel="activity"]')).includes("37"));
+  check("a stalled activity request recovers once without a page refresh", log.calls.filter((c) => c.action === "ai_overview" && c.panel === "activity").length === readsBefore + 2 && (await text(pg, '[data-ai-panel="activity"]')).includes("37"));
+  check("four fixed read groups cover the overview", new Set(log.calls.filter((c) => c.action === "ai_overview").map((c) => c.panel)).size === 4);
   check("opening the overview never generates a provider request", !log.calls.some((c) => c.action === "ai_provider_check" && c.run));
 } finally {
   holdActivity = null;

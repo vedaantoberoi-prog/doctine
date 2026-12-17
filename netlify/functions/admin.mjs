@@ -13,6 +13,7 @@
  */
 import { randomUUID, createHash } from "node:crypto";
 import { serviceHeaders } from "../lib/supabase-keys.mjs";
+import { recordsOnly } from "../lib/settings.mjs";
 import { json, readJson, refused, providerCheck, keyShape } from "../lib/ai.mjs";
 import { checkRate } from "../lib/ratelimit.mjs";
 import { _resetSettingsCache, getSettings } from "../lib/settings.mjs";
@@ -294,6 +295,7 @@ const ACTIONS = {
   ai_provider_check: async (uid, b) => {
     await rpc("admin_incidents", { p_actor: uid });
     const run = b.run === true;
+    if (run && recordsOnly()) throw httpError(503, "ai_paused");
     const check = run ? await providerCheck({ generate: true }) : null;
     let history = null;
     try {

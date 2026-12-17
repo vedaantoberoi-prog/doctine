@@ -19,7 +19,7 @@
 import { json, settings, limited, clientIp, readJson, callClaude, providerCheck, str, arr } from "../lib/ai.mjs";
 import { emergencyCheck, emergencyGuidance } from "../lib/safety.mjs";
 import { retrieve } from "../lib/knowledge.mjs";
-import { aiSwitchedOff } from "../lib/settings.mjs";
+import { aiSwitchedOff, recordsOnly } from "../lib/settings.mjs";
 import { checkRate, evalAccess } from "../lib/ratelimit.mjs";
 import { classifyScope, modelLabel, fixedReply, ANSWERED, MIXED_PREFIX } from "../lib/scope.mjs";
 import { evalLog } from "../lib/evallog.mjs";
@@ -181,6 +181,7 @@ export default async (req, context) => {
       return json({ eval_access: rle.who === "eval" && evalAccess(req) });
     }
     if (url.searchParams.get("test") !== "1") return json({ error: "invalid" }, 400);
+    if (recordsOnly()) return json({ ok: false, error: "ai_paused" }, 503);
     if (!cfg.key) return json({ ok: false, error: "not_configured", missing: ["ANTHROPIC_API_KEY"] });
     const rlt = await checkRate(req, context, "test");
     if (!rlt.allowed) return json({ ok: false, error: rlt.error }, rlt.status);
@@ -200,6 +201,7 @@ export default async (req, context) => {
   // Evaluation of the whole-answer model check (tools/guard-eval-live.mjs): staging only, evaluation token only,
   // synthetic answer text in, rule codes out. Counted against the evaluation limits like any AI request.
   if (body.guard_eval !== undefined) {
+    if (recordsOnly()) return json({ error: "ai_paused" }, 503);
     if (/^prod/i.test(process.env.DOCTINE_ENV || "") || !cfg.key) return json({ error: "not_found" }, 404);
     const rlg = await checkRate(req, context, "chat", { ai: true });
     if (!rlg.allowed) return json({ error: rlg.error }, rlg.status);

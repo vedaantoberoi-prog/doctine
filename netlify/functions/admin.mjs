@@ -40,16 +40,18 @@ function httpError(status, error) { return Object.assign(new Error(error), { sta
 
 // Only retry known reads after a timeout. A write may have committed even if its response was lost.
 // The practitioner list runs expiry maintenance, so allow more time but never replay it.
+const IDENTITY_TIMEOUT = 1400;
 const retryableReads = new Set([
   "admin_me", "admin_activity", "admin_data_quality", "admin_overview", "admin_series", "admin_adoption",
   "admin_flags", "admin_support", "admin_uptime", "admin_incidents", "admin_sharing_summary",
 ]);
-async function call(url, init = {}, ms = 10000, retry = false) {
+async function call(url, init = {}, ms = 10000, retry = false, retryMs = 4000) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
   try { return await fetch(url, { ...init, signal: ac.signal }); }
   catch (err) {
     if (!retry || err?.name !== "AbortError") throw err;
-    return call(url, init, 4000, false);
+    // Keep a full second window for identity reads even when the first lookup stalls.
+    return call(url, init, retryMs, false);
   } finally { clearTimeout(t); }
 }
 
@@ -63,7 +65,7 @@ async function rpc(fn, args) {
   const { base, service } = env();
   const r = await call(`${base}/rest/v1/rpc/${fn}`, {
     method: "POST", headers: serviceHeaders(service, { "content-type": "application/json" }), body: JSON.stringify(args),
-  }, fn === "admin_practitioners" ? 14000 : 10000, retryableReads.has(fn));
+  }, fn === "admin_practitioners" ? 14000 : fn === "admin_me" ? IDENTITY_TIMEOUT : 10000, retryableReads.has(fn), fn === "admin_me" ? 14000 - IDENTITY_TIMEOUT : 4000);
   const text = await r.text();
   let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (r.ok) return body;
@@ -125,6 +127,38 @@ async function runReport(uid, b, rid) {
 const ACTIONS = {
   me: async () => null, // handled below
   accept_invite: async () => null, // handled below (only for people who are not yet members)
+  // Fixed groups only. Each RPC still checks the signed-in actor's permissions.
+  // Never accept an arbitrary list of actions or caller-selected actor IDs.
+  analytics_panel: async (uid, b) => {
+    const { p_from: from, p_to: to } = period(b);
+    const now = { from, to };
+    const prior = { from: new Date(2 * Date.parse(from) - Date.parse(to)).toISOString(), to: from };
+    switch (b.panel) {
+      case "acquisition": {
+        const [overview, funnel, previous] = await Promise.all([
+          ACTIONS.overview(uid, now), ACTIONS.funnel(uid, now), ACTIONS.funnel(uid, prior),
+        ]);
+        return { overview, funnel, previous };
+      }
+      case "trends": {
+        const [series, comparison] = await Promise.all([
+          ACTIONS.series(uid, now), ACTIONS.series(uid, prior),
+        ]);
+        return { series, comparison };
+      }
+      case "engagement": {
+        const [current, previous] = await Promise.all([ACTIONS.engagement(uid, now), ACTIONS.engagement(uid, prior)]);
+        return { current, previous };
+      }
+      case "adoption": {
+        const [adoption, trend, cohorts] = await Promise.all([
+          ACTIONS.adoption(uid, now), ACTIONS.adoption_trend(uid, { weeks: 12 }), ACTIONS.retention(uid, { weeks: 8 }),
+        ]);
+        return { adoption, trend, cohorts };
+      }
+      default: throw httpError(400, "invalid");
+    }
+  },
   overview: (uid, b) => rpc("admin_overview", { p_actor: uid, ...period(b) }),
   series: (uid, b) => rpc("admin_series", { p_actor: uid, ...period(b) }),
   funnel: (uid, b) => rpc("admin_funnel", { p_actor: uid, ...period(b) }),
@@ -377,7 +411,7 @@ export default async (req, context) => {
 
   try {
     // 1. Who is this? Supabase checks the token itself (expired, signed out and banned tokens are refused).
-    const who = await call(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${token}` } }, 5000, true);
+    const who = await call(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${token}` } }, IDENTITY_TIMEOUT, true, 9000 - IDENTITY_TIMEOUT);
     if (!who.ok) return json({ error: "unauthorized" }, 401);
     const user = await who.json();
     const uid = user && UUID.test(user.id || "") ? user.id : null;

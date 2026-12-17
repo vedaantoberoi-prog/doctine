@@ -101,7 +101,12 @@ for (const mode of ["empty", "busy", "hostile"]) {
       if (u.endsWith("/api/admin")) { const body = JSON.parse(r.request().postData() || "{}");
         if (body.action === "me") return r.fulfill({ contentType: "application/json", body: JSON.stringify(D.me) });
         if (body.action === "report") return r.fulfill({ status: 200, headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="x.csv"' }, body: "a,b\n" });
-        const data = D[body.action] ?? { ok: true };
+        const data = body.action === "analytics_panel" ? {
+            acquisition: { overview: D.overview, funnel: D.funnel, previous: D.funnel },
+            trends: { series: D.series, comparison: D.series },
+            engagement: { current: D.engagement, previous: D.engagement },
+            adoption: { adoption: D.adoption, trend: D.adoption_trend, cohorts: D.retention },
+          }[body.panel] : D[body.action] ?? { ok: true };
         return r.fulfill({ contentType: "application/json", body: JSON.stringify({ data, request_id: "r" }) }); }
       if (u.startsWith(BASE)) return r.continue(); return r.abort();
     });

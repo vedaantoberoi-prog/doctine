@@ -49,6 +49,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith("/rpc/admin_user_action")) return new Response(JSON.stringify({ ok: true, apply_ban: "on", sessions_ended: 2 }));
   if (url.includes("/auth/v1/admin/users/")) return new Response("{}", { status: 200 });
   if (url.endsWith("/rpc/admin_log_action")) return new Response(JSON.stringify({ ok: true }));
+  if (url.endsWith("/rpc/admin_engagement")) return new Response(JSON.stringify({ active: 2 }));
+  if (url.endsWith("/rpc/admin_adoption_trend")) return new Response("[]");
   if (url.endsWith("/rpc/admin_series")) return new Response(JSON.stringify([{ day: "2026-11-11", users_total: 3, users_new: 1, dau: 1, wau: 1, mau: 1, documents: 0 }, { day: "=HYPERLINK(1)", users_total: 3 }]));
   if (url.endsWith("/rpc/admin_overview")) return new Response(JSON.stringify({ users_total: 11, users_new: 2, users_new_prev: 1, documents_new: 3, documents_new_prev: 0, storage_bytes: 1048576 }));
   if (url.endsWith("/rpc/admin_funnel")) return new Response(JSON.stringify({ account_created: 2, email_verified: 1, signed_in: 1, first_activity: 1 }));
@@ -333,6 +335,22 @@ await test("admin timeouts retry identity and safe reads once, never replay chan
       assert.equal(tries, limit, action);
     }
   } finally { globalThis.fetch = mock; }
+});
+await test("fixed analytics panels preserve comparison dates, cohort overload and authenticated actor", async () => {
+  const request = (panel) => post(admin, tok("owner"), { action: "analytics_panel", panel, from: "2026-11-01", to: "2026-11-08", p_actor: "ignored" });
+  for (const panel of ["acquisition", "trends", "engagement", "adoption"]) {
+    calls = [];
+    const { status, j } = await read(await request(panel));
+    assert.equal(status, 200, panel);
+    const queries = calls.filter((c) => c.url.includes("/rpc/admin_") && !c.url.endsWith("admin_me"));
+    assert.equal(queries.length, ["acquisition", "adoption"].includes(panel) ? 3 : 2);
+    assert.ok(queries.every((c) => c.body.p_actor === PEOPLE[tok("owner")]));
+    if (panel === "adoption") assert.equal(j.data.cohorts[0].size, 3);
+    else assert.ok(queries.some((c) => c.body.p_from === "2026-10-25T00:00:00.000Z" && c.body.p_to === "2026-11-01T00:00:00.000Z"));
+  }
+  calls = [];
+  assert.equal((await request("retention_run")).status, 400);
+  assert.ok(!calls.some((c) => c.url.endsWith("admin_retention_run")));
 });
 await test("analytics gets cohort rows while log retention uses the no-window overload", async () => {
   for (const [weeks, expected] of [[8, 8], [0, 1], [90, 26]]) {

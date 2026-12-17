@@ -88,7 +88,7 @@ async function token() {
 }
 // Only repeat known reads. Even some list pages run maintenance, log access or evaluate alerts.
 const repeatable = new Set([
-  "overview", "activity", "series", "adoption", "adoption_trend", "engagement", "funnel",
+  "analytics_panel", "overview", "activity", "series", "adoption", "adoption_trend", "engagement", "funnel",
   "profile_analytics", "product_overview", "data_overview", "data_quality", "sharing_summary",
   "users", "documents", "errors", "incidents", "uptime", "flags", "support_list", "feedback",
   "work", "content", "announcements", "settings_status", "team", "perm_catalog", "exports",
@@ -125,7 +125,7 @@ function resilientRead(send, signal) {
       pendingBackups++;
       attempt();
     };
-    timer = setTimeout(startBackup, 2200);
+    timer = setTimeout(startBackup, 1400);
     deadline = setTimeout(cancel, 25000);
     attempt();
   }).finally(() => {
@@ -142,7 +142,7 @@ async function api(action, args = {}, { raw = false, signal } = {}) {
   if (!t) { renderGate(); throw new Error("signed_out"); }
   const body = JSON.stringify({ ...args, action });
   const send = async (requestSignal) => {
-    const r = await fetch("/api/admin", { method: "POST", signal: requestSignal, headers: { "content-type": "application/json", authorization: "Bearer " + t }, body });
+    const r = await fetch("/api/admin", { method: "POST", signal: requestSignal, priority: action === "doctors" ? "high" : "auto", headers: { "content-type": "application/json", authorization: "Bearer " + t }, body });
     if (raw && r.ok) return r;
     if (r.ok) return (await r.json()).data;
     const j = await r.json().catch(() => ({}));
@@ -1054,27 +1054,49 @@ function renderActivity(host, a) {
 
 /* Analytics */
 VIEWS.analytics = async (v, seq) => {
-  const p = periodRange(), pp = prevRange(p);
-  const [o, s, sp, f, fp, e, ep, ad, tr, ret] = await Promise.all([api("overview", p), api("series", p), api("series", pp).catch(() => null), api("funnel", p), api("funnel", pp), api("engagement", p), api("engagement", pp), api("adoption", p), api("adoption_trend", { weeks: 12 }), api("retention", { weeks: 8 })]);
-  if (stale(seq)) return;
-  const steps = [["Account created", "account_created"], ["Email confirmed", "email_verified"], ["Signed in", "signed_in"], ["Profile completed", "profile_completed"], ["First record created", "first_record"], ["First document uploaded", "first_file"]];
-  const funnelHtml = f.account_created ? `<div class="funnel">${steps.map(([l, k], i) => { const val = f[k], pv = i ? f[steps[i - 1][1]] : null;
-      return `<div class="step"><div><b>${l}</b><div class="muted">${i ? `${pct(val, pv)} of the previous step` : "Start"}${i && pv - val > 0 ? ` · <span class="drop">${n(pv - val)} dropped off</span>` : ""}</div></div><div class="fb"><div style="width:${(val / f.account_created) * 100}%"></div></div><div style="text-align:right"><b>${n(val)}</b> <span class="muted">${pct(val, f.account_created)}</span><div class="muted" style="font-size:11.5px">previous period: ${n(fp[k])}</div></div></div>`; }).join("")}</div>`
-    : none("No accounts were created in this period, so there is no funnel to show.", "No sign-ups in this period");
+  const p = periodRange();
+  const panels = ["acquisition", "trends", "activation", "engagement", "adoption"];
+  if (!A.quiet || !$("[data-analytics]", v)) {
+    v.innerHTML = panels.map((name) => `<div data-analytics="${name}" aria-busy="true">${skel(120)}</div>`).join("");
+  }
+  const read = (panel) => api("analytics_panel", { panel, from: p.from, to: p.to });
+  const acquisition = read("acquisition"), trends = read("trends");
+  const panel = async (name, requests, render) => {
+    const target = $(`[data-analytics="${name}"]`, v);
+    try {
+      const data = await Promise.all(requests);
+      if (stale(seq)) return;
+      target.innerHTML = render(...data);
+    } catch (err) {
+      if (stale(seq)) return;
+      target.innerHTML = `<p class="callout warn" role="status">${esc(name)} could not be loaded. ${errText(err)} Refresh to retry.</p>`;
+    } finally {
+      if (!stale(seq)) target.removeAttribute("aria-busy");
+    }
+  };
   const kinds = { record: "Record added or changed", file: "File uploaded", dose: "Dose recorded", medicine: "Medicine added or changed", profile: "Profile edited", assistant: "Assistant message", search_performed: "Search", record_exported: "Export" };
-  v.innerHTML = `${section("Acquisition", "Who is signing up")}
+  await Promise.all([
+    panel("acquisition", [acquisition], ({ overview: o, funnel: f, previous: fp }) => `${section("Acquisition", "Who is signing up")}
   <div class="grid kpis">
     ${kpi({ label: "Sign-ups", value: o.users_new, meta: delta(o.users_new, o.users_new_prev) })}
     ${kpi({ label: "Registered accounts", value: o.users_total, meta: delta(o.users_total, o.users_total_prev) })}
     ${f.account_created ? kpi({ label: "Email confirmation rate", display: pct(f.email_verified, f.account_created), meta: `<span class="muted">${n(f.email_verified)} of ${n(f.account_created)} new accounts · previous ${pct(fp.email_verified, fp.account_created)}</span>`, tip: "Of accounts created in the period, the share that confirmed their email." }) : kpi({ label: "Email confirmation rate", state: "insufficient", meta: "No sign-ups in this period." })}
     ${f.account_created ? kpi({ label: "Registration completion", display: pct(f.first_activity, f.account_created), meta: `<span class="muted">reached meaningful activity · previous ${pct(fp.first_activity, fp.account_created)}</span>`, tip: "Of accounts created in the period, the share that did something meaningful." }) : kpi({ label: "Registration completion", state: "insufficient", meta: "No sign-ups in this period." })}
-  </div>
+  </div>`),
+    panel("trends", [trends], ({ series: s, comparison: sp }) => `
   <div class="grid cols-2" style="margin-top:12px">
     ${card("Sign-ups by day", "The dashed line is the previous period", chart(s, [{ key: "users_new", label: "Sign-ups", color: S1, type: "bar" }, ...(sp ? [{ label: "Previous period", color: SG, dash: true, values: alignPrev(sp, "users_new") }] : [])], { ytitle: "Accounts", zeroText: "No sign-ups in this period." }))}
     ${card("Registration growth", "Registered accounts at the end of each day", chart(s, [{ key: "users_total", label: "Registered accounts", color: S1, type: "area" }], { ytitle: "Accounts" }))}
-  </div>
-  ${section("Activation", "From account to first meaningful use, for accounts created in this period. Signing in alone is not activation.")}
-  ${card("Activation funnel", "Account created → email confirmed → signed in → profile completed → first record → first document", funnelHtml, { foot: `Failed sign-up attempts: ${o.events_since ? n(f.signup_failed) : "not measured (the app does not send them)"}` })}
+  </div>`),
+    panel("activation", [acquisition], ({ overview: o, funnel: f, previous: fp }) => {
+      const steps = [["Account created", "account_created"], ["Email confirmed", "email_verified"], ["Signed in", "signed_in"], ["Profile completed", "profile_completed"], ["First record created", "first_record"], ["First document uploaded", "first_file"]];
+      const funnelHtml = f.account_created ? `<div class="funnel">${steps.map(([l, k], i) => { const val = f[k], pv = i ? f[steps[i - 1][1]] : null;
+          return `<div class="step"><div><b>${l}</b><div class="muted">${i ? `${pct(val, pv)} of the previous step` : "Start"}${i && pv - val > 0 ? ` · <span class="drop">${n(pv - val)} dropped off</span>` : ""}</div></div><div class="fb"><div style="width:${(val / f.account_created) * 100}%"></div></div><div style="text-align:right"><b>${n(val)}</b> <span class="muted">${pct(val, f.account_created)}</span><div class="muted" style="font-size:11.5px">previous period: ${n(fp[k])}</div></div></div>`; }).join("")}</div>`
+        : none("No accounts were created in this period, so there is no funnel to show.", "No sign-ups in this period");
+      return `${section("Activation", "From account to first meaningful use, for accounts created in this period. Signing in alone is not activation.")}
+  ${card("Activation funnel", "Account created → email confirmed → signed in → profile completed → first record → first document", funnelHtml, { foot: `Failed sign-up attempts: ${o.events_since ? n(f.signup_failed) : "not measured (the app does not send them)"}` })}`;
+    }),
+    panel("engagement", [read("engagement"), trends], ({ current: e, previous: ep }, { series: s }) => `
   ${section("Engagement", "Meaningful activity only")}
   <div class="grid kpis">
     ${kpi({ label: "Active people", value: e.active, meta: delta(e.active, ep.active) })}
@@ -1085,7 +1107,8 @@ VIEWS.analytics = async (v, seq) => {
   <div class="grid cols-2" style="margin-top:12px">
     ${card("User activity trends", "DAU, WAU and MAU", chart(s, [{ key: "dau", label: "DAU", color: S1 }, { key: "wau", label: "WAU", color: S2 }, { key: "mau", label: "MAU", color: S3 }], { ytitle: "People", zeroText: "Nobody was active in this period." }))}
     ${card("Meaningful actions by kind", "What people did in the period", hbars(Object.entries(e.by_kind).sort((a, b) => b[1] - a[1]).map(([k, c]) => ({ label: kinds[k] || k, value: c }))), { foot: "Sessions and page views are not instrumented: Doctine does not record visits." })}
-  </div>
+  </div>`),
+    panel("adoption", [read("adoption")], ({ adoption: ad, trend: tr, cohorts: ret }) => `
   ${section("Feature adoption", `Of ${n(ad.accounts)} accounts (all are eligible). App-measured features say “Not measured” until measurements arrive.`)}
   <div class="grid cols-2">
     ${card("Adoption by feature", "People who have ever used each feature", hbars(ad.features.map((x) => ({ label: x.label, value: x.ever, unmeasured: !x.measured })), { total: ad.accounts }))}
@@ -1096,7 +1119,8 @@ VIEWS.analytics = async (v, seq) => {
   ${section("Retention", "Weekly sign-up cohorts (IST weeks starting Monday)")}
   ${card("Cohort retention", "Share of each week's new accounts with meaningful activity between day N and day N+7 after sign-up. Cells stay empty until the cohort is old enough.",
     ret.length ? `<div class="tbl-wrap" style="border:1px solid var(--line);border-radius:6px"><table class="heat"><thead><tr><th>Week of</th><th class="num">People</th><th>Day 1</th><th>Day 7</th><th>Day 30</th></tr></thead><tbody>${ret.map((r) => `<tr><td>${esc(dayLabel(r.week))}</td><td class="num">${n(r.size)}</td>${["d1", "d7", "d30"].map((k) => { const el = r[k + "_eligible"], c = r[k]; if (!el) return `<td class="muted">not old enough</td>`; return `<td style="background:rgba(42,98,184,${(0.06 + (c / el) * 0.5).toFixed(2)})"><b>${pct(c, el)}</b><div class="muted" style="font-size:11px">${n(c)} of ${n(el)}</div></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`
-      : stateBox("insufficient", "No sign-ups in the last 8 weeks."))}`;
+      : stateBox("insufficient", "No sign-ups in the last 8 weeks."))}`),
+  ]);
 };
 
 /* Reports */
@@ -1549,9 +1573,11 @@ const DOC_KIND = { registration_certificate: "Registration certificate", degree_
 const docSt = (k) => { const [t, c] = DOC_ST[k] || [k, "none"]; return `<span class="st ${c}">${esc(t)}</span>`; };
 const DQ = { status: "" };
 VIEWS.doctors = async (v, seq) => {
+  // Start the non-repeatable queue read before optional summaries.
+  const queue = api("doctors", { status: DQ.status });
   const sharing = api("sharing_summary").catch(() => null);
   const flags = can("flags.view") ? api("flags").catch(() => null) : null;
-  const d = await api("doctors", { status: DQ.status });
+  const d = await queue;
   if (stale(seq)) return;
   const c = d.counts || {};
 

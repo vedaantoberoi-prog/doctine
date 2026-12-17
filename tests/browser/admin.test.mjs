@@ -155,7 +155,7 @@ function data(action, body) {
     content: { counts: { drafts: 1, in_review: 0, approved: 0, published_30d: 1 }, rows: [{ id: "a3000000-0000-0000-0000-000000000001", type: "release_note", title: "Faster record search", body: "Search now finds records by provider.", status: "draft", clinical: false, updated_at: iso(now), created_at: iso(now), updated_by: "owner@example.test" },
       { id: "a3000000-0000-0000-0000-000000000002", type: "education", title: "Understanding HbA1c", body: "Fictional", status: "approved", clinical: true, clinical_reviewed_at: null, updated_at: iso(now), created_at: iso(now) }] },
     audit: { total: 1, rows: [{ at: iso(now), actor_email: "owner@example.test", actor_role: "founder", action: "flag.set", target_type: "flag", target_id: "ai_assistant", reason: "fictional", outcome: "ok", before: { enabled: false }, after: { enabled: true }, request_id: "abc" }] },
-    incidents: [], announcements: [], exports: [], prefs: { email_alerts: false, min_severity: "warning" }, set_prefs: { ok: true },
+    incidents: [{ id: "12345678-1234-4000-a000-000000000001", title: "Fictional outage", severity: "minor", status: "investigating", timeline: [], started_at: iso(now), updated_at: iso(now) }], announcements: [], exports: [], prefs: { email_alerts: false, min_severity: "warning" }, set_prefs: { ok: true },
     settings_status: { prefs: { email_alerts: false, min_severity: "warning" }, config: { environment: "staging", supabase: true, ai_key: false, email_provider: false, alert_email_to: false, admin_mfa_required: false, rate_limit_secret: true, google_sign_in: false, release: "abc" },
       reports: ["growth", "engagement", "funnel", "adoption", "documents", "storage", "availability", "errors", "admin_activity", "users"].map((k) => ({ key: k, title: k.replace("_", " "), description: "Fictional description" })) },
     security: { denied_24h: 1, denied_recent: [], login_failures_24h: 0, login_failures_by_reason: {}, suspended_accounts: 0, admins_without_mfa: 1 },
@@ -438,6 +438,10 @@ check("18 · the Founder edits a Co-Founder's permissions individually (sent wit
 await pg.click('[data-manage="a0000000-0000-0000-0000-000000000002"]'); await pg.waitForSelector(".drawer #msus"); await pg.click(".drawer #msus"); await pg.waitForSelector("dialog[open]"); await pg.fill("dialog[open] #cr", "fictional suspension"); await pg.click("dialog[open] #co"); await settle(pg);
 check("19 · …and suspends a Co-Founder's access", log.calls.some((c) => c.action === "member_set" && c.status === "suspended" && c.permissions == null));
 await pg.keyboard.press("Escape");
+await go(pg, "#/incidents", "tr[data-id]");
+await pg.press("#view tr[data-id]", "Enter");
+check("Enter opens an incident for keyboard users", !!(await pg.$(".drawer #ied")));
+await pg.click("#dx");
 // support, feedback, bugs, content
 await go(pg, "#/support", "tr[data-sup]");
 check("support: queue figures, trend, privacy reminder, and requests needing a reply", (await text(pg, "#view")).includes("Never ask them to send medical records") && (await text(pg, "#view")).includes("Needs a reply") && !!(await pg.$("#view .chart svg")));
@@ -445,6 +449,17 @@ await pg.click("tr[data-sup]"); await pg.waitForSelector(".drawer .thread");
 check("a support request shows the person's account email (support only) and the thread, internal notes marked", (await text(pg, ".drawer")).includes("asha.sample@example.test") && !!(await pg.$(".drawer .msg.internal")) && (await text(pg, ".drawer")).includes("never available here"));
 await pg.fill(".drawer #sbody", "Please try the email link instead."); await pg.click(".drawer #srep button.primary"); await settle(pg);
 check("replying sends the message (not an internal note)", log.calls.some((c) => c.action === "support_message" && c.internal === false && c.body.startsWith("Please try")));
+await pg.check("#sint");
+check("internal notes have a distinct submit label", (await text(pg, "#srep button")).includes("Save internal note"));
+await pg.fill("#sbody", "Fictional follow-up");
+await pg.evaluate(() => {
+  const form = document.querySelector("#srep");
+  form.requestSubmit();
+  form.requestSubmit();
+  document.querySelector("#dx").click();
+});
+await settle(pg);
+check("a double submit saves one note and a late response keeps the drawer closed", log.calls.filter((c) => c.action === "support_message" && c.internal && c.body === "Fictional follow-up").length === 1 && !(await pg.$(".drawer")));
 await pg.keyboard.press("Escape");
 await go(pg, "#/feedback", "[data-fwork]");
 check("feedback: pseudonymous code instead of the sender, with status and create-item controls", (await text(pg, "#view")).includes("9f3a1c2b") && !(await text(pg, "#view")).includes("@example.test"));
@@ -453,6 +468,13 @@ check("feedback can become a feature request, linked to its source", log.calls.s
 await go(pg, "#/work", "tr[data-w]");
 check("bugs and tasks: open bugs by severity, a 12-week opened/resolved chart, and the list", (await text(pg, "#view")).includes("1 major") && !!(await pg.$("#view .chart svg")) && (await text(pg, "#view")).includes("B-3"));
 await go(pg, "#/content", "tr[data-c]");
+await pg.click('tr[data-c="a3000000-0000-0000-0000-000000000001"]');
+await pg.fill("#cti", "Unsaved change");
+const savesBefore = log.calls.filter((c) => c.action === "content_save").length;
+await pg.click('[data-op="submit"]'); await settle(pg);
+check("unsaved edits cannot submit the older revision", (await text(pg, "#cerr2")).includes("Save the draft") && log.calls.filter((c) => c.action === "content_save").length === savesBefore);
+await pg.keyboard.press("Escape");
+await pg.waitForSelector("dialog #cti", { state: "detached" });
 await pg.click('tr[data-c="a3000000-0000-0000-0000-000000000002"]'); await pg.waitForSelector("dialog[open]");
 check("clinical content shows that it needs a clinical review, with a button to record one", (await text(pg, "dialog[open]")).includes("Not clinically reviewed yet") && !!(await pg.$('dialog[open] [data-op="clinical_review"]')));
 await pg.click('dialog[open] [data-op="publish"]'); await pg.waitForTimeout(200); await pg.click("dialog[open] #co").catch(() => {}); await settle(pg);

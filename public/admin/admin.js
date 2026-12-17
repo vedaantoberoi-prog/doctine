@@ -412,8 +412,8 @@ function renderFilters() {
   f.innerHTML = `<div class="seg" role="group" aria-label="Date range">${keys.map(([k, t]) => `<button data-p="${k}" aria-pressed="${A.period.key === k}">${t}</button>`).join("")}</div>
     ${A.period.key === "custom" ? `<label class="sr" for="pf">From</label><input type="date" id="pf" value="${esc(A.period.from || "")}"><span class="muted">to</span><label class="sr" for="pt">To</label><input type="date" id="pt" value="${esc(A.period.to || "")}"><button class="btn sm" id="papply">Apply</button>` : ""}
     <span class="muted" style="font-size:12px" id="prange">${esc(r.label)} · ${dt(r.from)} → ${dt(r.to)} IST · compared with the previous ${days} day${days === 1 ? "" : "s"}</span>`;
-  $$("[data-p]", f).forEach((b) => b.onclick = () => { A.period = { ...A.period, key: b.dataset.p }; if (b.dataset.p !== "custom") { ls.set("period", A.period); renderFilters(); route(); } else renderFilters(); });
-  const ap = $("#papply"); if (ap) ap.onclick = () => { const from = $("#pf").value, to = $("#pt").value; if (!from || !to || from > to) return toast("Choose a start date on or before the end date.", true); if ((Date.parse(to) - Date.parse(from)) / DAY > 399) return toast("Choose up to 400 days.", true); A.period = { key: "custom", from, to }; ls.set("period", A.period); renderFilters(); route(); };
+  $$("[data-p]", f).forEach((b) => b.onclick = () => { A.period = { ...A.period, key: b.dataset.p }; if (b.dataset.p !== "custom") { DPAGE = AQ.page = 1; ls.set("period", A.period); renderFilters(); route(); } else renderFilters(); });
+  const ap = $("#papply"); if (ap) ap.onclick = () => { const from = $("#pf").value, to = $("#pt").value; if (Date.parse(from + "T00:00:00+05:30") > Date.now()) return toast("The start date cannot be in the future.", true); if (!from || !to || from > to) return toast("Choose a start date on or before the end date.", true); if ((Date.parse(to) - Date.parse(from)) / DAY > 399) return toast("Choose up to 400 days.", true); A.period = { key: "custom", from, to }; DPAGE = AQ.page = 1; ls.set("period", A.period); renderFilters(); route(); };
 }
 // A late save must never paint a different section. A newer filter wins.
 async function reloadView(key, v) {
@@ -828,7 +828,7 @@ VIEWS.ai = async (v, seq) => {
     try { await api("knowledge_set_status", body); toast(status === "approved" ? "Approved." : status === "retired" ? "Retired." : "Back to draft."); await reloadView("ai", v); }
     catch (er) { toast(er.code === "forbidden" ? "Only the Founder can approve or retire medical sources." : ERR[er.code] || "Not changed.", true); } });
   const f = $("#pilot-add", v);
-  if (f) f.onsubmit = async (e) => { e.preventDefault(); const email = f.email.value.trim(); if (!email) return;
+  if (f) f.onsubmit = async (e) => { e.preventDefault(); const email = $("[name=email]", f).value.trim(); if (!email) return;
     const r = await confirmBox(`Add ${esc(email)} as a pilot account?`, "The records assistant will work for this account even while it is switched off for everyone else.", { reason: true, button: "Add" });
     if (r === null) return;
     try { await api("ai_pilot", { op: "add", email, reason: r }); toast("Pilot account added."); await reloadView("ai", v); } catch (er) { toast(er.code === "not_found" ? "No account with that email." : ERR[er.code] || "Not added.", true); } };
@@ -1056,6 +1056,7 @@ VIEWS.users = async (v, seq) => {
   const d = await api("users", args);
   if (stale(seq)) return;
   const pages = Math.max(1, Math.ceil((d.total || 0) / (d.size || UQ.size || 25))), on = (c) => UQ.cols.includes(c);
+  if (UQ.page > pages) { UQ.page = pages; return reloadView("users", v); }
   const sortBtn = (label, asc, desc) => `<button data-sort="${UQ.sort === desc ? asc : desc}" aria-label="Sort by ${label}">${label}${UQ.sort === desc ? " ▼" : UQ.sort === asc ? " ▲" : ""}</button>`;
   const cell = { id: (u) => `<td class="mono" title="${esc(u.id)}">${esc(u.id.slice(0, 8))}</td>`, name: (u) => `<td>${u.name ? esc(u.name) : `<span class="muted">Not given</span>`}</td>`, email: (u) => `<td>${esc(u.email || "(no email)")}</td>`, profile: (u) => profileCell(u.profile_pct, u.sections_done), sections: (u) => `<td class="num">${u.sections_total ? `${n(u.sections_done)}/${n(u.sections_total)}` : "—"}</td>`, incomplete: (u) => `<td class="num">${u.sections_total ? n(u.sections_incomplete) : "—"}</td>`, medicines: (u) => `<td class="num">${n(u.medicines)}</td>`, created_at: (u) => `<td>${dt(u.created_at, false)}</td>`,
     verified: (u) => `<td>${u.email_confirmed_at ? `<span class="st good">Verified</span>` : `<span class="st warn">Not verified</span>`}</td>`, last_sign_in_at: (u) => `<td>${u.last_sign_in_at ? ago(u.last_sign_in_at) : `<span class="muted">Never</span>`}</td>`,
@@ -1087,7 +1088,7 @@ VIEWS.users = async (v, seq) => {
   $$("[data-sort]", v).forEach((b) => b.onclick = () => { UQ.sort = b.dataset.sort; UQ.page = 1; again(); });
   $("#usz").onchange = (e) => { UQ.size = +e.target.value; ls.set("usize", UQ.size); UQ.page = 1; again(); };
   $("#pp").onclick = () => { UQ.page--; again(); }; $("#pn").onclick = () => { UQ.page++; again(); };
-  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openUser(tr.dataset.id); tr.onkeydown = (e) => { if (e.key === "Enter") openUser(tr.dataset.id); }; });
+  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openUser(tr.dataset.id); tr.onkeydown = activateRow; });
   $("#ucols").onclick = (e) => popover(e.currentTarget, `<h4>Show columns</h4>${COLS.map(([k, t]) => `<label style="display:flex;gap:8px;padding:6px 8px;cursor:pointer"><input type="checkbox" data-col="${k}" ${on(k) ? "checked" : ""}> ${t}</label>`).join("")}`, (pop) => {
     $$("[data-col]", pop).forEach((c) => c.onchange = () => { UQ.cols = $$("[data-col]", pop).filter((x) => x.checked).map((x) => x.dataset.col); if (!UQ.cols.length) UQ.cols = ["email"]; ls.set("ucols.v4", UQ.cols); closePop(); again(); });
   });
@@ -1096,6 +1097,32 @@ VIEWS.users = async (v, seq) => {
     try { await download("report", { report: "users", format: "csv", ...r }, "doctine-users.csv"); toast(`Account list downloaded (${args.reg_from ? "registration dates as filtered" : "registered in the last 400 days"}). The export was recorded.`); } catch (e) { toast(ERR[e.code] || "Export failed.", true); }
   };
 };
+// Lock only the current editor. Keep previously disabled permission controls disabled.
+// Opening a drawer focuses its Close button. Consume Enter before focus moves.
+function activateRow(event) {
+  if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.click();
+}
+function singleSave(root, handler) {
+  return async (event) => {
+    event.preventDefault();
+    if (root.hasAttribute("aria-busy")) return;
+    root.setAttribute("aria-busy", "true");
+    const enabled = $$("button:enabled,input:enabled,select:enabled,textarea:enabled", root);
+    enabled.forEach((el) => { el.disabled = true; });
+    try { await handler(event); }
+    finally {
+      root.removeAttribute("aria-busy");
+      enabled.forEach((el) => { el.disabled = false; });
+    }
+  };
+}
+function showEditor(d) {
+  d.addEventListener("close", () => d.remove(), { once: true });
+  document.body.appendChild(d);
+  d.showModal();
+}
 function closeDrawer() { $$(".drawer,.scrim").forEach((e) => e.remove()); }
 function drawer(title, sub = "") {
   closeDrawer();
@@ -1167,11 +1194,11 @@ async function openUser(id) {
       const out = await api(c.a, { id: u.id, reason: r });
       if (out && out.ok === false) toast(out.error === "admin_target_needs_founder" ? "Only the Founder can act on a leadership member's account, and nobody can act on the Founder's." : out.error === "not_on_yourself" ? "You cannot do this to your own account." : out.error === "email_rate_limited" ? "The email provider is limiting emails right now. Try again later." : "That did not complete (" + out.error + ").", true);
       else toast(c.ok);
-      openUser(u.id);
+      if (D.el.isConnected) openUser(u.id);
     } catch (e) { toast(ERR[e.code] || "That did not work. Please try again.", true); }
   });
   const nfm = $("#nf", D.body);
-  if (nfm) nfm.onsubmit = async (e) => { e.preventDefault(); const t = $("#nt", D.body).value.trim(); if (!t) return; try { await api("user_note", { id: u.id, note: t }); toast("Note added."); openUser(u.id); } catch { toast("The note was not saved.", true); } };
+  if (nfm) nfm.onsubmit = singleSave(D.body, async () => { const t = $("#nt", D.body).value.trim(); if (!t) return; try { await api("user_note", { id: u.id, note: t }); toast("Note added."); if (D.el.isConnected) openUser(u.id); } catch { toast("The note was not saved.", true); } });
 }
 function confirmBox(title, desc, { reason = false, danger = false, button = "Confirm", extra = "", reasonLabel = "Reason (recorded in the audit log)", reasonHint = "Why, in a few words. No health details." } = {}) {
   return new Promise((res) => {
@@ -1181,7 +1208,7 @@ function confirmBox(title, desc, { reason = false, danger = false, button = "Con
       <p class="err" id="cerr" role="alert"></p>
       <p class="hint">Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" value="cancel" type="button" id="cc">Cancel</button><button class="btn ${danger ? "danger solid" : "primary"}" value="ok" id="co">${esc(button)}</button></div></form>`;
-    document.body.appendChild(d); d.showModal();
+    showEditor(d);
     const done = (val) => { d.close(); d.remove(); res(val); };
     $("#cc", d).onclick = () => done(null);
     d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
@@ -1197,6 +1224,7 @@ VIEWS.documents = async (v, seq) => {
   if (stale(seq)) return;
   const x = d.summary, ev = !!x.events_since, used = x.storage_limit ? (x.storage_bytes / x.storage_limit) * 100 : 0;
   const pages = Math.max(1, Math.ceil(d.total / 25));
+  if (DPAGE > pages) { DPAGE = pages; return reloadView("documents", v); }
   const kv = (o, unit) => { const e = Object.entries(o || {}); return e.length ? hbars(e.sort((a, b) => b[1] - a[1]).map(([k, c]) => ({ label: k, value: c }))) : none(`No ${unit} in this period.`); };
   const rate = (ok, bad) => (ok + bad ? pct(ok, ok + bad) : null);
   const nm = (label) => kpi({ label, state: "not_measured", meta: "Opt-in app measurement; none received yet." });
@@ -1286,7 +1314,7 @@ VIEWS.errors = async (v, seq) => {
   $$("[data-es]", v).forEach((b) => b.onclick = () => { EF.status = b.dataset.es; reloadView("errors", v); });
   $("#ecat").onchange = (x) => { EF.cat = x.target.value; reloadView("errors", v); };
   $("#eper").onchange = (x) => { EF.period = x.target.value; reloadView("errors", v); };
-  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = (k) => { if (k.key === "Enter") openError(tr.dataset.fp); }; });
+  $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = activateRow; });
 };
 async function openError(fp) {
   const D = drawer("Error");
@@ -1300,7 +1328,7 @@ async function openError(fp) {
     <h4>Stack sample (cleaned)</h4>${g.sample_stack ? `<pre class="stack">${esc(g.sample_stack)}</pre>` : `<p class="hint">No stack was captured for this error.</p>`}
     <p class="hint">Before storage, numbers, quoted text, email addresses, query strings and host names are removed. No account, IP address or page content is kept.</p>
     ${g.history.length ? `<h4>History</h4><ul class="timeline">${g.history.map((x) => `<li><b class="mono">${esc(x.action)}</b><div class="muted">${dt(x.at)} · ${esc(x.by || "")}</div></li>`).join("")}</ul>` : ""}`;
-  $$("[data-s]", D.body).forEach((b) => b.onclick = async () => { try { await api("error_update", { id: fp, status: b.dataset.s }); toast("Updated."); openError(fp); if (A.route === "errors") reloadView("errors", $("#view")); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
+  $$("[data-s]", D.body).forEach((b) => b.onclick = async () => { try { await api("error_update", { id: fp, status: b.dataset.s }); toast("Updated."); if (D.el.isConnected) openError(fp); if (A.route === "errors") reloadView("errors", $("#view")); } catch (e) { toast(ERR[e.code] || "Not updated.", true); } });
 }
 
 /* Incidents */
@@ -1327,7 +1355,7 @@ VIEWS.incidents = async (v, seq) => {
       ${i.id ? "" : `<p class="hint">Creating an incident queues a notice for the next scheduled check (normally every 15 minutes). Minor and major incidents trigger warnings. Critical incidents trigger critical alerts. Email includes severity and reference only, without the title or notes.</p>`}
       <p class="err" id="ierr" role="alert"></p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="ic">Cancel</button><button class="btn primary">Save</button></div></form>`;
-    document.body.appendChild(d); d.showModal(); $("#ic", d).onclick = () => { d.close(); d.remove(); };
+    showEditor(d); $("#ic", d).onclick = () => { d.close(); d.remove(); };
     $("form", d).onsubmit = async (e) => { e.preventDefault();
       const save = $("button.primary", d);
       if (save.disabled) return;
@@ -1336,13 +1364,16 @@ VIEWS.incidents = async (v, seq) => {
       catch (er) { save.disabled = false; $("#ierr", d).innerHTML = errText(er); } };
   };
   const ni = $("#ni"); if (ni) ni.onclick = () => edit();
-  $$("tr.click", v).forEach((tr) => tr.onclick = () => {
-    const i = list.find((x) => x.id === tr.dataset.id); const D = drawer(i.title);
-    D.body.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span class="st ${ST[i.status]}">${esc(i.status)}</span>${can("incidents.manage") ? `<span class="spacer"></span><button class="btn sm" id="ied">Update</button>` : ""}</div>
-      <dl class="dl"><dt>Assigned</dt><dd>${esc(i.assigned_email || "Unassigned")}</dd><dt>Opened</dt><dd>${dt(i.started_at)} by ${esc(i.created_by_email || "—")}</dd><dt>Resolved</dt><dd>${dt(i.resolved_at)}</dd></dl>
-      <h4>Description</h4><p>${esc(i.impact || "—")}</p><h4>Resolution notes</h4><p style="white-space:pre-wrap">${esc(i.notes || "—")}</p>
-      <h4>Timeline</h4><ul class="timeline">${i.timeline.map((x) => `<li><b>${esc(x.status || "")}</b> · <span class="sev ${esc(x.severity || "")}">${esc(x.severity || "")}</span><div>${esc(x.note || "")}</div><div class="muted">${dt(x.at)} · ${esc(x.by || "")}</div></li>`).join("") || "<li class='muted'>No changes recorded.</li>"}</ul>`;
-    const b = $("#ied", D.body); if (b) b.onclick = () => { closeDrawer(); edit(i); };
+  $$("tr.click", v).forEach((tr) => {
+    tr.onkeydown = activateRow;
+    tr.onclick = () => {
+      const i = list.find((x) => x.id === tr.dataset.id); const D = drawer(i.title);
+      D.body.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span class="st ${ST[i.status]}">${esc(i.status)}</span>${can("incidents.manage") ? `<span class="spacer"></span><button class="btn sm" id="ied">Update</button>` : ""}</div>
+        <dl class="dl"><dt>Assigned</dt><dd>${esc(i.assigned_email || "Unassigned")}</dd><dt>Opened</dt><dd>${dt(i.started_at)} by ${esc(i.created_by_email || "—")}</dd><dt>Resolved</dt><dd>${dt(i.resolved_at)}</dd></dl>
+        <h4>Description</h4><p>${esc(i.impact || "—")}</p><h4>Resolution notes</h4><p style="white-space:pre-wrap">${esc(i.notes || "—")}</p>
+        <h4>Timeline</h4><ul class="timeline">${i.timeline.map((x) => `<li><b>${esc(x.status || "")}</b> · <span class="sev ${esc(x.severity || "")}">${esc(x.severity || "")}</span><div>${esc(x.note || "")}</div><div class="muted">${dt(x.at)} · ${esc(x.by || "")}</div></li>`).join("") || "<li class='muted'>No changes recorded.</li>"}</ul>`;
+      const b = $("#ied", D.body); if (b) b.onclick = () => { closeDrawer(); edit(i); };
+    };
   });
 };
 
@@ -1409,12 +1440,12 @@ VIEWS.doctors = async (v, seq) => {
     ${kpi({ id: "d-rej", label: "Not verified or suspended", value: (c.REJECTED || 0) + (c.SUSPENDED || 0) })}
   </div>
   ${sh && sh.available ? `<div class="card" style="margin-top:12px"><div class="card-b"><b>Record sharing use</b> <span class="muted">(how often sharing was used, not whether it is available; counts only; who shared what with whom is never shown here)</span><dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Active shares</dt><dd>${n(sh.active_shares)}</dd><dt>Shares started, last 30 days</dt><dd>${n(sh.shares_30d)}</dd><dt>Stopped by patients, last 30 days</dt><dd>${n(sh.stopped_30d)}</dd><dt>Times doctors opened a shared part, last 30 days</dt><dd>${n(sh.openings_30d)}</dd></dl></div></div>` : ""}
-  <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Status">${[["", "All submitted"], ["DOCUMENTS_SUBMITTED", "Waiting"], ["UNDER_REVIEW", "Under review"], ["VERIFIED", "Verified"], ["REJECTED", "Not verified"], ["SUSPENDED", "Suspended"], ["EXPIRED_REQUIRES_REVERIFICATION", "Expired"], ["NOT_STARTED", "Drafts"]].map(([k, t]) => `<button data-ds="${k}" aria-pressed="${DQ.status === k}">${t}</button>`).join("")}</div></div>
+  <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Status">${[["", "All submitted"], ["DOCUMENTS_SUBMITTED", "Waiting"], ["UNDER_REVIEW", "Under review"], ["INFO_REQUIRED", "More information needed"], ["VERIFIED", "Verified"], ["REJECTED", "Not verified"], ["SUSPENDED", "Suspended"], ["EXPIRED_REQUIRES_REVERIFICATION", "Expired"], ["NOT_STARTED", "Drafts"]].map(([k, t]) => `<button data-ds="${k}" aria-pressed="${DQ.status === k}">${t}</button>`).join("")}</div></div>
   ${d.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Doctor</th><th>Council</th><th>Specialties</th><th>Status</th><th class="num">Files</th><th>Submitted</th></tr></thead><tbody>${d.items.map((r) => `<tr class="click" data-doc="${esc(r.user_id)}" tabindex="0"><td><b>${esc(r.full_name || "(no name yet)")}</b><div class="muted">${esc(r.email || "")}</div></td><td>${esc(r.registration_council || "—")}</td><td>${esc((r.specialties || []).join(", ") || "—")}</td><td>${docSt(r.status)}${r.status === "VERIFIED" && r.expires_at ? `<div class="muted">until ${dt(r.expires_at, false)}</div>` : ""}</td><td class="num">${n(r.documents)}</td><td>${r.submitted_at ? ago(r.submitted_at) : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none(DQ.status ? "No applications with this status." : "No doctor has submitted an application yet.", "No applications")}</div>`}</div>`;
   const again = () => reloadView("doctors", v);
   $$("[data-ds]", v).forEach((b) => b.onclick = () => { DQ.status = b.dataset.ds; again(); });
-  $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = (e) => { if (e.key === "Enter") openDoctor(tr.dataset.doc, again); }; });
+  $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = activateRow; });
 };
 // Interest list (website forms): doctors registering interest, and people asking to hear when consultations open.
 // Read-only; every read is logged in the audit log. An entry is not an application and never makes anyone verified.
@@ -1464,7 +1495,7 @@ async function openDoctor(id, after) {
       if (r === null) return; payload = { reason: r };
     }
     if (!payload) return;
-    try { await api("doctor_set_status", { id: p.user_id, to, ...payload }); toast("Updated."); openDoctor(p.user_id, after); if (after) after(); }
+    try { await api("doctor_set_status", { id: p.user_id, to, ...payload }); toast("Updated."); if (D.el.isConnected) openDoctor(p.user_id, after); if (after) after(); }
     catch (e) { toast(e.code === "invalid" ? "Not accepted: check the reason (10+ characters) and, for a verification, every evidence item." : e.code === "forbidden" ? "Your permissions don't allow this (or it's your own application)." : ERR[e.code] || "Not changed.", true); }
   });
 }
@@ -1500,7 +1531,7 @@ function verifyBox(p) {
       <label class="f" for="vnotes">Notes (optional)</label><textarea id="vnotes" maxlength="1000" placeholder="Anything a later reviewer should know. No patient details."></textarea>
       <p class="err" id="verr" role="alert"></p><p class="hint">Verification lasts 12 months; the next review is due then. Acting as ${esc(A.me.email)} (${esc(A.me.title || A.me.role)}).</p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="vc">Cancel</button><button class="btn primary" id="vo">Verify</button></div></form>`;
-    document.body.appendChild(d); d.showModal();
+    showEditor(d);
     const done = (val) => { d.close(); d.remove(); res(val); };
     $("#vc", d).onclick = () => done(null);
     d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
@@ -1616,16 +1647,16 @@ VIEWS.announcements = async (v, seq) => {
       <p class="err" id="aerr" role="alert"></p>
       ${can("content.publish") ? "" : `<p class="hint">You can save drafts. Publishing needs the publish permission from the Founder.</p>`}
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="ac">Cancel</button>${a.id && a.status === "published" && can("content.publish") ? `<button class="btn" type="button" data-s="archived">Unpublish</button>` : ""}${a.status !== "published" ? `<button class="btn" type="button" data-s="draft">Save draft</button>` : ""}${can("content.publish") ? `<button class="btn primary" type="button" data-s="published">Publish</button>` : ""}</div></form>`;
-    document.body.appendChild(d); d.showModal();
+    showEditor(d);
     const pv = () => { $("#apv", d).innerHTML = `<div class="callout ${$("#ak", d).value === "maintenance" ? "warn" : ""}"><span><b>${esc($("#at", d).value || "Title")}</b>${$("#ab", d).value ? " " + esc($("#ab", d).value) : ""}</span></div>`; };
     pv(); d.addEventListener("input", pv); d.addEventListener("change", pv);
     $("#ac", d).onclick = () => { d.close(); d.remove(); };
-    $$("[data-s]", d).forEach((b) => b.onclick = async () => {
+    $$("[data-s]", d).forEach((b) => b.onclick = singleSave(d, async () => {
       if (!$("#at", d).value.trim()) { $("#aerr", d).textContent = "Add a title."; return; }
       if ($("#as", d).value && $("#ae", d).value && $("#ae", d).value <= $("#as", d).value) { $("#aerr", d).textContent = "The end must be after the start."; return; }
       try { await api("announcement_save", { data: { id: a.id, kind: $("#ak", d).value, audience: $("#aa", d).value, title: $("#at", d).value, body: $("#ab", d).value, status: b.dataset.s, starts_at: fromLocal($("#as", d).value), ends_at: fromLocal($("#ae", d).value) } }); d.close(); d.remove(); toast(b.dataset.s === "published" ? "Published." : b.dataset.s === "archived" ? "Unpublished." : "Draft saved."); reloadView("announcements", v); }
       catch (e) { $("#aerr", d).innerHTML = errText(e); }
-    });
+    }));
   };
   const na = $("#na"); if (na) na.onclick = () => edit();
   $$("[data-id]", v).forEach((b) => b.onclick = () => edit(list.find((x) => x.id === b.dataset.id)));
@@ -1672,7 +1703,7 @@ VIEWS.team = async (v, seq) => {
       <label class="f" for="tir">Reason (recorded in the audit log)</label><textarea id="tir" maxlength="500" placeholder="For example: joining as product lead"></textarea>
       <p class="err" id="terr" role="alert"></p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="x2">Cancel</button><button class="btn primary">Send invitation</button></div></form>`;
-    document.body.appendChild(d); d.showModal(); bindPresets(d, cat); $("#x2", d).onclick = () => { d.close(); d.remove(); };
+    showEditor(d); bindPresets(d, cat); $("#x2", d).onclick = () => { d.close(); d.remove(); };
     $("form", d).onsubmit = async (e) => {
       e.preventDefault(); const email = $("#te", d).value.trim(), reason = $("#tir", d).value.trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("#terr", d).textContent = "Enter an email address."; return; }
@@ -1703,7 +1734,7 @@ VIEWS.team = async (v, seq) => {
       const r = await confirmBox(title, esc(m.email), { reason: true, danger, button: "Confirm" }); if (r === null) return;
       try { const out = await api("member_set", { id: m.user_id, status, permissions, reason: r });
         if (out && out.ok === false) return toast(out.error === "founder_protected" ? "The Founder cannot be changed." : out.error === "not_on_yourself" ? "You cannot change your own membership." : "Not changed.", true);
-        toast("Saved. It applies on their next request."); closeDrawer(); reload(); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
+        toast("Saved. It applies on their next request."); if (D.el.isConnected) closeDrawer(); reload(); } catch (e) { toast(ERR[e.code] || "Not changed.", true); }
     };
     $("#msave", D.body).onclick = () => set(m.status, "Save these permissions?", false, readPerms(D.body));
     const su = $("#msus", D.body); if (su) su.onclick = () => set("suspended", "Suspend this Co-Founder's access?", true, null);
@@ -1747,6 +1778,7 @@ VIEWS.support = async (v, seq) => {
   const p = periodRange();
   const [d, po] = await Promise.all([api("support_list", SQ), api("product_overview", p).catch(() => null)]); if (stale(seq)) return;
   const c = d.counts, s = po && po.support, pages = Math.max(1, Math.ceil((d.total || 0) / 25));
+  if (SQ.page > pages) { SQ.page = pages; return reloadView("support", v); }
   v.innerHTML = `<div class="callout" style="margin-bottom:12px">${ic("info")}<span>People write in from the app (Settings → Help and feedback). Never ask them to send medical records, results or prescriptions here: support can help without them. Opening a request is recorded in the audit log.</span></div>
   <div class="grid kpis">
     ${kpi({ id: "s-new", label: "New requests", value: c.new, meta: `<span class="muted">not yet opened by the team</span>` })}
@@ -1764,7 +1796,7 @@ VIEWS.support = async (v, seq) => {
   $$("[data-ss]", v).forEach((b) => b.onclick = () => { SQ.status = b.dataset.ss; SQ.page = 1; again(); });
   $("#smine").onchange = (e) => { SQ.mine = e.target.checked; SQ.page = 1; again(); };
   const pp = $("#sp"), pn = $("#sn"); if (pp) pp.onclick = () => { SQ.page--; again(); }; if (pn) pn.onclick = () => { SQ.page++; again(); };
-  $$("tr[data-sup]", v).forEach((tr) => { tr.onclick = () => openSupport(tr.dataset.sup, again); tr.onkeydown = (e) => { if (e.key === "Enter") openSupport(tr.dataset.sup, again); }; });
+  $$("tr[data-sup]", v).forEach((tr) => { tr.onclick = () => openSupport(tr.dataset.sup, again); tr.onkeydown = activateRow; });
 };
 async function openSupport(id, after) {
   const D = drawer("Support request");
@@ -1783,16 +1815,30 @@ async function openSupport(id, after) {
       <div class="row" style="margin-top:6px"><label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="sint"> Internal note (the person never sees it)</label><span class="spacer"></span><button class="btn sm primary">Send</button></div></form>` : `<p class="hint">Your permissions allow reading support requests, not replying.</p>`}
     <p class="hint">First response ${q.first_response_at ? dt(q.first_response_at) : "not yet"}${q.resolved_at ? ` · resolved ${dt(q.resolved_at)}` : ""}.</p>`;
   const acc = $("#sacc", D.body); if (acc) acc.onclick = () => openUser(q.requester.id);
-  const sv = $("#ssave", D.body); if (sv) sv.onclick = async () => {
+  const sv = $("#ssave", D.body); if (sv) sv.onclick = singleSave(D.body, async () => {
     const data = {}; const a = $("#sst", D.body), b = $("#spr", D.body), c = $("#sas", D.body);
     if (a && a.value !== q.status) data.status = a.value; if (b && b.value !== q.priority) data.priority = b.value; if (c && c.value.trim() !== (q.assigned_email || "")) data.assigned_email = c.value.trim();
     if (!Object.keys(data).length) return toast("Nothing changed.");
-    try { await api("support_update", { id, data }); toast("Saved."); openSupport(id, after); if (after) after(); } catch (e) { toast(e.code === "invalid" ? "Assign only to a leadership member who can reply to support." : ERR[e.code] || "Not saved.", true); }
-  };
-  const f = $("#srep", D.body); if (f) f.onsubmit = async (e) => {
-    e.preventDefault(); const body = $("#sbody", D.body).value.trim(); if (!body) return;
-    try { await api("support_message", { id, body, internal: $("#sint", D.body).checked }); toast($("#sint", D.body).checked ? "Note added." : "Reply sent. It appears in their app."); openSupport(id, after); if (after) after(); } catch (er) { toast(ERR[er.code] || "Not sent.", true); }
-  };
+    try { await api("support_update", { id, data }); toast("Saved."); Object.assign(q, data); if (D.el.isConnected && !$("#sbody", D.body)?.value) openSupport(id, after); if (after) after(); } catch (e) { toast(e.code === "invalid" ? "Assign only to a leadership member who can reply to support." : ERR[e.code] || "Not saved.", true); }
+  });
+  const f = $("#srep", D.body);
+  if (f) {
+    const internal = $("#sint", f), field = $("#sbody", f);
+    internal.onchange = () => {
+      $("button", f).textContent = internal.checked ? "Save internal note" : "Send";
+      $("label[for=sbody]", f).textContent = internal.checked ? "Internal note" : "Reply";
+    };
+    f.onsubmit = singleSave(D.body, async () => {
+      const body = field.value.trim(), note = internal.checked;
+      if (!body) return toast("Enter a message first.", true);
+      try {
+        await api("support_message", { id, body, internal: note });
+        toast(note ? "Note added." : "Reply sent. It appears in their app.");
+        if (D.el.isConnected) openSupport(id, after);
+        if (after) after();
+      } catch (er) { toast(ERR[er.code] || "Not sent.", true); }
+    });
+  }
 }
 
 /* Product feedback (pseudonymous) */
@@ -1801,6 +1847,7 @@ const FQ = { status: "", kind: "", page: 1 };
 VIEWS.feedback = async (v, seq) => {
   const d = await api("feedback", FQ); if (stale(seq)) return;
   const c = d.counts, manage = can("feedback.manage"), pages = Math.max(1, Math.ceil((d.total || 0) / 25));
+  if (FQ.page > pages) { FQ.page = pages; return reloadView("feedback", v); }
   v.innerHTML = `<p class="lead">Feedback people send from the app. Shown with a short code instead of who sent it.</p>
   <div class="grid kpis">${kpi({ label: "New", value: c.new })}${kpi({ label: "Received in the last 7 days", value: c.last_7d })}${Object.entries(FB_KIND).slice(0, 2).map(([k, t]) => kpi({ label: t + "s", value: (c.by_kind || {})[k] || 0 })).join("")}</div>
   <div class="card" style="margin-top:12px"><div class="toolbar"><label class="sr" for="fst">Status</label><select id="fst"><option value="">All statuses</option>${Object.entries(FB_ST).map(([k, [t]]) => `<option value="${k}" ${FQ.status === k ? "selected" : ""}>${t}</option>`).join("")}</select>
@@ -1813,7 +1860,7 @@ VIEWS.feedback = async (v, seq) => {
   const again = () => reloadView("feedback", v);
   $("#fst").onchange = (e) => { FQ.status = e.target.value; FQ.page = 1; again(); }; $("#fki").onchange = (e) => { FQ.kind = e.target.value; FQ.page = 1; again(); };
   const a = $("#fp"), b = $("#fn"); if (a) a.onclick = () => { FQ.page--; again(); }; if (b) b.onclick = () => { FQ.page++; again(); };
-  $$("[data-fst]", v).forEach((sel) => sel.onchange = async () => { try { await api("feedback_update", { id: sel.dataset.fst, status: sel.value }); toast("Status saved."); } catch (e) { toast(ERR[e.code] || "Not saved.", true); again(); } });
+  $$("[data-fst]", v).forEach((sel) => sel.onchange = async () => { try { await api("feedback_update", { id: sel.dataset.fst, status: sel.value }); toast("Status saved."); again(); } catch (e) { toast(ERR[e.code] || "Not saved.", true); again(); } });
   $$("[data-fwork]", v).forEach((btn) => btn.onclick = () => { const f = d.rows.find((x) => x.id === btn.dataset.fwork); editWork({ type: f.kind === "problem" && can("bugs.manage") ? "bug" : "feature", title: f.body.slice(0, 80), description: "From feedback " + f.account + ": " + f.body, source_feedback: f.id }, again); });
 };
 
@@ -1838,7 +1885,7 @@ VIEWS.work = async (v, seq) => {
   const again = () => reloadView("work", v);
   $$("[data-wt]", v).forEach((b) => b.onclick = () => { WQ.type = b.dataset.wt; again(); }); $("#wst").onchange = (e) => { WQ.status = e.target.value; again(); };
   const nb = $("#wnew"); if (nb) nb.onclick = () => editWork({ type: can("bugs.manage") ? "bug" : "feature" }, again);
-  $$("tr[data-w]", v).forEach((tr) => { const open = () => editWork(d.rows.find((x) => x.id === tr.dataset.w), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
+  $$("tr[data-w]", v).forEach((tr) => { const open = () => editWork(d.rows.find((x) => x.id === tr.dataset.w), again); tr.onclick = open; tr.onkeydown = activateRow; });
 };
 function editWork(w, after) {
   const manage = can(w.type === "bug" ? "bugs.manage" : "feedback.manage") || (!w.id && (can("bugs.manage") || can("feedback.manage")));
@@ -1855,15 +1902,15 @@ function editWork(w, after) {
     ${w.id ? `<p class="hint">Created by ${esc(w.created_by || "—")} ${dt(w.created_at)}${w.resolved_at ? " · resolved " + dt(w.resolved_at) : ""}.</p>` : ""}
     <p class="err" id="werr" role="alert"></p>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="wx">${manage ? "Cancel" : "Close"}</button>${manage ? `<button class="btn primary">Save</button>` : ""}</div></form>`;
-  document.body.appendChild(d); d.showModal();
+  showEditor(d);
   const sevShow = () => { $("#wsevw", d).style.display = $("#wty", d).value === "bug" ? "" : "none"; }; sevShow(); $("#wty", d).onchange = sevShow;
   if (!manage) $$("input,select,textarea", d).forEach((x) => { x.disabled = true; });
   $("#wx", d).onclick = () => { d.close(); d.remove(); };
-  $("form", d).onsubmit = async (e) => {
-    e.preventDefault(); const title = $("#wti", d).value.trim(); if (title.length < 3) { $("#werr", d).textContent = "Give it a title."; return; }
+  $("form", d).onsubmit = singleSave(d, async () => {
+    const title = $("#wti", d).value.trim(); if (title.length < 3) { $("#werr", d).textContent = "Give it a title."; return; }
     const data = { id: w.id, type: $("#wty", d).value, title, description: $("#wde", d).value, status: $("#wss", d).value, priority: $("#wpr", d).value, severity: $("#wty", d).value === "bug" ? $("#wsv", d).value : "", category: $("#wca", d).value, assigned_email: $("#was", d).value.trim(), source_feedback: w.source_feedback };
     try { await api("work_save", { data }); d.close(); d.remove(); toast("Saved."); if (after) after(); } catch (er) { $("#werr", d).innerHTML = er.code === "invalid" ? "Check the details: the assignee must be an active leadership member." : errText(er); }
-  };
+  });
 }
 
 /* Content and release notes: drafting is separate from publishing; clinical content needs a recorded clinical review */
@@ -1882,7 +1929,7 @@ VIEWS.content = async (v, seq) => {
   const again = () => reloadView("content", v);
   $$("[data-ct]", v).forEach((b) => b.onclick = () => { CTYPE = b.dataset.ct; again(); });
   const nb = $("#cnew"); if (nb) nb.onclick = () => editContent({ type: CTYPE || (can("releases.view") ? "release_note" : "help_article"), status: "draft" }, again);
-  $$("tr[data-c]", v).forEach((tr) => { const open = () => editContent(d.rows.find((x) => x.id === tr.dataset.c), again); tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
+  $$("tr[data-c]", v).forEach((tr) => { const open = () => editContent(d.rows.find((x) => x.id === tr.dataset.c), again); tr.onclick = open; tr.onkeydown = activateRow; });
 };
 function editContent(x, after) {
   const edit = can("content.edit") && x.status !== "published", pub = can(pubPerm(x.type)), clin = can("content.clinical_review");
@@ -1903,17 +1950,24 @@ function editContent(x, after) {
       ${x.id && pub && x.status !== "published" && x.status !== "archived" ? btn("publish", "Publish", "primary") : ""}
       ${x.id && pub && x.status === "published" ? btn("unpublish", "Unpublish") : ""}
       ${x.id && can("content.edit") && x.status !== "archived" && (x.status !== "published" || pub) ? btn("archive", "Archive", "ghost") : ""}</div></form>`;
-  document.body.appendChild(d); d.showModal();
+  showEditor(d);
   $("#cx", d).onclick = () => { d.close(); d.remove(); };
-  $$("[data-op]", d).forEach((b) => b.onclick = async () => {
+  const snapshot = () => JSON.stringify([$("#cti", d).value, $("#cbo", d).value, $("#ccl", d).checked]);
+  const original = snapshot();
+  $("form", d).onsubmit = (e) => { e.preventDefault(); $("[data-op=save]", d)?.click(); };
+  $$("[data-op]", d).forEach((b) => b.onclick = singleSave(d, async () => {
     const op = b.dataset.op, data = { id: x.id };
+    if (op !== "save" && snapshot() !== original) {
+      $("#cerr2", d).textContent = "Save the draft first or reopen the saved version before changing its status.";
+      return;
+    }
     if (op === "save") { Object.assign(data, { type: x.id ? x.type : $("#cty", d).value, title: $("#cti", d).value.trim(), body: $("#cbo", d).value, clinical: $("#ccl", d).checked }); if (data.title.length < 3) { $("#cerr2", d).textContent = "Give it a title."; return; } }
     if (op === "clinical_review") { const note = await confirmBox("Record a clinical review", "Confirm that a qualified clinician has reviewed this text.", { reason: true, reasonLabel: "Reviewer's name and qualification", reasonHint: "For example: Dr A. Name, MBBS, MD (Medicine)", button: "Record review" }); if (note === null) return; data.clinical_note = note; }
     if (["publish", "unpublish"].includes(op) && (await confirmBox(op === "publish" ? "Publish this?" : "Unpublish this?", op === "publish" && x.type === "release_note" ? "It will appear in the app under What's new." : "", { button: op === "publish" ? "Publish" : "Unpublish" })) === null) return;
     try { const out = await api("content_save", { data, op }); if (out && out.ok === false) { $("#cerr2", d).textContent = out.error === "clinical_review_required" ? "Clinical content needs a recorded clinical review before it can be published." : "Not saved."; return; }
       d.close(); d.remove(); toast({ save: "Draft saved.", submit: "Submitted for review.", clinical_review: "Clinical review recorded.", approve: "Approved.", publish: "Published.", unpublish: "Unpublished.", archive: "Archived." }[op]); if (after) after(); }
     catch (er) { $("#cerr2", d).innerHTML = er.code === "forbidden" ? "Your permissions don't include this step." : errText(er); }
-  });
+  }));
 }
 
 /* Audit log */
@@ -1922,6 +1976,7 @@ VIEWS.audit = async (v, seq) => {
   const p = periodRange();
   const d = await api("audit", { ...AQ, from: p.from, to: p.to, size: 50 }); if (stale(seq)) return;
   const pages = Math.max(1, Math.ceil(d.total / 50));
+  if (AQ.page > pages) { AQ.page = pages; return reloadView("audit", v); }
   v.innerHTML = `<div class="card"><form class="toolbar" id="af"><label class="sr" for="aa">Administrator</label><input id="aa" type="search" placeholder="Administrator email" value="${esc(AQ.admin)}">
     <label class="sr" for="ac2">Action</label><select id="ac2">${[["", "All actions"], ["user.", "Accounts"], ["flag.", "Switches"], ["maintenance.", "Maintenance"], ["member.", "Leadership and permissions"], ["invite.", "Invitations"], ["console.", "Console sign-in and sign-out"], ["support.", "Support"], ["feedback.", "Feedback"], ["work.", "Bugs and tasks"], ["content.", "Content and releases"], ["team.", "Team (before Founder/Co-Founder)"], ["announcement.", "Announcements"], ["incident.", "Incidents"], ["alert.", "Alerts"], ["error.", "Errors"], ["report.", "Exports"], ["prefs.", "Preferences"], ["denied:", "Refused requests"]].map(([k, t]) => `<option value="${k}" ${AQ.filter_action === k ? "selected" : ""}>${t}</option>`).join("")}</select>
     <label class="sr" for="at2">Resource</label><input id="at2" type="search" placeholder="Resource id" value="${esc(AQ.target)}"><button class="btn sm primary">Filter</button>
@@ -2004,7 +2059,7 @@ VIEWS.settings = async (v, seq) => {
   const mf = $("#mf"); if (mf) mf.onclick = () => renderMfa();
   $("#so2").onclick = signOut;
   const pe = $("#pe"); if (pe) pe.onclick = () => pe.setAttribute("aria-checked", pe.getAttribute("aria-checked") !== "true");
-  const ps = $("#psave"); if (ps) ps.onclick = async () => { try { await api("set_prefs", { email_alerts: pe.getAttribute("aria-checked") === "true", min_severity: $("#psev").value }); toast("Preferences saved."); reloadView("settings", v); } catch (e) { toast(ERR[e.code] || "Not saved.", true); } };
+  const ps = $("#psave"); if (ps) ps.onclick = singleSave(ps.parentElement.parentElement, async () => { try { await api("set_prefs", { email_alerts: pe.getAttribute("aria-checked") === "true", min_severity: $("#psev").value }); toast("Preferences saved."); await reloadView("settings", v); } catch (e) { toast(ERR[e.code] || "Not saved.", true); } });
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

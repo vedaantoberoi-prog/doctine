@@ -76,11 +76,20 @@ function periodRange(p = A.period) {
 const prevRange = (r) => { const len = Date.parse(r.to) - Date.parse(r.from); return { from: new Date(Date.parse(r.from) - len).toISOString(), to: r.from }; };
 
 /* ───────────────────────── server ───────────────────────── */
-async function token() { const { data } = await A.sb.auth.getSession(); A.session = data.session; return data.session && data.session.access_token; }
-async function api(action, args = {}, { raw = false } = {}) {
+// Concurrent panels share only an in-flight session lookup. Never cache a resolved token.
+const sessions = new WeakMap();
+async function token() {
+  const client = A.sb;
+  if (!sessions.has(client)) sessions.set(client, client.auth.getSession().finally(() => sessions.delete(client)));
+  const { data } = await sessions.get(client);
+  if (A.sb !== client) throw new Error("signed_out");
+  A.session = data.session;
+  return data.session && data.session.access_token;
+}
+async function api(action, args = {}, { raw = false, signal } = {}) {
   const t = await token();
   if (!t) { renderGate(); throw new Error("signed_out"); }
-  const r = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + t }, body: JSON.stringify({ action, ...args }) });
+  const r = await fetch("/api/admin", { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + t }, body: JSON.stringify({ action, ...args }) });
   if (raw && r.ok) return r;
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -428,6 +437,7 @@ async function reloadView(key, v) {
   } finally { if (A.loading === seq) A.loading = null; }
 }
 async function route() {
+  stopAiReads();
   closeDrawer(); closePop();
   A.liveAt = null;
   A.loading = null;
@@ -742,49 +752,95 @@ function releaseSection(r, pc, k, a, dl, ver) {
 }
 
 /* AI infrastructure: configuration of the Intelligence Orchestrator only (lib/orchestrator/info.mjs). No health data. */
+let aiReads;
+function stopAiReads() {
+  if (aiReads) aiReads.abort();
+  aiReads = null;
+}
 VIEWS.ai = async (v, seq) => {
-  if (!A.quiet) v.innerHTML = skel(200);
-  const [act, kn, rs, dq, sj, rt] = await Promise.all([api("ai_activity", { hours: 24 }).catch(() => ({ available: false })), api("knowledge").catch(() => ({ available: false, provider: "none" })),
-    api("release_status").catch(() => null), can("analytics.view") ? api("data_quality", { days: 30 }).catch(() => ({ available: false, loadFailed: true })) : null,
-    can("health.view") ? api("scan_jobs", { hours: 24 }).catch(() => ({ available: false, loadFailed: true })) : null, can("security.view") ? api("retention").catch(() => ({ available: false, loadFailed: true })) : null]);
-  const [d, tr, pl, gs, pc, ver] = await Promise.all([api("ai_infrastructure"), api("ai_traces", { days: 7 }).catch(() => ({ available: false })), can("ai.manage") ? api("ai_pilot", { op: "list" }).catch(() => null) : null, can("ai.manage") ? api("guardian_summary").catch(() => null) : null, api("ai_provider_check").catch(() => null),
-    fetch("/version.json", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
-  if (stale(seq)) return;
+  stopAiReads();
+  const controller = aiReads = new AbortController();
+  const { signal } = controller;
+  const read = (action, args) => api(action, args, { signal });
+  const manage = can("ai.manage");
+  const labels = {
+    activity: "Assistant activity", sources: "Medical sources", release: "Release readiness",
+    operations: "Data operations", config: "Configuration", provider: "Provider history",
+    traces: "Request traces", ...(manage ? { pilot: "Pilot accounts", guardian: "Guardian" } : {}),
+    models: "Models and tools",
+  };
+  const quiet = A.quiet && !!$("[data-ai-panel]", v);
+  if (!quiet) {
+    v.innerHTML = `<p class="lead">The assistant on this site: how it is answering right now, where its health context and medical sources come from, what a release still needs, and how it is set up. Pilot account emails are visible to authorised administrators. Health records and conversation text are excluded.</p>
+      ${Object.entries(labels).map(([id, label]) => `<div data-ai-panel="${id}" aria-busy="true"><p class="muted">Loading ${label}…</p></div>`).join("")}`;
+  }
+  const panel = async (id, requests, render) => {
+    const root = $(`[data-ai-panel="${id}"]`, v);
+    try {
+      const values = await Promise.all(requests);
+      if (stale(seq) || !root.isConnected) return;
+      if (quiet && (root.contains(document.activeElement) || $$("input", root).some((el) => el.value !== el.defaultValue))) return;
+      root.innerHTML = render(...values);
+      bindAiControls(root, v);
+    } catch {
+      if (!stale(seq) && root.isConnected && !(quiet && root.querySelector("input"))) {
+        root.innerHTML = `<p class="callout warn" role="status">${labels[id]} could not be loaded. Refresh to retry.</p>`;
+      }
+    } finally {
+      if (!stale(seq)) root.removeAttribute("aria-busy");
+    }
+  };
   const dl = (rows) => `<dl class="dl" style="grid-template-columns:1fr auto;gap:5px 8px">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
   const onoff = (b) => (b ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
   const levels = ["Read", "Draft", "Request", "Execute after confirmation", "Human only"];
-  v.innerHTML = `<p class="lead">The assistant on this site: how it is answering right now, where its health context and medical sources come from, what a release still needs, and how it is set up. Pilot account emails are visible to authorised administrators. Health records and conversation text are excluded.</p>
-  ${activitySection(act, dl)}
-  ${knowledgeSection(kn, dl)}
-  ${releaseSection(rs, pc, kn, act, dl, ver)}
-  ${dataOpsSection(dq, sj, rt, dl)}
+  // Start independent reads together. Reuse the same responses in the release panel.
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  const info = read("ai_infrastructure"), activity = read("ai_activity", { hours: 24 });
+  const knowledge = read("knowledge"), provider = read("ai_provider_check");
+  const version = fetch("/version.json", { cache: "no-store", signal }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const optional = (permission, action, args) => can(permission)
+    ? read(action, args).catch(() => ({ available: false, loadFailed: true })) : null;
+  try {
+    await Promise.all([
+      panel("activity", [activity], (act) => activitySection(act, dl)),
+      panel("sources", [knowledge], (kn) => knowledgeSection(kn, dl)),
+      panel("release", [read("release_status"), provider.catch(() => null), knowledge, activity, version],
+        (rs, pc, kn, act, ver) => releaseSection(rs, pc, kn, act, dl, ver)),
+      panel("operations", [optional("analytics.view", "data_quality", { days: 30 }),
+        optional("health.view", "scan_jobs", { hours: 24 }), optional("security.view", "retention")],
+        (dq, sj, rt) => dataOpsSection(dq, sj, rt, dl)),
+      panel("provider", [provider], (pc) => providerCheckSection(pc, dl)),
+      panel("config", [info], (d) => `
   ${section("Configuration")}
   <div class="grid cols-3">
     ${card("Policy", "Rules and prompts, versioned with the code", dl([["Version", `<span class="mono">${esc(d.policy.version)}</span>`], ["Content hash", `<span class="mono">${esc(d.policy.hash)}</span>`], ["Status", esc(d.policy.status)]]))}
     ${card("Switches", esc(d.switches.note), dl([["AI assistant", onoff(d.switches.ai_assistant)], ["Records gateway", onoff(d.switches.ai_gateway)], ["Orchestrated assistant", onoff(d.switches.ai_orchestrator)]]))}
     ${card("Provider", "The key itself is never shown", dl([["Provider", esc(d.provider.name)], ["Key on the server", d.provider.key_configured ? `<span class="st good">Configured</span>` : `<span class="st none">Not configured</span>`], ["Write tools", d.write_tools_enabled ? `<span class="st warn">Enabled</span>` : `<span class="st none">None enabled</span>`]]))}
-  </div>
-  ${providerCheckSection(pc, dl)}
+  </div>`),
+      panel("traces", [read("ai_traces", { days: 7 })], (tr) => `
   ${section("Last 7 days", tr.available ? "One row per request to the records assistant: outcome, route, timing, tokens. No person, question or record is stored." : "")}
   ${!tr.available ? `<div class="card"><div class="card-b"><p class="muted">Request traces aren't stored on this site yet (migration 20261123050000_ai_traces). Traces are still written to the server logs.</p></div></div>`
-    : !tr.total ? `<div class="card"><div class="card-b"><p class="muted">No requests in the last 7 days. The assistant is ${d.switches.ai_orchestrator ? "on" : "switched off"}.</p></div></div>`
+    : !tr.total ? `<div class="card"><div class="card-b"><p class="muted">No requests in the last 7 days.</p></div></div>`
     : `<div class="grid cols-3">
       ${card("Requests", "", dl([["Total", n(tr.total)], ["Completed", n((tr.by_state || {}).COMPLETED || 0)], ["Failed", n((tr.by_state || {}).FAILED || 0)], ["Cancelled", n((tr.by_state || {}).ABORTED || 0)], ["Emergency guidance", n((tr.by_state || {}).ESCALATED || 0)]]))}
       ${card("Time inside Doctine", "Whole request, including the AI", dl([["Median", tr.ms_p50 == null ? "—" : n(tr.ms_p50) + " ms"], ["95th percentile", tr.ms_p95 == null ? "—" : n(tr.ms_p95) + " ms"], ["Answers from cache", n(tr.cache_hits)]]))}
       ${card("Tokens and cost", tr.rows_without_price ? `${n(tr.rows_without_price)} request(s) used a model without a configured price` : "", dl([["Tokens in", n(tr.tokens_in)], ["Tokens out", n(tr.tokens_out)], ["Cost", tr.cost_usd == null ? "unknown" : "US$" + Number(tr.cost_usd).toFixed(4)]]))}
     </div>
     <div class="card"><div class="tbl-wrap" style="border-top:0;max-height:320px"><table><thead><tr><th>When</th><th>State</th><th>Outcome</th><th>Route</th><th>Time</th><th>Tokens</th></tr></thead><tbody>${(tr.recent || []).map((r) =>
-      `<tr><td>${esc(new Date(r.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</td><td>${esc(r.state)}</td><td>${esc(r.outcome || "")}${r.degraded ? ` <span class="st warn">${esc(r.degraded)}</span>` : ""}</td><td>${esc(r.route_category || "")} <span class="mono muted">${esc(r.model || "")}</span></td><td>${n(r.ms)} ms</td><td>${n((r.tokens_in || 0) + (r.tokens_out || 0))}</td></tr>`).join("")}</tbody></table></div></div>`}
+      `<tr><td>${esc(new Date(r.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</td><td>${esc(r.state)}</td><td>${esc(r.outcome || "")}${r.degraded ? ` <span class="st warn">${esc(r.degraded)}</span>` : ""}</td><td>${esc(r.route_category || "")} <span class="mono muted">${esc(r.model || "")}</span></td><td>${n(r.ms)} ms</td><td>${n((r.tokens_in || 0) + (r.tokens_out || 0))}</td></tr>`).join("")}</tbody></table></div></div>`}`),
+      manage && panel("pilot", [read("ai_pilot", { op: "list" })], (pl) => `
   ${pl ? `${section("Pilot accounts", "The records assistant works for these accounts even while it is switched off for everyone else. Founder only; every change is audited.")}
   <div class="card"><div class="card-b">${pl.pilots.length ? `<table><thead><tr><th>Account</th><th>Added</th><th>Reason</th><th></th></tr></thead><tbody>${pl.pilots.map((p) =>
     `<tr><td>${esc(p.email)}</td><td>${esc(new Date(p.added_at).toLocaleDateString("en-IN", { dateStyle: "medium" }))}</td><td>${esc(p.note || "")}</td><td><button class="btn sm" data-pilot-remove="${esc(p.email)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<p class="muted">No pilot accounts.</p>`}
     ${pl.pilots.length < pl.max ? `<form id="pilot-add" class="row" style="margin-top:10px;gap:8px"><input type="email" name="email" aria-label="Pilot account email" placeholder="Account email" required style="flex:1;min-width:0"><button class="btn">Add pilot account</button></form>` : ""}
-    <p class="hint">Use test accounts. Pilot accounts get the assistant's answers from their own records; without an AI key there is no AI explanation.</p></div></div>` : ""}
+    <p class="hint">Use test accounts. Pilot accounts get the assistant's answers from their own records; without an AI key there is no AI explanation.</p></div></div>` : ""}`),
+      manage && panel("guardian", [read("guardian_summary")], (gs) => `
   ${gs ? `${section("Guardian", "Safety alerts in the last 30 days, counts only. No person, location, contact or message is shown here. Test alerts are left out.")}
   <div class="card"><div class="card-b">${!gs.available ? `<p class="muted">Guardian isn't installed on this site yet (migration 20261125000000_guardian).</p>`
     : `${dl([["Contact links (agree / I'm on it)", gs.contact_links ? `<span class="st good">Ready</span>` : `<span class="st warn">Not set up</span> <span class="muted">add GUARDIAN_LINK_SECRET (a secret, 32+ characters) in Cloudflare and redeploy</span>`],
       ["Automatic messages to contacts", gs.delivery && gs.delivery.live ? `<span class="st good">On (${esc(gs.delivery.provider)})</span>` : `<span class="st warn">Not connected</span> <span class="muted">people call or message their contacts themselves; the app says so</span>`],
-      ["People with Guardian on", n(gs.people_enabled || 0)], ...Object.entries(gs.by_type || {}).map(([k, x]) => [esc(k.replace(/_/g, " ")), n(x)]), ...Object.entries(gs.by_state || {}).map(([k, x]) => [esc(k.replace(/_/g, " ").toLowerCase()), n(x)])])}${!Object.keys(gs.by_type || {}).length ? `<p class="muted" style="margin-top:8px">No alerts in the last 30 days.</p>` : ""}`}</div></div>` : ""}
+      ["People with Guardian on", n(gs.people_enabled || 0)], ...Object.entries(gs.by_type || {}).map(([k, x]) => [esc(k.replace(/_/g, " ")), n(x)]), ...Object.entries(gs.by_state || {}).map(([k, x]) => [esc(k.replace(/_/g, " ").toLowerCase()), n(x)])])}${!Object.keys(gs.by_type || {}).length ? `<p class="muted" style="margin-top:8px">No alerts in the last 30 days.</p>` : ""}`}</div></div>` : ""}`),
+      panel("models", [info], (d) => `
   ${d.models ? `${section("Models and evaluation", "Every model Doctine runs or is evaluating (ai-lab/registry/models.json) and the latest benchmark results on fictional documents. Nothing here deploys a model: a new model needs the evaluation, a clinician review and an approved release.")}
   <div class="card"><div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>Model</th><th>What it is</th><th>Tasks</th><th>Status</th></tr></thead><tbody>${d.models.map((m) => `<tr><td class="mono">${esc(m.id)}</td><td>${esc(m.ownership)}</td><td>${esc((m.tasks || []).join(", "))}</td><td><span class="st ${m.status === "deployed" ? "good" : m.status === "candidate" ? "warn" : "none"}">${esc(m.status.replace(/_/g, " "))}</span></td></tr>`).join("")}</tbody></table></div></div>
   ${(d.evaluations || []).length ? `<div class="card"><div class="tbl-wrap" style="border-top:0"><table><thead><tr><th>Model</th><th>Input</th><th>Reports</th><th>Rows found</th><th>Rows correct</th><th>Wrong numbers</th><th>Whole report right</th><th>Date</th></tr></thead><tbody>${d.evaluations.map((e) => `<tr><td class="mono">${esc(e.model)}</td><td>${e.input === "ocr" ? "photographed (OCR)" : "PDF text"}</td><td>${n(e.documents)}</td><td>${Math.round(e.row_recall * 100)}%</td><td>${Math.round(e.row_precision * 100)}%</td><td>${e.wrong_values === 0 ? `<span class="st good">0</span>` : `<span class="st bad">${n(e.wrong_values)}</span>`}</td><td>${Math.round(e.perfect_doc_rate * 100)}%</td><td>${esc(e.date)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}` : ""}
@@ -798,14 +854,21 @@ VIEWS.ai = async (v, seq) => {
   <div class="grid cols-2">
     ${card("Limits", "Per request and per person", dl([["Message length", n(d.limits.message_chars) + " characters"], ["Whole request", n(d.limits.request_ms) + " ms"], ["Answer tokens", n(d.limits.max_output_tokens)], ["Tokens per person per day", n(d.limits.daily_tokens_per_person)], ["Answer cache", n(d.limits.cache_ttl_s) + " s, per person"]]))}
     ${card("Traces and release gate", "", `<p>${esc(d.observability.traces)}</p><p class="hint">${esc(d.release_gate)}</p>`)}
-  </div>`;
-  const pcb = $("#pc-run", v);
+  </div>`),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    if (aiReads === controller) aiReads = null;
+  }
+};
+function bindAiControls(root, v) {
+  const pcb = $("#pc-run", root);
   if (pcb) pcb.onclick = async () => { pcb.disabled = true; pcb.textContent = "Checking…";
     try { const r = await api("ai_provider_check", { run: true }); const c = r.check;
       toast(c && c.test_request && c.test_request.ok ? `The AI answered in ${n(c.test_request.ms)} ms.` : `Check failed: ${PC_ERR[c && c.error] || "unknown error"}.`, !(c && c.test_request && c.test_request.ok)); }
     catch (er) { toast(ERR[er.code] || "The check couldn't run.", true); }
     await reloadView("ai", v); };
-  const rr = $("#ret-run", v);
+  const rr = $("#ret-run", root);
   if (rr) rr.onclick = async () => {
     const ok = await confirmBox("Delete expired log rows now?", "Removes operational log rows older than their retention period (the table above). It never touches anyone's health records. Audited.", { danger: true, button: "Run now" });
     if (ok === null) return;
@@ -814,7 +877,7 @@ VIEWS.ai = async (v, seq) => {
       toast(r && r.ok === false ? "Some logs couldn't be cleaned; see Last run." : `Done: ${n(total)} expired row(s) removed.`, r && r.ok === false); }
     catch (er) { toast(er.code === "forbidden" ? "You need maintenance access to run this." : ERR[er.code] || "It didn't run.", true); }
     await reloadView("ai", v); };
-  $$("[data-kn]", v).forEach((b) => b.onclick = async () => {
+  $$("[data-kn]", root).forEach((b) => b.onclick = async () => {
     const id = b.dataset.id, status = b.dataset.kn, row = b.closest("tr");
     const body = { id, status };
     if (status === "approved") {
@@ -827,16 +890,16 @@ VIEWS.ai = async (v, seq) => {
     if (r === null) return;
     try { await api("knowledge_set_status", body); toast(status === "approved" ? "Approved." : status === "retired" ? "Retired." : "Back to draft."); await reloadView("ai", v); }
     catch (er) { toast(er.code === "forbidden" ? "Only the Founder can approve or retire medical sources." : ERR[er.code] || "Not changed.", true); } });
-  const f = $("#pilot-add", v);
+  const f = $("#pilot-add", root);
   if (f) f.onsubmit = async (e) => { e.preventDefault(); const email = $("[name=email]", f).value.trim(); if (!email) return;
     const r = await confirmBox(`Add ${esc(email)} as a pilot account?`, "The records assistant will work for this account even while it is switched off for everyone else.", { reason: true, button: "Add" });
     if (r === null) return;
     try { await api("ai_pilot", { op: "add", email, reason: r }); toast("Pilot account added."); await reloadView("ai", v); } catch (er) { toast(er.code === "not_found" ? "No account with that email." : ERR[er.code] || "Not added.", true); } };
-  $$("[data-pilot-remove]", v).forEach((b) => b.onclick = async () => { const email = b.dataset.pilotRemove;
+  $$("[data-pilot-remove]", root).forEach((b) => b.onclick = async () => { const email = b.dataset.pilotRemove;
     const r = await confirmBox(`Remove ${esc(email)} from the pilot?`, "The assistant will be switched off for this account again.", { reason: true, danger: true, button: "Remove" });
     if (r === null) return;
     try { await api("ai_pilot", { op: "remove", email, reason: r }); toast("Removed."); await reloadView("ai", v); } catch (er) { toast(ERR[er.code] || "Not removed.", true); } });
-};
+}
 
 /* Dashboard */
 VIEWS.dashboard = async (v, seq) => {
@@ -1333,7 +1396,7 @@ async function openError(fp) {
 
 /* Incidents */
 VIEWS.incidents = async (v, seq) => {
-  const [list, team] = await Promise.all([api("incidents"), can("team.view") ? api("team").then((t) => (t && t.members) || []).catch(() => []) : []]);
+  const list = await api("incidents");
   if (stale(seq)) return;
   const ST = { investigating: "bad", degraded: "warn", operational: "info", resolved: "good" };
   const open = list.filter((i) => i.status !== "resolved"), done = list.filter((i) => i.status === "resolved");
@@ -1343,18 +1406,27 @@ VIEWS.incidents = async (v, seq) => {
     ${section("Resolved")}<div class="card">${table(done, "No resolved incidents yet.")}</div>`;
   const edit = (i = {}) => {
     const d = document.createElement("dialog"); d.style.width = "min(580px,calc(100% - 32px))";
-    const admins = team.filter((m) => m.status === "active");
+    const assigned = i.assigned_email || "";
     d.innerHTML = `<form><h3>${i.id ? "Update incident" : "Open an incident"}</h3>
       <label class="f" for="it">Title</label><input id="it" type="text" maxlength="160" style="width:100%" value="${esc(i.title || "")}" required>
       <div class="row"><div><label class="f" for="isev">Severity</label><select id="isev">${["critical", "major", "minor"].map((s) => `<option ${(i.severity || "minor") === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
       <div><label class="f" for="is">Status</label><select id="is">${["investigating", "degraded", "operational", "resolved"].map((s) => `<option ${(i.status || "investigating") === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-      <div style="flex:1"><label class="f" for="ia">Assigned administrator</label><select id="ia" style="width:100%"><option value="">Unassigned</option>${admins.map((m) => `<option ${i.assigned_email === m.email ? "selected" : ""}>${esc(m.email)}</option>`).join("")}</select></div></div>
+      <div style="flex:1"><label class="f" for="ia">Assigned administrator</label><select id="ia" style="width:100%" disabled><option value="">Unassigned</option>${assigned ? `<option selected>${esc(assigned)}</option>` : ""}</select></div></div>
       <label class="f" for="ii">Description and impact on people</label><textarea id="ii" maxlength="600">${esc(i.impact || "")}</textarea>
       <label class="f" for="in">Resolution notes (internal, no health details)</label><textarea id="in" maxlength="2000">${esc(i.notes || "")}</textarea>
       <label class="f" for="iu">What changed (added to the timeline)</label><input id="iu" type="text" maxlength="300" style="width:100%" placeholder="${i.id ? "e.g. Rolled back the last deploy" : "e.g. Uploads failing for some people"}">
       ${i.id ? "" : `<p class="hint">Creating an incident queues a notice for the next scheduled check (normally every 15 minutes). Minor and major incidents trigger warnings. Critical incidents trigger critical alerts. Email includes severity and reference only, without the title or notes.</p>`}
       <p class="err" id="ierr" role="alert"></p>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" type="button" id="ic">Cancel</button><button class="btn primary">Save</button></div></form>`;
+    // Only editors need the directory. Preserve an existing assignment until it arrives.
+    const select = $("#ia", d);
+    if (can("team.view")) api("team").then((t) => {
+      if (!d.isConnected) return;
+      for (const m of t.members || []) {
+        if (m.status === "active" && m.email !== assigned) select.add(new Option(m.email, m.email));
+      }
+      select.disabled = false;
+    }).catch(() => { $("#ierr", d).textContent = "Could not load administrators. The current assignment is unchanged."; });
     showEditor(d); $("#ic", d).onclick = () => { d.close(); d.remove(); };
     $("form", d).onsubmit = async (e) => { e.preventDefault();
       const save = $("button.primary", d);
@@ -1419,33 +1491,48 @@ const DOC_KIND = { registration_certificate: "Registration certificate", degree_
 const docSt = (k) => { const [t, c] = DOC_ST[k] || [k, "none"]; return `<span class="st ${c}">${esc(t)}</span>`; };
 const DQ = { status: "" };
 VIEWS.doctors = async (v, seq) => {
-  const [d, sh, fl] = await Promise.all([api("doctors", { status: DQ.status }), api("sharing_summary").catch(() => null), can("flags.view") ? api("flags").catch(() => null) : null]); if (stale(seq)) return;
+  const sharing = api("sharing_summary").catch(() => null);
+  const flags = can("flags.view") ? api("flags").catch(() => null) : null;
+  const d = await api("doctors", { status: DQ.status });
+  if (stale(seq)) return;
   const c = d.counts || {};
-  // Readiness: whether patients are offered sharing (switch) versus whether anyone can receive a share (verified doctors).
-  // A switch this person can't read, or couldn't load, is Unknown, never Off. Interest-list entries are not counted here:
-  // they are not applications, and reading that list is audited.
-  const sw = (key) => { const f = Array.isArray(fl) ? fl.find((x) => x.key === key) : null; return f ? !!f.enabled : null; };
-  const swTxt = (v) => (v === null ? `<span class="st none">Unknown</span>` : v ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
-  const shareOn = sw("record_sharing"), onboardOn = sw("doctor_onboarding"), verified = c.VERIFIED || 0;
-  const ready = `<div class="card" style="margin-bottom:12px" id="d-ready"><div class="card-b"><b>Readiness</b> <span class="muted">switches from Feature switches; verified count from the applications below</span>
-    <dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Doctors can apply (doctor_onboarding)</dt><dd>${swTxt(onboardOn)}</dd><dt>Patients are offered “Share with a doctor” (record_sharing)</dt><dd>${swTxt(shareOn)}</dd><dt>Verified doctors who can receive a share</dt><dd>${n(verified)}</dd></dl>
-    ${shareOn === true && verified === 0 ? `<div class="callout warn" style="margin-top:8px" id="d-ready-warn">${ic("info")}<span>Patients can see “Share with a doctor”, but no doctor is verified, so no share can start. Review the switch in <a href="#/flags">Feature switches</a>.</span></div>` : ""}
-    <p class="hint" style="margin:8px 0 0">Interest-list entries are not applications and never make anyone verified: see <a href="#/interest">Interest list</a>.</p></div></div>`;
+
   v.innerHTML = `<div class="callout" style="margin-bottom:12px">${ic("info")}<span>Verify a doctor only after checking their registration yourself on the official register: the NMC's National Medical Register or their State Medical Council's register. “Verified” records that check and its evidence; it is not a rating, and nothing here shows a doctor to patients. You can't review your own application. Opening a credential file is recorded in the audit log.</span></div>
-  ${ready}
+  <div id="doctor-readiness" aria-busy="true">Loading readiness…</div>
   <div class="grid kpis">
     ${kpi({ id: "d-sub", label: "Waiting for review", value: c.DOCUMENTS_SUBMITTED || 0 })}
     ${kpi({ id: "d-rev", label: "Under review", value: c.UNDER_REVIEW || 0 })}
     ${kpi({ id: "d-ver", label: "Verified", value: c.VERIFIED || 0, meta: `<span class="muted">${n(c.EXPIRED_REQUIRES_REVERIFICATION || 0)} need re-verification</span>` })}
     ${kpi({ id: "d-rej", label: "Not verified or suspended", value: (c.REJECTED || 0) + (c.SUSPENDED || 0) })}
   </div>
-  ${sh && sh.available ? `<div class="card" style="margin-top:12px"><div class="card-b"><b>Record sharing use</b> <span class="muted">(how often sharing was used, not whether it is available; counts only; who shared what with whom is never shown here)</span><dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Active shares</dt><dd>${n(sh.active_shares)}</dd><dt>Shares started, last 30 days</dt><dd>${n(sh.shares_30d)}</dd><dt>Stopped by patients, last 30 days</dt><dd>${n(sh.stopped_30d)}</dd><dt>Times doctors opened a shared part, last 30 days</dt><dd>${n(sh.openings_30d)}</dd></dl></div></div>` : ""}
+  <div id="doctor-sharing" aria-busy="true">Loading sharing counts…</div>
   <div class="card" style="margin-top:12px"><div class="toolbar"><div class="seg" role="group" aria-label="Status">${[["", "All submitted"], ["DOCUMENTS_SUBMITTED", "Waiting"], ["UNDER_REVIEW", "Under review"], ["INFO_REQUIRED", "More information needed"], ["VERIFIED", "Verified"], ["REJECTED", "Not verified"], ["SUSPENDED", "Suspended"], ["EXPIRED_REQUIRES_REVERIFICATION", "Expired"], ["NOT_STARTED", "Drafts"]].map(([k, t]) => `<button data-ds="${k}" aria-pressed="${DQ.status === k}">${t}</button>`).join("")}</div></div>
   ${d.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Doctor</th><th>Council</th><th>Specialties</th><th>Status</th><th class="num">Files</th><th>Submitted</th></tr></thead><tbody>${d.items.map((r) => `<tr class="click" data-doc="${esc(r.user_id)}" tabindex="0"><td><b>${esc(r.full_name || "(no name yet)")}</b><div class="muted">${esc(r.email || "")}</div></td><td>${esc(r.registration_council || "—")}</td><td>${esc((r.specialties || []).join(", ") || "—")}</td><td>${docSt(r.status)}${r.status === "VERIFIED" && r.expires_at ? `<div class="muted">until ${dt(r.expires_at, false)}</div>` : ""}</td><td class="num">${n(r.documents)}</td><td>${r.submitted_at ? ago(r.submitted_at) : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card-b">${none(DQ.status ? "No applications with this status." : "No doctor has submitted an application yet.", "No applications")}</div>`}</div>`;
   const again = () => reloadView("doctors", v);
   $$("[data-ds]", v).forEach((b) => b.onclick = () => { DQ.status = b.dataset.ds; again(); });
   $$("tr[data-doc]", v).forEach((tr) => { tr.onclick = () => openDoctor(tr.dataset.doc, again); tr.onkeydown = activateRow; });
+  // The applications and filters work while the supplementary counts load.
+  await Promise.all([
+    Promise.resolve(flags).then((fl) => {
+      if (stale(seq)) return;
+      // Readiness: whether patients are offered sharing (switch) versus whether anyone can receive a share (verified doctors).
+      // A switch this person can't read, or couldn't load, is Unknown, never Off. Interest-list entries are not counted here:
+      // they are not applications, and reading that list is audited.
+      const sw = (key) => { const f = Array.isArray(fl) ? fl.find((x) => x.key === key) : null; return f ? !!f.enabled : null; };
+      const swTxt = (v) => (v === null ? `<span class="st none">Unknown</span>` : v ? `<span class="st good">On</span>` : `<span class="st none">Off</span>`);
+      const shareOn = sw("record_sharing"), onboardOn = sw("doctor_onboarding"), verified = c.VERIFIED || 0;
+      const ready = `<div class="card" style="margin-bottom:12px" id="d-ready"><div class="card-b"><b>Readiness</b> <span class="muted">switches from Feature switches; verified count from the applications below</span>
+        <dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Doctors can apply (doctor_onboarding)</dt><dd>${swTxt(onboardOn)}</dd><dt>Patients are offered “Share with a doctor” (record_sharing)</dt><dd>${swTxt(shareOn)}</dd><dt>Verified doctors who can receive a share</dt><dd>${n(verified)}</dd></dl>
+        ${shareOn === true && verified === 0 ? `<div class="callout warn" style="margin-top:8px" id="d-ready-warn">${ic("info")}<span>Patients can see “Share with a doctor”, but no doctor is verified, so no share can start. Review the switch in <a href="#/flags">Feature switches</a>.</span></div>` : ""}
+        <p class="hint" style="margin:8px 0 0">Interest-list entries are not applications and never make anyone verified: see <a href="#/interest">Interest list</a>.</p></div></div>`;
+      $("#doctor-readiness", v).outerHTML = ready;
+    }),
+    sharing.then((sh) => {
+      if (stale(seq)) return;
+      $("#doctor-sharing", v).outerHTML = `${sh && sh.available ? `<div class="card" style="margin-top:12px"><div class="card-b"><b>Record sharing use</b> <span class="muted">(how often sharing was used, not whether it is available; counts only; who shared what with whom is never shown here)</span><dl class="dl" style="grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px"><dt>Active shares</dt><dd>${n(sh.active_shares)}</dd><dt>Shares started, last 30 days</dt><dd>${n(sh.shares_30d)}</dd><dt>Stopped by patients, last 30 days</dt><dd>${n(sh.stopped_30d)}</dd><dt>Times doctors opened a shared part, last 30 days</dt><dd>${n(sh.openings_30d)}</dd></dl></div></div>` : ""}`;
+    }),
+  ]);
 };
 // Interest list (website forms): doctors registering interest, and people asking to hear when consultations open.
 // Read-only; every read is logged in the audit log. An entry is not an application and never makes anyone verified.

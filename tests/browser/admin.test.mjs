@@ -57,6 +57,7 @@ const day = (i, len = 30) => new Date(now - (len - 1 - i) * 864e5 + 330 * 6e4).t
 const SECRET_MARK = "SECRET-HEALTH-VALUE";
 // Readiness fixtures (fictional): the build this console reports for itself (/version.json; null = not readable), extra
 // switches for the doctor-readiness strip, and a switch to make the flags request fail.
+let holdActivity;
 let VERSION_BODY = { commit: "def5678900000000000000000000000000000000" }, EXTRA_FLAGS = [], FAIL_FLAGS = false;
 
 function data(action, body) {
@@ -192,6 +193,7 @@ async function open(email, { width = 1440, hash = "" } = {}) {
       if (body.action === "me") return send(200, { role, title: role === "founder" ? "Founder" : "Co-Founder", perms, email: em, mfa_enrolled: true, aal: "aal2" });
       if (!String(NEEDS[body.action]).split("|").some((p) => perms.includes(p))) return send(403, { error: "forbidden", request_id: "22222222-bbbb" });
       if (body.action === "set_flag") flagState = { ...flagState, [body.key]: body.enabled };
+      if (body.action === "ai_activity" && holdActivity) await holdActivity;
       if (body.action === "flags" && FAIL_FLAGS) return send(500, { error: "server_error" });
       if (body.action === "report") {
         const isPdf = body.format === "pdf";
@@ -378,7 +380,18 @@ check("16 · health: a service that did not answer is Down, a slow one Degraded,
 check("health: uptime history, response time, failed checks and recent checks", (await text(pg, "#uh")).includes("Uptime history") && (await text(pg, "#uh")).includes("Response time") && (await text(pg, "#uh")).includes("Recent health checks"));
 const hc = log.calls.filter((c) => c.action === "health").length; await pg.click("#rc"); await settle(pg);
 check("the Re-check button runs the checks again", log.calls.filter((c) => c.action === "health").length === hc + 1);
-await go(pg, "#/ai", "table");
+// Hold an early request open. The second group used to wait for it before even starting.
+let releaseActivity;
+holdActivity = new Promise((resolve) => { releaseActivity = resolve; });
+try {
+  await go(pg, "#/ai", '[data-ai-panel="models"] table');
+  check("AI configuration is usable before activity returns", !!(await pg.$('[data-ai-panel="activity"][aria-busy]')) && (await text(pg, "#view")).includes(AI_INFO.policy.version));
+  check("opening the overview never generates a provider request", !log.calls.some((c) => c.action === "ai_provider_check" && c.run));
+} finally {
+  holdActivity = null;
+  releaseActivity();
+}
+await pg.waitForSelector("[data-ai-panel][aria-busy]", { state: "detached" });
 { const t = await text(pg, "#view"); check("AI infrastructure: policy version, switches, routing, tools and states; configuration only", t.includes(AI_INFO.policy.version) && t.includes("Model routing") && t.includes("investigate_records") && t.includes("PERMISSION_CHECKED") && /Not configured/.test(t) && !/mg\/dL/.test(t));
   check("AI infrastructure: stored traces shown as totals, timings and cost (no person or content)", t.includes("95th percentile") && t.includes("4,120 ms") && t.includes("US$0.0104") && t.includes("claude-sonnet-5-5"));
   check("Pilot email has an accessible name", await pg.getByRole("textbox", { name: "Pilot account email" }).isVisible());
@@ -438,10 +451,15 @@ check("18 · the Founder edits a Co-Founder's permissions individually (sent wit
 await pg.click('[data-manage="a0000000-0000-0000-0000-000000000002"]'); await pg.waitForSelector(".drawer #msus"); await pg.click(".drawer #msus"); await pg.waitForSelector("dialog[open]"); await pg.fill("dialog[open] #cr", "fictional suspension"); await pg.click("dialog[open] #co"); await settle(pg);
 check("19 · …and suspends a Co-Founder's access", log.calls.some((c) => c.action === "member_set" && c.status === "suspended" && c.permissions == null));
 await pg.keyboard.press("Escape");
+const teamReads = log.calls.filter((c) => c.action === "team").length;
 await go(pg, "#/incidents", "tr[data-id]");
+check("reading incidents does not fetch the leadership directory", log.calls.filter((c) => c.action === "team").length === teamReads);
 await pg.press("#view tr[data-id]", "Enter");
 check("Enter opens an incident for keyboard users", !!(await pg.$(".drawer #ied")));
-await pg.click("#dx");
+await pg.click("#ied");
+await pg.waitForSelector("#ia:enabled");
+check("opening the editor fetches assignees on demand", log.calls.filter((c) => c.action === "team").length === teamReads + 1);
+await pg.click("#ic");
 // support, feedback, bugs, content
 await go(pg, "#/support", "tr[data-sup]");
 check("support: queue figures, trend, privacy reminder, and requests needing a reply", (await text(pg, "#view")).includes("Never ask them to send medical records") && (await text(pg, "#view")).includes("Needs a reply") && !!(await pg.$("#view .chart svg")));

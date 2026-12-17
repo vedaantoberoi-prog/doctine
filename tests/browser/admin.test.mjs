@@ -193,7 +193,12 @@ async function open(email, { width = 1440, hash = "" } = {}) {
       if (body.action === "me") return send(200, { role, title: role === "founder" ? "Founder" : "Co-Founder", perms, email: em, mfa_enrolled: true, aal: "aal2" });
       if (!String(NEEDS[body.action]).split("|").some((p) => perms.includes(p))) return send(403, { error: "forbidden", request_id: "22222222-bbbb" });
       if (body.action === "set_flag") flagState = { ...flagState, [body.key]: body.enabled };
-      if (body.action === "ai_activity" && holdActivity) await holdActivity;
+      if (body.action === "ai_activity" && holdActivity) {
+        const held = holdActivity;
+        holdActivity = null;
+        await held;
+        return r.abort().catch(() => {});
+      }
       if (body.action === "flags" && FAIL_FLAGS) return send(500, { error: "server_error" });
       if (body.action === "report") {
         const isPdf = body.format === "pdf";
@@ -381,11 +386,14 @@ check("health: uptime history, response time, failed checks and recent checks", 
 const hc = log.calls.filter((c) => c.action === "health").length; await pg.click("#rc"); await settle(pg);
 check("the Re-check button runs the checks again", log.calls.filter((c) => c.action === "health").length === hc + 1);
 // Hold an early request open. The second group used to wait for it before even starting.
+const readsBefore = log.calls.filter((c) => c.action === "ai_activity").length;
 let releaseActivity;
 holdActivity = new Promise((resolve) => { releaseActivity = resolve; });
 try {
   await go(pg, "#/ai", '[data-ai-panel="models"] table');
   check("AI configuration is usable before activity returns", !!(await pg.$('[data-ai-panel="activity"][aria-busy]')) && (await text(pg, "#view")).includes(AI_INFO.policy.version));
+  await pg.waitForSelector('[data-ai-panel="activity"] .card', { timeout: 9000 });
+  check("a stalled activity request recovers once without a page refresh", log.calls.filter((c) => c.action === "ai_activity").length === readsBefore + 2 && (await text(pg, '[data-ai-panel="activity"]')).includes("37"));
   check("opening the overview never generates a provider request", !log.calls.some((c) => c.action === "ai_provider_check" && c.run));
 } finally {
   holdActivity = null;

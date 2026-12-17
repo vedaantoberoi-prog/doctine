@@ -86,18 +86,75 @@ async function token() {
   A.session = data.session;
   return data.session && data.session.access_token;
 }
+// Only repeat known reads. Even some list pages run maintenance, log access or evaluate alerts.
+const repeatable = new Set([
+  "overview", "activity", "series", "adoption", "adoption_trend", "engagement", "funnel",
+  "profile_analytics", "product_overview", "data_overview", "data_quality", "sharing_summary",
+  "users", "documents", "errors", "incidents", "uptime", "flags", "support_list", "feedback",
+  "work", "content", "announcements", "settings_status", "team", "perm_catalog", "exports",
+  "audit", "security", "ai_activity", "ai_infrastructure", "ai_traces", "knowledge",
+  "release_status", "scan_jobs", "retention", "guardian_summary",
+]);
+let pendingBackups = 0;
+// A stalled response (including its body) should not block every panel until the view deadline.
+// Keep the original alive, accept the first valid result and cancel the other request.
+function resilientRead(send, signal) {
+  const seq = A.seq, controller = new AbortController();
+  const cancel = () => controller.abort();
+  let backup = false, failures = 0, finished = false, timer, deadline;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException("Read cancelled", "AbortError"));
+    if (signal?.aborted) return abort();
+    controller.signal.addEventListener("abort", abort, { once: true });
+    signal?.addEventListener("abort", cancel, { once: true });
+    const attempt = async () => {
+      try {
+        resolve(await send(controller.signal));
+      } catch (error) {
+        // Permission failures, invalid input and rate limits are authoritative.
+        if (finished || controller.signal.aborted) return;
+        if (error.status && (![502, 503, 504].includes(error.status) || ["not_installed", "not_configured"].includes(error.code))) return reject(error);
+        failures++;
+        if (!backup) startBackup();
+        if (!backup || failures === 2) reject(error);
+      }
+    };
+    const startBackup = () => {
+      if (backup || finished || controller.signal.aborted || stale(seq) || pendingBackups >= 3) return;
+      backup = true;
+      pendingBackups++;
+      attempt();
+    };
+    timer = setTimeout(startBackup, 2200);
+    deadline = setTimeout(cancel, 25000);
+    attempt();
+  }).finally(() => {
+    finished = true;
+    clearTimeout(timer);
+    clearTimeout(deadline);
+    signal?.removeEventListener("abort", cancel);
+    if (backup) pendingBackups--;
+    controller.abort();
+  });
+}
 async function api(action, args = {}, { raw = false, signal } = {}) {
   const t = await token();
   if (!t) { renderGate(); throw new Error("signed_out"); }
-  const r = await fetch("/api/admin", { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + t }, body: JSON.stringify({ action, ...args }) });
-  if (raw && r.ok) return r;
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
+  const body = JSON.stringify({ ...args, action });
+  const send = async (requestSignal) => {
+    const r = await fetch("/api/admin", { method: "POST", signal: requestSignal, headers: { "content-type": "application/json", authorization: "Bearer " + t }, body });
+    if (raw && r.ok) return r;
+    if (r.ok) return (await r.json()).data;
+    const j = await r.json().catch(() => ({}));
     const e = new Error(j.error || "error"); e.status = r.status; e.code = j.error; e.request_id = j.request_id;
-    if (r.status === 401) renderGate("Your session ended. Please sign in again.");
+    throw e;
+  };
+  const safe = repeatable.has(action) || (action === "ai_provider_check" && args.run == null) || (action === "ai_pilot" && args.op === "list");
+  try { return await (!raw && safe ? resilientRead(send, signal) : send(signal)); }
+  catch (e) {
+    if (e.status === 401) renderGate("Your session ended. Please sign in again.");
     throw e;
   }
-  return j.data;
 }
 const ERR = { forbidden: "Your permissions do not allow this.", not_installed: "The admin database update has not been applied to this Supabase project yet.", not_configured: "The server is missing its Supabase settings.",
   mfa_required: "Two-step sign-in is required.", invalid: "Some details were not accepted.", invalid_period: "That date range is not valid (up to 400 days).", not_found: "Not found.", rate_limited: "Too many requests. Please wait a moment.",
@@ -797,7 +854,8 @@ VIEWS.ai = async (v, seq) => {
   const timeout = setTimeout(() => controller.abort(), 25000);
   const info = read("ai_infrastructure"), activity = read("ai_activity", { hours: 24 });
   const knowledge = read("knowledge"), provider = read("ai_provider_check");
-  const version = fetch("/version.json", { cache: "no-store", signal }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const version = resilientRead((requestSignal) => fetch("/version.json", { cache: "no-store", signal: requestSignal })
+    .then((x) => x.ok ? x.json() : null), signal).catch(() => null);
   const optional = (permission, action, args) => can(permission)
     ? read(action, args).catch(() => ({ available: false, loadFailed: true })) : null;
   try {

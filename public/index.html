@@ -661,16 +661,72 @@ const go=v=>{S.view=v;setHash(v);closeNav();render();if(v==='about'){const w=$('
 const G={invite:null,uid:null,data:null,loading:false,err:'',note:'',busy:'',form:null,sos:null,offset:0,tick:null,poll:null,cap:{},sentTimeout:{},shared:{}};
 const gShown=()=>!!(S.cloud&&CLOUD.features&&CLOUD.features.guardian===true);
 const gId=()=>{try{return crypto.randomUUID()}catch{const h=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');return`${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`}};
-const gQ={k:()=>'dct_gq_'+(CLOUD.uid||'none'),get(){try{return JSON.parse(localStorage.getItem(this.k())||'[]')}catch{return[]}},set(a){try{a.length?localStorage.setItem(this.k(),JSON.stringify(a.slice(-20))):localStorage.removeItem(this.k())}catch{}}};
-async function gApi(body){const ah=await authHeaders();if(!ah.Authorization)throw Object.assign(new Error('Please sign in again.'),{status:401});
+const gQ={
+ k:()=>'dct_gq_'+(CLOUD.uid||'none'),
+ get(){try{const a=JSON.parse(localStorage.getItem(this.k())||'[]');return Array.isArray(a)?a:null}catch{return null}},
+ set(a){try{
+  const key=this.k(),raw=JSON.stringify(a);
+  if(a.length)localStorage.setItem(key,raw);else localStorage.removeItem(key);
+  return localStorage.getItem(key)===(a.length?raw:null)
+ }catch{return false}}
+};
+const gOwner=uid=>uid&&gShown()&&CLOUD.uid===uid;
+const gOffline='Doctine couldn’t save this request on your device. Contact someone directly. For emergency help call 112.';
+const gPending='This request is saved on this device. We’ll retry when Guardian reconnects. Delivery is unconfirmed. If you need help now, call 112.';
+async function gApi(body,uid=CLOUD.uid){
+ const session=(await CLOUD.sb?.auth.getSession())?.data?.session;
+ if(!gOwner(uid)||session?.user?.id!==uid||!session.access_token)throw Object.assign(new Error('Please sign in again.'),{status:401});
+ const ah={Authorization:'Bearer '+session.access_token};
  const r=await fetch(API+'/api/guardian',body?{method:'POST',headers:{'Content-Type':'application/json',...ah},body:JSON.stringify(body)}:{headers:ah});
- const j=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(new Error((j&&j.message)||'Guardian couldn’t be reached.'),{code:j&&j.error,status:r.status});return j}
-/* Sends a request; when the network is down it is kept on this device and sent later. Returns the reply or null. */
-async function gSend(body){try{return await gApi(body)}catch(e){if(e.status)throw e;const q=gQ.get();q.push({body,at:Date.now()});gQ.set(q);G.note='You’re offline. This is saved on this device and will be sent when you’re back online. If you need help now, call 112.';return null}}
-async function gFlush(){const q=gQ.get();if(!q.length)return;const left=[];for(const it of q){try{await gApi(it.body)}catch(e){if(!e.status)left.push(it)}}gQ.set(left);if(!left.length)G.note=''}
-async function gLoad(quiet){if(!gShown())return;if(G.uid!==CLOUD.uid)Object.assign(G,{uid:CLOUD.uid,data:null,err:'',note:'',form:null,sos:null,sentTimeout:{},shared:{}});if(!quiet){G.loading=true;if(S.view==='guardian')render()}
- try{await gFlush();const j=await gApi();if(G.uid!==CLOUD.uid)return;G.data=j;G.offset=Date.parse(j.server_time)-Date.now();G.err='';G.lastOk=Date.now()}
- catch(e){G.err=e.status===503?'Guardian isn’t available on this site right now.':e.status?e.message:'You’re offline, so Guardian can’t update. In an emergency, call 112.'}
+ const j=await r.json().catch(()=>null);
+ if(!gOwner(uid))throw Object.assign(new Error('Account changed.'),{status:401});
+ if(!r.ok||!j)throw Object.assign(new Error((j&&j.message)||'Guardian couldn’t be reached.'),{code:j&&j.error,status:r.ok?502:r.status});
+ return j
+}
+const gTemporary=e=>!e.status||[408,429].includes(e.status)||e.status>=500;
+async function gSend(body,uid=CLOUD.uid){
+ try{return await gApi(body,uid)}catch(e){
+  if(!gOwner(uid))return null;
+  if(!gTemporary(e))throw e;
+  // Only event reports have an event ID for safe retries after an ambiguous response.
+  if(body.action!=='report'||!body.event?.event_id)throw new Error('Could not confirm this change. Refresh Guardian before trying again. For emergency help call 112.');
+  const q=gQ.get();
+  if(!q||q.length>=20||!gQ.set([...q,{body,at:Date.now()}])){G.note=gOffline;return null}
+  G.note=gPending;return null
+ }
+}
+const gRetries=new Map();
+async function gFlush(){
+ const uid=CLOUD.uid;
+ if(!gOwner(uid))return;
+ if(gRetries.has(uid))return gRetries.get(uid);
+ const run=async()=>{
+  const q=gQ.get();
+  if(!q){G.note=gOffline;return}
+  if(!q.length)return;
+  let rejected=false;
+  for(const it of q){
+   if(!gOwner(uid))return;
+   if(it?.body?.action!=='report'||!it.body.event?.event_id){rejected=true;continue}
+   try{await gApi(it.body,uid)}catch(e){
+    if(!gOwner(uid))return;
+    if(gTemporary(e)||e.status===401){G.note=gPending;return}
+    rejected=true
+   }
+   if(!gOwner(uid))return;
+   // Read again so another request queued during the fetch survives.
+   const current=gQ.get();
+   if(!current||!gQ.set(current.filter(x=>x?.body?.event?.event_id!==it.body.event.event_id))){
+    G.note='Could not update the local queue. Check Guardian before retrying. For emergency help call 112.';return
+   }
+  }
+  G.note=rejected?'A previous request could not be confirmed. Check Guardian and contact someone directly. For emergency help call 112.':gQ.get()?.length?gPending:''
+ };
+ const task=run().finally(()=>gRetries.delete(uid));gRetries.set(uid,task);return task
+}
+async function gLoad(quiet){if(!gShown())return;const uid=CLOUD.uid;if(G.uid!==CLOUD.uid)Object.assign(G,{uid:CLOUD.uid,data:null,err:'',note:'',form:null,sos:null,sentTimeout:{},shared:{}});if(!quiet){G.loading=true;if(S.view==='guardian')render()}
+ try{await gFlush();if(!gOwner(uid))return;const j=await gApi(undefined,uid);if(!gOwner(uid))return;G.data=j;G.offset=Date.parse(j.server_time)-Date.now();G.err='';G.lastOk=Date.now()}
+ catch(e){if(!gOwner(uid))return;G.err=e.status===503?'Guardian isn’t available on this site right now.':e.status?e.message:'You’re offline, so Guardian can’t update. In an emergency, call 112.'}
  finally{G.loading=false;await gCaps();gTimers();if(S.view==='guardian'||gAsk())render()}}
 async function gCaps(){const c={online:navigator.onLine,platform:NATIVE?'Android app':'Web browser'};
  try{c.loc=navigator.geolocation?(navigator.permissions?(await navigator.permissions.query({name:'geolocation'})).state:'prompt'):'unsupported'}catch{c.loc='unknown'}
@@ -681,16 +737,16 @@ const gOpen=()=>(G.data&&G.data.open)||[];
 const gAsk=()=>gOpen().find(i=>['SUSPECTED_EVENT','CHECKING_IN','POSSIBLE_EMERGENCY','HIGH_CONFIDENCE_EVENT'].includes(i.state));
 const gLeft=i=>i&&i.checkin_deadline?Math.max(0,Math.ceil((Date.parse(i.checkin_deadline)-(Date.now()+G.offset))/1000)):null;
 function gTimers(){const need=gOpen().length>0||!!G.sos;
- if(need&&!G.tick)G.tick=setInterval(()=>{if(G.sos){const s=Math.ceil((G.sos.until-Date.now())/1000);const el=$('#gsoscd');if(el)el.textContent=String(Math.max(0,s));if(s<=0){G.sos=null;gSOS();return}}
+ if(need&&!G.tick)G.tick=setInterval(()=>{if(G.sos){const s=Math.ceil((G.sos.until-Date.now())/1000);const el=$('#gsoscd');if(el)el.textContent=String(Math.max(0,s));if(s<=0){const uid=G.sos.uid;G.sos=null;if(gOwner(uid))gSOS();return}}
    const a=gAsk();if(a&&a.state==='CHECKING_IN'){const l=gLeft(a);document.querySelectorAll('[data-gcd]').forEach(e=>e.textContent=l+' s');if(l===0&&!G.sentTimeout[a.id]){G.sentTimeout[a.id]=1;gAnswer(a.id,'timeout')}}},1000);
  if(!need&&G.tick){clearInterval(G.tick);G.tick=null}
  if(gOpen().length&&!G.poll)G.poll=setInterval(()=>{if(document.visibilityState==='visible')gLoad(true)},8000);
  if(!gOpen().length&&G.poll){clearInterval(G.poll);G.poll=null}}
 function gLocate(){return new Promise(res=>{if(!(G.data&&G.data.settings.share_location)||!navigator.geolocation)return res(null);
  navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,accuracy_m:p.coords.accuracy,at:new Date(p.timestamp).toISOString()}),()=>res(null),{enableHighAccuracy:true,timeout:6000,maximumAge:60000})})}
-async function gSOS(test){G.busy='sos';render();
- try{const location=await gLocate();const ev={event_id:gId(),event_type:'sos',source:test?'test':'app_button',observed_at:new Date().toISOString(),confidence:1,location};if(test)ev.test=true;
-  const r=await gSend({action:'report',event:ev});if(r){toast(test?'Test alert created. No one was contacted.':r.incident&&r.incident.state==='FAILED_TO_DELIVER'?'Alert raised, but Doctine couldn’t message your contacts. Call them now.':'Alert raised.');await gLoad(true)}}
+async function gSOS(test){const uid=CLOUD.uid;if(!gOwner(uid)||G.busy==='sos')return;G.busy='sos';render();
+ try{const location=await gLocate();if(!gOwner(uid))return;const ev={event_id:gId(),event_type:'sos',source:test?'test':'app_button',observed_at:new Date().toISOString(),confidence:1,location};if(test)ev.test=true;
+  const r=await gSend({action:'report',event:ev},uid);if(r&&gOwner(uid)){toast(test?'Test alert created. No one was contacted.':r.incident&&r.incident.state==='FAILED_TO_DELIVER'?'Alert raised, but Doctine couldn’t message your contacts. Call them now.':'Alert raised.');await gLoad(true)}}
  catch(e){G.err=e.message}finally{G.busy='';render()}}
 async function gAnswer(id,answer){G.busy=answer;render();try{await gSend({action:'respond',incident_id:id,answer});await gLoad(true)}catch(e){G.err=e.message}finally{G.busy='';render()}}
 async function gDo(body,msg){G.busy=body.action;render();try{const r=await gSend(body);if(r&&msg)toast(msg);await gLoad(true);return r}catch(e){G.err=e.message;render();return null}finally{G.busy=''}}
@@ -741,7 +797,7 @@ function guardianView(){
  <p class="text-sm mt-3">What it does now: an SOS button, “Are you OK?” check-ins and your list of trusted contacts. What it doesn’t do yet: detect falls or crashes, run when this app is closed, or send messages for you. It is not an emergency service: in an emergency, call 112.</p>
  ${G.err?`<div class="err mt-3">${esc(G.err)}</div>`:''}${G.note?`<div class="warn mt-3">${esc(G.note)}</div>`:''}</section>
  ${gOpen().map(gIncident).join('')}
- ${s.enabled?`<section class="card p-5 text-center">${G.sos?`<p class="text-lg font-semibold">Raising an alert in <span id="gsoscd">${Math.max(0,Math.ceil((G.sos.until-Date.now())/1000))}</span> s</p><div class="flex justify-center gap-2 mt-3"><button class="btn" id="gsoscancel">Cancel</button><button class="btn pri" id="gsosnow">Send now</button></div>`:`<button class="btn pri g-sos" id="gsos" ${G.busy==='sos'?'disabled':''}>${G.busy==='sos'?'Raising alert…':'SOS: get help'}</button><p class="mx-sub mt-2">You’ll have 5 seconds to cancel. ${d.delivery&&d.delivery.live?'Your trusted contacts are then alerted.':'Doctine then shows you who to call; it can’t message them for you yet.'}</p><button class="mx-link mt-1" id="gtest">Try a test alert (no one is contacted)</button>`}</section>`:''}
+ ${s.enabled?`<section class="card p-5 text-center">${G.sos?`<p class="text-lg font-semibold">Raising an alert in <span id="gsoscd">${Math.max(0,Math.ceil((G.sos.until-Date.now())/1000))}</span> s</p><div class="flex justify-center gap-2 mt-3"><button class="btn" id="gsoscancel">Cancel</button><button class="btn pri" id="gsosnow">Send now</button></div>`:`<button class="btn pri g-sos" id="gsos" ${G.busy==='sos'?'disabled':''}>${G.busy==='sos'?'Raising alert…':'SOS: get help'}</button><p class="mx-sub mt-2">You’ll have 5 seconds to cancel. ${d.delivery&&d.delivery.live?'Doctine will try to alert your trusted contacts. Check the delivery status.':'Doctine then shows you who to call; it can’t message them for you yet.'}</p><button class="mx-link mt-1" id="gtest">Try a test alert (no one is contacted)</button>`}</section>`:''}
  <section class="card p-5"><h2 class="text-xl">Settings</h2>
   <label class="flex items-start gap-3 mt-3"><input type="checkbox" class="w-5 h-5 mt-1" data-gset="enabled" ${s.enabled?'checked':''}><span><b>Use Guardian</b><br><span class="mx-sub">Shows the SOS button and check-ins on this account.</span></span></label>
   <label class="flex items-start gap-3 mt-3"><input type="checkbox" class="w-5 h-5 mt-1" data-gset="share_location" ${s.share_location?'checked':''}><span><b>Attach my location to an alert</b><br><span class="mx-sub">Only when an alert is raised, never in between. Erased 30 days after the alert closes.</span></span></label></section>
@@ -754,9 +810,9 @@ function guardianView(){
  ${(d.recent||[]).length?`<section class="card p-5"><h2 class="text-xl">Past alerts</h2><ul class="g-list mt-2">${d.recent.map(i=>`<li class="g-row"><div><div class="font-semibold">${esc(G_TYPE[i.event_type]||'Alert')}${i.test?' <span class="tag">Test</span>':''}</div><div class="mx-sub">${esc(new Date(i.opened_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))}</div></div><div class="mx-sub">${esc(G_STATE[i.state]||i.state)}</div></li>`).join('')}</ul></section>`:''}
  </div>`}
 async function gClick(t){
- if(t.id==='gsos'){G.sos={until:Date.now()+5000};gTimers();render();return true}
+ if(t.id==='gsos'){G.sos={uid:CLOUD.uid,until:Date.now()+5000};gTimers();render();return true}
  if(t.id==='gsoscancel'){G.sos=null;toast('Cancelled. No alert was raised.');render();return true}
- if(t.id==='gsosnow'){G.sos=null;gSOS();return true}
+ if(t.id==='gsosnow'){const uid=G.sos?.uid;G.sos=null;if(gOwner(uid))gSOS();return true}
  if(t.id==='gtest'){gSOS(true);return true}
  if(t.dataset.gans){gAnswer(t.dataset.gi,t.dataset.gans);return true}
  if(t.dataset.gretry){gDo({action:'retry',incident_id:t.dataset.gretry});return true}
@@ -1337,7 +1393,11 @@ async function cloudEnter(user){
   if(!pr.data){CLOUD.snap.profile='';cloudQueue()}
  }catch(e){S.loadingCloud=false;cloudFail('Loading your records',e);toast('Your records couldn’t be loaded. Check your connection and refresh. Nothing was changed.');S.auth='login';render()}}
 /* Forget everything about the previous sign-in: pending saves, ids, file paths, cached page images. */
-function resetCloudState(){clearTimeout(CLOUD.timer);CLOUD.timer=null;CLOUD.snap=null;CLOUD.dirty=false;CLOUD.err='';CLOUD.again=false;CLOUD.ids={docs:{},meds:{},vitals:{},hist:{}};CLOUD.noVitals=false;CLOUD.noHist=false;CLOUD.noHP=false;CLOUD.noPages=false;CLOUD.files={};cloudSync.warned=0}
+function resetCloudState(){
+ if(G.tick)clearInterval(G.tick);
+ if(G.poll)clearInterval(G.poll);
+ Object.assign(G,{tick:null,poll:null,uid:null,data:null,loading:false,err:'',note:'',busy:'',form:null,sos:null,sentTimeout:{},shared:{}});
+ clearTimeout(CLOUD.timer);CLOUD.timer=null;CLOUD.snap=null;CLOUD.dirty=false;CLOUD.err='';CLOUD.again=false;CLOUD.ids={docs:{},meds:{},vitals:{},hist:{}};CLOUD.noVitals=false;CLOUD.noHist=false;CLOUD.noHP=false;CLOUD.noPages=false;CLOUD.files={};cloudSync.warned=0}
 async function clearImageCache(){for(const u of Object.values(IMG.urls))try{URL.revokeObjectURL(u)}catch{};IMG.urls={};
  try{const d=await IMG.open();await new Promise(r=>{const t=d.transaction('img','readwrite');t.objectStore('img').clear();t.oncomplete=t.onerror=r})}catch{}}
 const hpDirty=()=>(S.hpEdit&&S.hpEdit.dirty?1:0)+Object.values(S.hpForm||{}).filter(f=>f.dirty).length;
@@ -1552,7 +1612,8 @@ async function readAnswerStream(r,q,turnId,ac){
  const m={r:'a',p:{reply:'',sections:[],urgency:'routine',record_claims:[]},map:S.ctxMap||{},live:{stage:'preparing',policy:null,turn:turnId}};
  S.msgs.push(m);render();
  let finished=false,reqId=null;
- const end=(err)=>{finished=true;S.typing=false;S.abort=null;if(err)S.cerr=err;render();const c=$('#ci');if(c)c.focus({preventScroll:true})};
+ // A queued preview paint after teardown can redraw the composer and erase the restored question.
+ const end=(err)=>{if(livePaint){cancelAnimationFrame(livePaint);livePaint=0}finished=true;S.typing=false;S.abort=null;if(err)S.cerr=err;render();const c=$('#ci');if(c)c.focus({preventScroll:true})};
  const incomplete=(why)=>{m.p.incomplete=why||'interrupted';delete m.live;end()};
  // No answer text was shown: remove the placeholder and the question (as before streaming), keep the question in the box.
  const drop=(err)=>{const i=S.msgs.indexOf(m);if(i<0){end();return}S.msgs.splice(i,1);const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u'&&u.t===q)S.msgs.pop();S.cinfo={};end(err);const c=$('#ci');if(c&&!c.value&&err!=='cancelled')c.value=q};

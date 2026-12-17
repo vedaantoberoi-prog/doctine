@@ -41,7 +41,7 @@ const PSECTIONS = (now) => { const secs = [
 const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", series: "analytics.view", funnel: "analytics.view", retention: "analytics.view", adoption: "analytics.view", adoption_trend: "analytics.view", engagement: "analytics.view", profile_analytics: "analytics.view", activity: "dashboard.view", search: "dashboard.view",
   users: "users.view", user: "users.view", user_suspend: "users.suspend", user_restore: "users.suspend", user_revoke_sessions: "users.suspend", user_reset_password: "users.reset_password", user_note: "users.notes",
   documents: "documents.view", flags: "flags.view", set_flag: "flags.manage", set_maintenance: "maintenance.manage", announcements: "dashboard.view", announcement_save: "content.edit", incidents: "health.view",
-  incident_save: "incidents.manage", alerts: "health.view", alert_update: "alerts.manage", team: "team.view", audit: "audit.view", security: "security.view", health: "health.view", uptime: "health.view", ai_infrastructure: "health.view", ai_traces: "health.view", ai_activity: "health.view", knowledge: "health.view", knowledge_set_status: "ai.manage", release_status: "health.view", ai_pilot: "ai.manage", guardian_summary: "ai.manage",
+  incident_save: "incidents.manage", alerts: "health.view", alert_update: "alerts.manage", team: "team.view", audit: "audit.view", security: "security.view", health: "health.view", uptime: "health.view", ai_infrastructure: "health.view", ai_provider_check: "health.view", ai_traces: "health.view", ai_activity: "health.view", knowledge: "health.view", knowledge_set_status: "ai.manage", release_status: "health.view", ai_pilot: "ai.manage", guardian_summary: "ai.manage",
   data_overview: "data.view", perm_catalog: "dashboard.view", invite: "team.manage", invite_revoke: "team.manage", member_set: "team.manage", session: "dashboard.view", page_denied: "dashboard.view", product_overview: "dashboard.view",
   support_list: "support.view", support_item: "support.view", support_update: "support.view", support_message: "support.respond", feedback: "feedback.view", feedback_update: "feedback.manage",
   work: "bugs.view|feedback.view", work_save: "bugs.manage|feedback.manage", content: "content.view|releases.view", content_save: "content.edit",
@@ -50,6 +50,8 @@ const NEEDS = { analytics_panel: "analytics.view", overview: "dashboard.view", s
 
 const out = [];
 const check = (name, ok, d = "") => { out.push((ok ? "PASS " : "FAIL ") + name + (d ? "  — " + d : "")); console.log(out[out.length - 1]); };
+let cohortOverride, releaseOverride;
+let providerHistory = { available: true, last_success: { at: "2026-01-01T00:00:00Z" } };
 const b = await chromium.launch();
 const errs = [];
 const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
@@ -69,7 +71,7 @@ function data(action, body) {
       app_errors: 3, app_errors_prev: 1, availability: { checks: 96, ok: 95, pct: 98.96, ms_avg: 130 }, availability_prev: { checks: 0, ok: 0, pct: null, ms_avg: null }, events_since: null, errors_since: iso(now - 864e5), checks_since: iso(now - 864e5) },
     series,
     funnel: { account_created: 3, email_verified: 3, signed_in: 2, profile_completed: 1, first_record: 1, first_file: 0, first_activity: 2, signup_failed: 0 },
-    retention: [{ week: day(0), size: 3, d1: 1, d1_eligible: 3, d7: null, d7_eligible: 0, d30: null, d30_eligible: 0 }],
+    retention: cohortOverride ?? [{ week: day(0), size: 3, d1: 1, d1_eligible: 3, d7: null, d7_eligible: 0, d30: null, d30_eligible: 0 }],
     adoption: { accounts: 12, events_since: null, features: [{ key: "record", label: "Health records", source: "table", measured: true, ever: 6, period: 2 }, { key: "pdf", label: "PDF reading", source: "event", measured: false, ever: 0, period: 0 }] },
     adoption_trend: Array.from({ length: 12 }, (_, i) => ({ week: day(i * 2), accounts: 12, record: Math.min(6, i), file: 1, schedule: 0, dose: 0, profile: 3 })),
     engagement: { active: 8, returning: 2, actions: 40, by_kind: { record: 20, profile: 15, dose: 5 }, active_days_avg: 2.5 },
@@ -102,6 +104,7 @@ function data(action, body) {
     flags: [{ key: "ai_assistant", enabled: false, value: {}, updated_at: null }, { key: "document_upload", enabled: true, value: {}, updated_at: null }, { key: "guardian", enabled: false, value: {}, updated_at: null }, { key: "maintenance", enabled: false, value: {}, updated_at: null, on_now: false }, ...EXTRA_FLAGS],
     set_flag: { ok: true }, set_maintenance: { ok: true, on_now: !!body.enabled },
     ai_infrastructure: AI_INFO,
+    ai_provider_check: { history: providerHistory },
     ai_activity: { available: true, hours: 24, replies: 37, failed: 2, errors: { ai_timeout: 2 }, emergency: 1, safety: { rule: 1 }, context: { server: 21, none: 16 }, with_sources: 4,
       intents: { medical: 20, records: 9, out_of_scope: 6, mixed: 2 }, scope_methods: { rules: 31, model: 5, fallback: 1 },
       streaming: { delivery: { stream: 14, hold: 19, json: 2 }, ends: { complete: 31, interrupted: 1, cancelled: 2, stopped_by_guard: 1 }, ttft_p50_ms: 1450, ttft_p95_ms: 3900, first_text_p50_ms: 2600, first_text_p95_ms: 5200, avg_output_tokens: 520, context_p50_ms: 180, scope_p50_ms: 4 },
@@ -110,7 +113,7 @@ function data(action, body) {
       { id: "11111111-2222-4333-8444-555555555551", publisher: "Fictional Health Agency", title: "Blood sugar basics (fictional)", url: "https://example.gov/sugar", licence: "Public domain (fictional)", status: "draft", passages: 6, ingested_at: iso(now - 864e5) },
       { id: "11111111-2222-4333-8444-555555555552", publisher: "Fictional Health Agency", title: "Fever in adults (fictional)", url: "https://example.gov/fever", licence: "Public domain (fictional)", status: "approved", reviewed_by: "Dr Fictional", reviewed_on: "2026-11-20", passages: 12, ingested_at: iso(now - 2 * 864e5) }] },
     knowledge_set_status: { id: body.id, status: body.status },
-    release_status: { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" },
+    release_status: releaseOverride ?? { updated: "2026-11-27", evaluation: { run: "run-fictional", commit: "abc1234", passed: 74, total: 77, critical: 2, open: [{ case: "MED-007", note: "grader" }] }, doctor_review: { status: "pending", note: "not signed" },
       attempts: [{ run: "run-fictional-2", commit: "def5678", date: "2026-12-15", outcome: "incomplete", ai: "live", where: "staging", passed: 70, failed: 5, errors: 70, total: 145, critical: 0, workflow_run: "https://github.com/example/fictional/actions/runs/1", note: "fictional: the evaluation account ran out of credit" }],
       production: { status: "not_recorded", note: "switched on; no go-ahead recorded (fictional)" } },
     interest_list: { kind: "doctor", count: 1, items: [{ id: "i1", full_name: "Dr Test Fictional", email: "dr.test.fictional@example.test", phone: null, speciality: "Cardiology", qualification: "MBBS, MD", council: "Maharashtra Medical Council", registration_number: "FICT123", city: "Pune", status: "new", created_at: iso(now), updated_at: iso(now) }] },
@@ -295,6 +298,21 @@ check("adoption says 'Not measured' for an uninstrumented feature, not 0 users",
 check("the funnel shows conversion and drop-off between steps", (await text(pg, ".funnel")).includes("dropped off") && (await text(pg, ".funnel")).includes("of the previous step"));
 
 // users
+// An older server can return log settings for the analytics action.
+for (const response of [{ available: true, rules: [] }, [{ week: "2026-12-14", size: 1 }], []]) {
+  cohortOverride = response;
+  await pg.click("#refresh");
+  await settle(pg);
+  const view = await text(pg, "#view");
+  const empty = Array.isArray(response) && response.length === 0;
+  check("cohort empty state requires a valid empty collection: " + JSON.stringify(response),
+    view.includes("No sign-ups in the last 8 weeks.") === empty &&
+    view.includes("Cohort data is unavailable") === !empty && view.includes("Acquisition"));
+}
+cohortOverride = undefined;
+await pg.click("#refresh");
+await settle(pg);
+check("cohorts recover after refresh", await pg.isVisible(".heat"));
 await go(pg, "#/users", "tr.click");
 const UHEAD = ["User", "Email", "Account status", "Joined", "Last active", "Health profile", "Sections", "Incomplete", "Records", "Documents", "Medicines"];
 check("users: the default columns are user, email, status, joined, last active, profile %, sections, records, documents and medicines", await pg.evaluate((h) => h.every((x) => document.querySelector("thead").innerText.includes(x)), UHEAD));
@@ -419,6 +437,7 @@ await pg.waitForSelector("[data-ai-panel][aria-busy]", { state: "detached" });
   check("AI infrastructure: healthcare scope as counts (declined, mixed) and how it was decided (rules, classifier, fallback)", t.includes("Healthcare scope") && t.includes("unrelated (declined)") && t.includes("classifier model") && t.includes("fallback (classifier unavailable)"));
   check("AI infrastructure: medical sources with licence and status; the Founder can approve a draft only with a reviewer and date", t.includes("Medical sources") && t.includes("Public domain (fictional)") && !!(await pg.$('[data-kn="approved"]')));
   check("AI infrastructure: release readiness lists evaluation, doctor review and owner approval as still needed", t.includes("Release readiness") && t.includes("74/77") && t.includes("Owner's go-ahead"));
+  check("past provider success does not certify live availability", /Provider check history\s*Last success/.test(t));
   check("release readiness: shows the build running on this site, from its own version.json", /Build running on this site\s*def5678/.test(t));
   check("release readiness: an evaluation of another build is 'Not for this build', never Done", /0 critical failures, on this build\s*Not for this build/.test(t) && t.includes("abc1234") && t.includes("this site runs def5678"));
   check("release readiness: the latest live evaluation shows its outcome, counts, real AI on staging, a link to its workflow run, and that it is this build", /Latest live evaluation\s*Incomplete/.test(t) && t.includes("70/145 passed, 5 failed, 70 errors, 0 critical") && t.includes("real AI, on staging") && t.includes("(this build)") && !!(await pg.$('a[href="https://github.com/example/fictional/actions/runs/1"][rel="noopener"]')));
@@ -433,9 +452,28 @@ await pg.waitForSelector("[data-ai-panel][aria-busy]", { state: "detached" });
 { // the same panel when the evaluated build is the one running, and when the running build can't be read
   const reAi = async () => { await pg.evaluate(() => { location.hash = "#/flags"; }); await settle(pg); await pg.evaluate(() => { location.hash = "#/ai"; }); await settle(pg); await pg.waitForSelector("#view .dl"); return text(pg, "#view"); };
   VERSION_BODY = { commit: "abc1234000000000000000000000000000000000" };
+  providerHistory.last_failure = { at: "2026-01-02T00:00:00Z", error: "insufficient_credits" };
   let t2 = await reAi();
+  check("a later failure supersedes an old successful check", /Provider check history\s*Last check failed/.test(t2));
   check("release readiness: when the evaluated build is running, the gate is judged on its own result (here 2 critical, so Needed)", /0 critical failures, on this build\s*Needed\s*74\/77 passed, 2 critical/.test(t2) && !t2.includes("Not for this build"));
+  const commit = VERSION_BODY.commit, run = "fictional-run";
+  releaseOverride = {
+    evaluation: {run, commit, passed:2, total:2, failed:0, errors:0, critical:0},
+    doctor_review: {status:"signed", run:"previous-run", commit},
+    production: {status:"approved", run, code:commit}
+  };
+  t2 = await reAi();
+  check("review for a different run cannot approve this build", /Doctor's review and sign-off\s*Needed/.test(t2) && /Owner's go-ahead for the assistant in production\s*Needed/.test(t2));
+  releaseOverride.doctor_review.run = run;
+  t2 = await reAi();
+  check("review linked to the completed run and exact build is displayed", /Doctor's review and sign-off\s*Done/.test(t2));
+  releaseOverride.attempts = [{run:"newer-run", outcome:"incomplete",commit,errors:1,critical:0,total:2,passed:1,failed:0}];
+  t2 = await reAi();
+  check("a newer incomplete attempt invalidates prior green status", /0 critical failures, on this build\s*Needed/.test(t2) && /Doctor's review and sign-off\s*Needed/.test(t2));
+  releaseOverride = undefined;
+  providerHistory = { available: false };
   VERSION_BODY = null; t2 = await reAi();
+  check("missing provider history stays unknown", /Provider check history\s*Unknown/.test(t2));
   check("release readiness: when version.json can't be read, the build and the evaluation gate say Unknown, never Done", /Build running on this site\s*Unknown/.test(t2) && /0 critical failures, on this build\s*Unknown/.test(t2) && t2.includes("couldn't be read"));
   VERSION_BODY = { commit: "def5678900000000000000000000000000000000" }; }
 

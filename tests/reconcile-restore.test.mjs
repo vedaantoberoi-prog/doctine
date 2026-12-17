@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { reconcile } from "../tools/reconcile-restore.mjs";
+
+const sha = x => createHash("sha256").update(x).digest("hex");
+const tmp = mkdtempSync(join(tmpdir(), "synthetic-restore-"));
+const bucket = "health-documents", file = "fictional/paper.pdf";
+const item = { path:file, size:3, sha256:sha("abc") };
+const db = [{key:sha(bucket + "/" + file), bytes:3}];
+const manifest = {buckets:{[bucket]:{files:[item]}, "practitioner-credentials":{files:[]}}};
+const save = () => writeFileSync(join(tmp,"manifest.json"), JSON.stringify(manifest));
+try {
+  mkdirSync(join(tmp,bucket,"fictional"),{recursive:true});
+  const path = join(tmp,bucket,file);
+  writeFileSync(path,"abc"); save();
+  await reconcile(tmp,db,[]);
+  await assert.rejects(reconcile(tmp,[],[]));
+  await assert.rejects(reconcile(tmp,[...db,...db],[]));
+  await assert.rejects(reconcile(tmp,db,[db[0].key]));
+  await assert.rejects(reconcile(tmp,[{key:sha("different"),bytes:3}],[]));
+  await assert.rejects(reconcile(tmp,[{...db[0],bytes:4}],[]));
+  writeFileSync(path,"abd");
+  await assert.rejects(reconcile(tmp,db,[]));
+  writeFileSync(path,"abc");
+  manifest.buckets[bucket].files.push(item); save();
+  await assert.rejects(reconcile(tmp,db,[]));
+  manifest.buckets[bucket].files.pop(); save();
+  writeFileSync(join(tmp,"unexpected"),"x");
+  await assert.rejects(reconcile(tmp,db,[]));
+  rmSync(join(tmp,"unexpected"));
+  symlinkSync(path,join(tmp,"alias"));
+  await assert.rejects(reconcile(tmp,db,[]));
+  const result = spawnSync(process.execPath, ["tools/reconcile-restore.mjs",tmp,"fictional-secret"],{encoding:"utf8"});
+  assert.equal(result.status,1);
+  assert.equal(result.stderr,"Restore verification failed. Keep the restore isolated.\n");
+  console.log("12 restore assertions passed");
+} finally { rmSync(tmp,{recursive:true,force:true}); }

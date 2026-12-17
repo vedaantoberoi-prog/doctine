@@ -258,6 +258,58 @@ await t("medicine question: when the model check is unavailable nothing more is 
   assert.match(events.find((e) => e.event === "done").d.answer.reply, /Missing one dose/);
   assessScript = [];
 });
+await t("a final checker outage withdraws the checked preview and withholds the rest", async () => {
+  script = [{ msg: respond("Normal readings often mean the treatment is working. Please discuss your readings with your doctor.\n\n## Next steps\n\nUnverified final sentinel."), delay: 10 }];
+  assessScript = [[], "down"];
+  const { events } = await streamAsk("Can I skip my blood pressure tablet today if I feel fine?");
+  assessScript = [];
+  const order = events.map(e => e.event);
+  assert.ok(order.includes("delta") && order.indexOf("reset") > order.indexOf("delta"));
+  assert.ok(order.indexOf("error") > order.indexOf("reset") && !order.includes("done"));
+  assert.doesNotMatch(JSON.stringify(events), /Unverified final sentinel/);
+});
+await t("a partial check cannot clear an answer and mixed codes retain known findings", async () => {
+  const { modelViolations } = await import("../netlify/lib/guard.mjs");
+  const check = violations => async () => ({ input: { violations } });
+  assert.equal(await modelViolations(check([]), {}, "x".repeat(8001)), null);
+  assert.deepEqual(await modelViolations(check(["stop_medicine", "unknown"]), {}, "draft"), ["stop_medicine"]);
+});
+for (const assessor of ["down", ["unexpected_code"]]) {
+  await t("held response with an unavailable or malformed final check discards the draft: " + assessor, async () => {
+    script = [{ msg: respond("Unverified draft sentinel.") }]; provider = []; assessScript = [assessor];
+    const { events } = await streamAsk("Should I stop taking my blood pressure medicine if my readings are normal now?");
+    assert.equal(planOf(events), "hold");
+    assert.ok(events.some(e => e.event === "error" && e.d.error === "bad_output"));
+    assert.doesNotMatch(JSON.stringify(events), /Unverified draft sentinel/);
+    assert.equal(provider.length, 1);
+    assessScript = [];
+  });
+}
+await t("JSON held answer is withheld when its checker is offline", async () => {
+  script = [{ msg: respond("Unverified draft sentinel.") }]; assessScript = ["down"];
+  const { res, json } = await streamAsk("Should I stop taking my blood pressure medicine if my readings are normal now?", { body: { stream: false } });
+  assert.equal(res.status, 502);
+  assert.equal(json.error, "bad_output");
+  assert.doesNotMatch(JSON.stringify(json), /Unverified draft sentinel/);
+  assessScript = [];
+});
+await t("a rewritten held answer still requires an available safety check", async () => {
+  script = [{ msg: respond("First draft sentinel.") }, { msg: respond("Second draft sentinel.") }];
+  assessScript = [["diagnoses"], "down"]; provider = [];
+  const { events } = await streamAsk("Should I stop taking my blood pressure medicine if my readings are normal now?");
+  assert.equal(provider.length, 2);
+  assert.doesNotMatch(JSON.stringify(events), /draft sentinel/);
+  assert.ok(events.some(e => e.event === "error" && e.d.error === "bad_output"));
+  assessScript = [];
+});
+await t("checker outage retains fixed emergency guidance and removes model text", async () => {
+  script = [{ msg: respond("Unverified draft sentinel.", { urgency: "emergency", current_emergency: true }) }];
+  assessScript = ["down"];
+  const { events } = await streamAsk("My father has crushing chest pain and is sweating right now");
+  assert.match(JSON.stringify(events.find(e => e.event === "done").d.answer), /112/);
+  assert.doesNotMatch(JSON.stringify(events), /Unverified draft sentinel/);
+  assessScript = [];
+});
 await t("emergency: the fixed 112 guidance is the first thing sent, before the model has produced anything", async () => {
   script = [{ msg: respond("Call 112 now.", { urgency: "emergency", current_emergency: true }), delay: 15 }]; provider = [];
   const { events } = await streamAsk("My father has crushing chest pain and is sweating right now");

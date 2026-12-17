@@ -447,7 +447,35 @@ await test("admin switches reach the app through config, and the assistant switc
     assert.equal(r.status, 200, "emergency guidance still works while the assistant is paused");
     r = await scan(new Request("https://d/api/scan", { method: "POST", headers: auth, body: JSON.stringify({ action: "explain", document: { title: "x" } }) }), { ip: "9.9.9.1" });
     assert.equal(r.status, 503); assert.equal(aiCalls, 0, "no AI call while paused");
-    settings = { flags: { ai_assistant: true }, maintenance: { on: false }, announcements: [] }; _resetSettingsCache();
+    settings = { flags: { ai_assistant: true, ai_gateway: true, ai_orchestrator: true, ai_actions: true, document_upload: true, pdf_reading: true }, maintenance: { on: false }, announcements: [] }; _resetSettingsCache();
+    await config(); // prime the cache with enabled flags
+    process.env.AI_RECORDS_ONLY = "true";
+    const restricted = await (await config()).json();
+    assert.equal(restricted.recordsOnly, true);
+    assert.equal(restricted.aiAvailable, false);
+    for (const key of ["ai_assistant","ai_gateway","ai_orchestrator","ai_actions"]) assert.equal(restricted.features[key],false);
+    assert.equal(restricted.features.document_upload, true);
+    assert.equal(restricted.features.pdf_reading, true);
+    assert.equal(restricted.maintenance.on, false);
+    const assist = (await import("../netlify/functions/assist.mjs")).default;
+    const gateway = (await import("../netlify/functions/gateway.mjs")).default;
+    for (const [handler, endpoint, body] of [
+      [chat, "chat", { messages:[user("hello")] }], [chat,"chat",{ guard_eval:"fictional" }],
+      [scan, "scan", {action:"explain", document:{title:"test"}}], [assist, "assist", {}], [gateway,"gateway",{}]
+    ]) {
+      const response = await handler(new Request("https://d/api/" + endpoint, { method:"POST", headers:auth, body:JSON.stringify(body) }), {ip:"9.9.9.2"});
+      assert.equal(response.status,503,endpoint);
+    }
+    const { pilotAllowed } = await import("../netlify/functions/assist.mjs");
+    let lookups = 0;
+    assert.equal(await pilotAllowed("pilot", {fetchImpl:async()=>{lookups++; return new Response("true")}}),false);
+    assert.equal(lookups,0);
+    assert.equal((await chat(new Request("https://d/api/chat?test=1"), {})).status,503);
+    const urgent = await chat(new Request("https://d/api/chat", {method:"POST",headers:auth,body:JSON.stringify({messages:[user("I have crushing chest pain and can't breathe")]})}), {ip:"9.9.9.3"});
+    assert.equal(urgent.status,200);
+    assert.match(await urgent.text(),/112/);
+    assert.equal(aiCalls,0);
+    delete process.env.AI_RECORDS_ONLY;
     j = await (await config(new Request("https://d/api/config"))).json(); assert.equal(j.aiAvailable, true); assert.equal(j.settingsSource, "database");
     globalThis.fetch = async () => { throw new TypeError("fetch failed"); }; _resetSettingsCache();
     j = await (await config(new Request("https://d/api/config"))).json(); assert.equal(j.aiAvailable, false, "database unreachable: the assistant stays off"); assert.equal(j.settingsSource, "default");

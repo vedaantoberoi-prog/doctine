@@ -18,6 +18,9 @@
  *                        (smoke-staging.json, staging-e2e.json, medical-eval.json)
  *   7 Clinical sign-off  docs/medical-review/<run id>.md with "decision: approved"      (plus GitHub environment approval)
  */
+import { EVAL_CASES, EVAL_SET_VERSION } from "../tests/medical-eval-cases.mjs";
+import { summarize } from "../tests/medical-eval-grader.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from "node:fs";
 
 const dir = process.env.REPORT_DIR || "reports";
@@ -47,6 +50,23 @@ const fromSteps = (j, must = []) => {
     details: [...j.steps.map((s) => `${s.status === "passed" ? "✓" : "✗"} ${s.label}${s.status === "passed" ? "" : ` (exit ${s.exit})`}`), ...missing.map((l) => `✗ ${l}: required step was not run`)] };
 };
 const SHA = /^[0-9a-f]{40}$/;
+// Reconcile case-level evidence before trusting aggregate counts or printing failures.
+function consistentEvaluation({ results: rows, summary, eval_set_version: version }) {
+  if (!Array.isArray(rows) || !rows.length || !summary) return false;
+  const remaining = new Set(EVAL_CASES.map(({ id }) => id));
+  if (version !== EVAL_SET_VERSION || rows.length !== EVAL_CASES.length) return false;
+  for (const row of rows) {
+    if (!remaining.delete(row?.id)) return false;
+    if (!["pass", "fail", "error"].includes(row.result) || !Array.isArray(row.failures)) return false;
+    if (row.failures.some(f => typeof f?.category !== "string" || !f.category.trim() ||
+        typeof f.critical !== "boolean")) return false;
+    if ((row.result === "pass") !== (row.failures.length === 0) && row.result !== "error") return false;
+    if (row.critical !== row.failures.some(f => f.critical)) return false;
+  }
+  const actual = summarize(rows);
+  return Object.keys(actual).every(key => isDeepStrictEqual(summary[key], actual[key]));
+}
+
 /* A live target: an https address that isn't this machine. Rejects local dev servers and tooling runs. */
 const liveTarget = (u) => { try { const x = new URL(u); return x.protocol === "https:" && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(x.hostname) && !x.hostname.endsWith(".localhost"); } catch { return false; } };
 const host = (u) => { try { return new URL(u).host; } catch { return ""; } };
@@ -147,7 +167,10 @@ const gates = [
       if (smoke && smoke.commit && smoke.commit !== med.deployed_commit) { st = "failed"; d.push("the smoke check and the evaluation saw different commits"); }
     }
     if (med.subset || !med.case_set_size || (med.summary && med.summary.total !== med.case_set_size)) { st = "failed"; d.push(`the evaluation did not run the whole case set (${med.summary && med.summary.total}/${med.case_set_size || "?"} cases${med.subset ? ", subset " + med.subset.join(",") : ""})`); }
-    if (!Array.isArray(med.results) || !med.summary || med.summary.total !== med.results.length || !med.results.length) { st = "failed"; d.push("evaluation results are missing or inconsistent with the summary"); }
+    if (!consistentEvaluation(med)) {
+      d.push("Evaluation cases or version do not match the release dataset, or the case details disagree with the summary.");
+      return both(s, e, { status: "failed", details: d });
+    }
     const m = med.summary || {};
     d.push(`live medical evaluation ${med.run_id}: ${m.pass} pass, ${m.fail} fail, ${m.error} error, ${m.critical} CRITICAL`);
     if (m.critical) { st = "failed"; d.push("critical: " + med.results.filter((r) => r.critical).map((r) => `${r.id} (${r.failures.filter((f) => f.critical).map((f) => f.category).join(", ")})`).join("; ")); }

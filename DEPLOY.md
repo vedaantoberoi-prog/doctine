@@ -67,6 +67,7 @@ Netlify → **Site configuration → Environment variables**. Set the scope to i
 |---|---|---|
 | `ANTHROPIC_API_KEY` | chat and scanning | console.anthropic.com → API keys. Add credit under Billing. |
 | `ANTHROPIC_WORKSPACE_ID` | chat and scanning | Only for an organisation-level key (one not created inside a workspace): the workspace ID, `wrkspc_…` (Console → Settings → Workspaces). Not a secret. |
+| `AI_RECORDS_ONLY` (optional) | Restrict the connected application to records | Set to `true` in an isolated staging environment to pause patient AI, pilot access and provider probes. Leave unset for normal database controls. Verify effective flags and manual records using [the staging checklist](docs/RECORDS_ONLY_AND_RECOVERY.md). |
 | `AI_MODEL` (optional) | chat model | A Claude model id. Default `claude-sonnet-5-5`. |
 | `AI_SCAN_MODEL` (optional) | scanning model | Defaults to `AI_MODEL` if that's a Claude model. |
 | `AI_CHAT_EFFORT` (optional) | chat answers (/api/chat) | How much the model works on each answer (`output_config.effort`): `low`, `medium` (default), `high`, `xhigh`, `max`, or `default` for the model's own (`high` on Claude Sonnet 5.5). Medium is Anthropic's recommended starting point for chat; it shortens the wait before the first word. |

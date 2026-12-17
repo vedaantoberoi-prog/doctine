@@ -125,7 +125,7 @@
   },
   "confirmed-extraction": {
     "status": "now",
-    "name": "Values confirmed by you before they're saved"
+    "name": "Review and correction of automatically read values"
   },
   "ai-records": {
     "status": "now",

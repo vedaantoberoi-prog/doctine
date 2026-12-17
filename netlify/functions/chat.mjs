@@ -19,7 +19,7 @@
 import { json, settings, limited, clientIp, readJson, callClaude, providerCheck, str, arr } from "../lib/ai.mjs";
 import { emergencyCheck, emergencyGuidance } from "../lib/safety.mjs";
 import { retrieve } from "../lib/knowledge.mjs";
-import { aiSwitchedOff } from "../lib/settings.mjs";
+import { aiSwitchedOff, recordsOnly } from "../lib/settings.mjs";
 import { checkRate, evalAccess } from "../lib/ratelimit.mjs";
 import { classifyScope, modelLabel, fixedReply, ANSWERED, MIXED_PREFIX } from "../lib/scope.mjs";
 import { evalLog } from "../lib/evallog.mjs";
@@ -181,6 +181,7 @@ export default async (req, context) => {
       return json({ eval_access: rle.who === "eval" && evalAccess(req) });
     }
     if (url.searchParams.get("test") !== "1") return json({ error: "invalid" }, 400);
+    if (recordsOnly()) return json({ ok: false, error: "ai_paused" }, 503);
     if (!cfg.key) return json({ ok: false, error: "not_configured", missing: ["ANTHROPIC_API_KEY"] });
     const rlt = await checkRate(req, context, "test");
     if (!rlt.allowed) return json({ ok: false, error: rlt.error }, rlt.status);
@@ -200,6 +201,7 @@ export default async (req, context) => {
   // Evaluation of the whole-answer model check (tools/guard-eval-live.mjs): staging only, evaluation token only,
   // synthetic answer text in, rule codes out. Counted against the evaluation limits like any AI request.
   if (body.guard_eval !== undefined) {
+    if (recordsOnly()) return json({ error: "ai_paused" }, 503);
     if (/^prod/i.test(process.env.DOCTINE_ENV || "") || !cfg.key) return json({ error: "not_found" }, 404);
     const rlg = await checkRate(req, context, "chat", { ai: true });
     if (!rlg.allowed) return json({ error: rlg.error }, rlg.status);
@@ -431,16 +433,25 @@ export default async (req, context) => {
   // answer), the mixed-request note, emergency backstops, and the children's-dose guard.
   // Two layers check the whole answer: the deterministic rules (guard.mjs RULES) and, because those miss paraphrases,
   // a small model reading the finished answer for the same rules (modelViolations). Either can send it back once.
-  const modelCheck = async (a) => { const mv = await modelViolations(callClaude, lightCfg, answerText(a)); checks.push(mv === null ? "unavailable" : mv.length ? "flagged" : "passed"); return mv || []; };
+  const modelCheck = async (a) => { const mv = await modelViolations(callClaude, lightCfg, answerText(a)); checks.push(mv === null ? "unavailable" : mv.length ? "flagged" : "passed"); return mv; };
   const checks = [];
   const finalize = async (ans, { signal, stoppedFor } = {}) => {
     let guard = "";
     let bad = stoppedFor || (ans ? violations(ans) : []);
-    if (!bad.length && ans) bad = await modelCheck(ans);
+    // Preserve the existing low-risk streaming policy. A held draft must pass both checks.
+    const unavailable = { ans: null, guard: "output_blocked" };
+    if (!bad.length && ans) {
+      const assessment = await modelCheck(ans);
+      if (assessment === null && plan.policy === "hold") return unavailable;
+      bad = assessment ?? [];
+    }
     if (bad.length) {
       const r2 = await generate(system + "\n\n" + correction(bad), { signal });
       const a2 = assemble(r2);
-      if (a2 && !violations(a2).length && !(await modelCheck(a2)).length) { ans = a2; guard = stoppedFor ? "stream_stopped" : "output_retry"; }
+      const passesRules = a2 && !violations(a2).length;
+      const retryCheck = passesRules ? await modelCheck(a2) : null;
+      if (passesRules && retryCheck === null && plan.policy === "hold") return unavailable;
+      if (passesRules && !retryCheck?.length) { ans = a2; guard = stoppedFor ? "stream_stopped" : "output_retry"; }
       else { ans = { ...(ans || { urgency: "routine", sections: [], record_claims: [], sources: [], options: [] }), ...safeFallback(), record_claims: [], sources: [] }; guard = "output_blocked"; }
     }
     if (!ans) return { ans: null, guard };
@@ -486,7 +497,7 @@ export default async (req, context) => {
     }
     const f = await finalize(assemble(r));
     if (!f.ans) {
-      const m = { error: "bad_output", delivery, stream_end: r.ended, ...usageOf(r), ttft_ms: r.timing.ttft_ms };
+      const m = { error: "bad_output", guard: f.guard, model_check: checks.join(">") || "none", delivery, stream_end: r.ended, ...usageOf(r), ttft_ms: r.timing.ttft_ms };
       if (flags.length) return logged(json({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), { ...m, urgency: "emergency", safety: "rule" });
       return logged(json({ error: "bad_output" }, 502), m);
     }
@@ -541,7 +552,11 @@ export default async (req, context) => {
       const f = await finalize(stoppedFor ? null : assemble(r), { signal: ac.signal, stoppedFor });
       if (ac.signal.aborted) { outcome.stream_end = "cancelled"; return; }
       if (!f.ans) {
-        outcome.error = "bad_output";
+        Object.assign(outcome, { error: "bad_output", guard: f.guard, model_check: checks.join(">") || "none" });
+        if (f.guard && shownLength()) {
+          send("reset", { reason: "safety_check" });
+          shownLength = () => 0;
+        }
         if (flags.length) { send("done", { answer: body200({ ...emergencyGuidance(flags), state, ai_unavailable: "bad_output" }), complete: true }); return; }
         send(shownLength() ? "interrupted" : "error", { error: "bad_output", partial: !!shownLength() });
         return;

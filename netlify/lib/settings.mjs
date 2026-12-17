@@ -31,7 +31,14 @@ async function readOnce(base, key, fetchImpl, ms) {
       whatsNew: Array.isArray(s && s.whats_new) ? s.whats_new.slice(0, 5) : [], source: "database" };
   } catch { return null; } finally { clearTimeout(t); }
 }
-export async function getSettings({ env = process.env, fetchImpl = fetch, fresh = false } = {}) {
+// An explicit deployment restriction wins over database flags, stale cache and pilot membership.
+export const recordsOnly = (env = process.env) => /^(true|1|yes|on)$/i.test(String(env.AI_RECORDS_ONLY || "").trim());
+export async function getSettings(opts = {}) {
+  const st = await readSettings(opts);
+  if (!recordsOnly(opts.env)) return st;
+  return { ...st, recordsOnly: true, flags: { ...st.flags, ai_assistant: false, ai_gateway: false, ai_orchestrator: false, ai_actions: false } };
+}
+async function readSettings({ env = process.env, fetchImpl = fetch, fresh = false } = {}) {
   const base = (env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) return { ...DEFAULTS, flags: { ...DEFAULTS.flags, ai_assistant: true }, source: "none" };
   if (!fresh && cache && cache.base === base && cache.until > Date.now()) return cache.value;

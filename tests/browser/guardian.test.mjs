@@ -18,6 +18,16 @@ async function device(features, { width = 390 } = {}) {
   _resetGuardianCache();
   const ctx = await b.newContext({ viewport: { width, height: 844 }, permissions: [] });
   await ctx.addInitScript({ content: fakeSrc });
+  // Keep the native SMS prompt out of this fictional browser run. Count attempts, never message text.
+  await ctx.addInitScript(() => {
+    window.smsAttempts = 0;
+    window.navigation?.addEventListener("navigate", event => {
+      if (event.destination.url.startsWith("sms:")) {
+        event.preventDefault();
+        window.smsAttempts++;
+      }
+    });
+  });
   const pg = await ctx.newPage(); pg.on("pageerror", (e) => errs.push(e.message));
   const st = { store: createMemoryStore(), skew: 0, offline: false, calls: [] };
   const env = { SUPABASE_URL: "https://fictional.supabase.test", SUPABASE_ANON_KEY: "anon", GUARDIAN_LINK_SECRET: "fictional-test-secret-".padEnd(48, "x") };
@@ -66,6 +76,7 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
   check("a trusted contact is added and shown as not verified", t.includes("Fictional Sister") && t.includes("Not confirmed yet") && (await st.store.listContacts(UID)).length === 1);
 
   await pg.click("[data-ginvite]"); await W(pg, 1200);
+  check("invitation requests one SMS handoff", await pg.evaluate(() => window.smsAttempts === 1));
   const inv = await pg.$eval("#ginvmsg", (e) => e.value).catch(() => "");
   const link = (inv.match(/https?:\/\/\S+/) || [""])[0];
   check("'Ask to confirm' prepares a message with the contact's own link", /^Asha would like you to be a trusted contact on Doctine/.test(inv) && link.includes("/api/guardian?consent="), inv.slice(0, 60));
@@ -92,6 +103,7 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
 
   await pg.click("[data-gshare]"); await W(pg, 1200);
   t = await text(pg);
+  check("manual contact requests one more SMS handoff", await pg.evaluate(() => window.smsAttempts === 2));
   const msg = await pg.$eval("#gmsg", (e) => e.value).catch(() => "");
   check("'Message' prepares the text to send yourself, ending with 112", /^Doctine alert: Asha pressed SOS at .* IST\..*call 112\.$/.test(msg), msg.slice(0, 80));
   check("…and records it honestly as opened by you, not as delivered", t.includes("You opened a message to them (Doctine can’t see whether it was sent)"));
@@ -141,6 +153,48 @@ const W = (pg, ms) => pg.waitForTimeout(ms);
   await pg.check("[data-gset=enabled]"); await W(pg, 800);
   const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check("320 px: the Guardian screen fits without sideways scrolling", over <= 0, "overflow " + over);
+  await ctx.close();
+}
+{
+  const { ctx, pg, st } = await device({ guardian: true });
+  await pg.evaluate(() => go("guardian")); await W(pg, 900);
+  await pg.check("[data-gset=enabled]"); await W(pg, 800);
+  st.offline = true;
+  const blocked = await pg.evaluate(async () => {
+    const save = Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem = function(k,v) {
+        if (k.startsWith("dct_gq_")) throw new Error("storage unavailable");
+        return save.call(this,k,v);
+      };
+      await gSOS();
+      return G.note + " " + G.err;
+    } finally { Storage.prototype.setItem = save; }
+  });
+  check("storage failure never promises a saved SOS and gives a manual action",
+    !blocked.includes("saved on this device") && blocked.includes("couldn’t save") && blocked.includes("112"));
+  const switched = await pg.evaluate(async () => {
+    const original = CLOUD.uid, locate = gLocate;
+    try {
+      gLocate = async () => { CLOUD.uid = "fictional-other"; return null; };
+      await gSOS();
+      return gQ.get().length;
+    } finally { CLOUD.uid = original; gLocate = locate; }
+  });
+  check("changing accounts during location acquisition cannot queue the prior user's SOS", switched === 0);
+  const report = { action:"report", event:{event_id:"synthetic", event_type:"sos"} };
+  await pg.evaluate(body => gSend(body), report);
+  st.offline = false;
+  let sends = 0;
+  await pg.route("**/api/guardian", async r => {
+    sends++;
+    await r.fulfill({status:503, contentType:"application/json", body:'{"error":"unavailable"}'});
+  });
+  const pending = await pg.evaluate(async () => {
+    await Promise.all([gFlush(),gFlush()]);
+    return gQ.get().length;
+  });
+  check("concurrent reconnects share one retry and a 503 keeps the pending alert", sends === 1 && pending === 1);
   await ctx.close();
 }
 check("no script errors on the page", errs.length === 0, errs.slice(0, 3).join(" | "));

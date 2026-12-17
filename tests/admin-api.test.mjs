@@ -277,6 +277,13 @@ await test("AI provider check: health.view only; a real check only when asked; r
   assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")), "no provider call without run: true");
   assert.equal(view.j.data.history.last_success.model, "claude-sonnet-5-5");
   calls = [];
+  process.env.AI_RECORDS_ONLY = "true";
+  try {
+    const blocked = await read(await post(admin, tok("owner"), { action:"ai_provider_check", run:true }, "10.3.1.4"));
+    assert.equal(blocked.status,503);
+    assert.equal(blocked.j.error,"ai_paused");
+    assert.ok(!calls.some(c => c.url.startsWith("https://api.anthropic.com/")));
+  } finally { delete process.env.AI_RECORDS_ONLY; }
   const run = await read(await post(admin, tok("owner"), { action: "ai_provider_check", run: true }, "10.3.1.2"));
   assert.equal(run.status, 200); assert.equal(run.j.data.check.test_request.ok, true); assert.equal(run.j.data.check.model_accessible, true);
   const recorded = calls.filter((c) => c.url.endsWith("/rpc/ai_provider_check_add")).map((c) => c.body.p_row.kind);

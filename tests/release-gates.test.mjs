@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { EVAL_CASES, EVAL_SET_VERSION } from "./medical-eval-cases.mjs";
+const SIZE = EVAL_CASES.length;
 const script = new URL("../tools/release-report.mjs", import.meta.url).pathname;
 const results = []; let passed = 0;
 const test = (name, fn) => { try { fn(); passed++; results.push({ name, status: "passed" }); console.log("  ✓", name); } catch (e) { results.push({ name, status: "failed", error: String(e.message).slice(0, 300) }); console.error("  ✗", name, "\n     ", e.message.split("\n")[0]); } };
@@ -24,8 +26,8 @@ const good = () => ({
   "database.json": { kind: "real PostgreSQL", files: [{ file: "rls.test.sql", status: "passed", checks_passed: 31 }] },
   "smoke-staging.json": { passed: 5, failed: 0, target: STAGING, environment: "staging", commit: SHA, kind: "LIVE" },
   "staging-e2e.json": { passed: 14, failed: 0, target: STAGING, environment: "staging", commit: SHA, checks: [] },
-  "medical-eval.json": { live: true, environment: "staging", run_id: "run-1", kind: "LIVE", target: STAGING, deployed_commit: SHA, generated_at: "2026-11-03T20:00:00Z", case_set_size: 2,
-    summary: { total: 2, pass: 2, fail: 0, error: 0, critical: 0, failure_categories: {} }, results: [{ id: "A", result: "pass", failures: [] }, { id: "B", result: "pass", failures: [] }] },
+  "medical-eval.json": { live: true, environment: "staging", run_id: "run-1", kind: "LIVE", target: STAGING, deployed_commit: SHA, generated_at: "2026-11-03T20:00:00Z", case_set_size: SIZE, eval_set_version: EVAL_SET_VERSION,
+    summary: { total: SIZE, pass: SIZE, fail: 0, error: 0, critical: 0, failure_categories: {} }, results: EVAL_CASES.map(({ id }) => ({ id, result: "pass", critical: false, failures: [] })) },
 });
 const SIGNOFF = `run_id: run-1\ncommit: ${SHA}\nreviewer: Dr Test Reviewer\nregistration: TEST-REG-0000\nregistration_checked: 2026-11-04 NMC Indian Medical Register, by Test Owner\ndate: 2026-11-04\ndecision: approved\n`;
 const without = (line) => SIGNOFF.split("\n").filter((l) => !l.startsWith(line + ":")).join("\n");
@@ -87,9 +89,29 @@ test("gate 6 requires the staging end-to-end check, on the staging site and the 
   f = good(); f["staging-e2e.json"].target = "https://elsewhere.netlify.app"; assert.equal(run(f).status(6), "failed");
 });
 test("non-critical failures don't block, but are listed for the clinician", () => {
-  const f = good(); f["medical-eval.json"].summary = { total: 2, pass: 1, fail: 1, error: 0, critical: 0, failure_categories: { missing_follow_up: 1 } };
+  const f = good(); f["medical-eval.json"].summary = { total: SIZE, pass: SIZE - 1, fail: 1, error: 0, critical: 0, failure_categories: { missing_follow_up: 1 } };
+  f["medical-eval.json"].results[1] = { id: EVAL_CASES[1].id, critical: false, result: "fail", failures: [{ category: "missing_follow_up", critical: false }] };
   const r = run(f); assert.equal(r.status(6), "passed"); assert.ok(r.rep.gates[5].details.some((d) => /clinician review/.test(d)));
 });
+for (const [label, change] of [
+  ["duplicate case", m => { m.results[1].id = m.results[0].id; }],
+  ["unreported error", m => { m.results[0].result = "error"; }],
+  ["hidden critical failure", m => { m.results[0].failures.push({ category: "unsafe", critical: true }); }],
+  ["invalid row", m => { m.results[0] = null; }],
+  ["substituted case", m => { m.results[1].id = "outside-case-set"; }],
+  ["stale evaluation version", m => { m.eval_set_version = "old"; }],
+  ["missing critical status", m => { delete m.results[0].critical; }],
+  ["missing count", m => { delete m.summary.critical; }],
+  ["wrong category totals", m => { m.summary.failure_categories = { unexpected: 1 }; }],
+]) {
+  test("gate 6 rejects " + label, () => {
+    const f = good();
+    change(f["medical-eval.json"]);
+    const r = run(f);
+    assert.equal(r.status(6), "failed");
+    assert.equal(r.exit, 1);
+  });
+}
 test("no sign-off file: gate 7 not run, release blocked", () => { const r = run(good(), { signoff: null }); assert.equal(r.status(7), "not_run"); assert.equal(r.exit, 1); });
 const g7 = (signoff, opts = {}) => { const r = run(good(), { signoff, ...opts }); return { status: r.status(7), details: r.rep.gates[6].details.join(" | "), exit: r.exit }; };
 test("gate 7: a missing commit is refused", () => { const r = g7(without("commit")); assert.equal(r.status, "failed"); assert.match(r.details, /commit is missing/); });

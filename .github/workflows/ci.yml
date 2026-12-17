@@ -124,12 +124,20 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - name: Offline environment check and synthetic storage reconciliation
+        run: node tools/check-environments.mjs --test && node tests/reconcile-restore.test.mjs
       - name: PostgreSQL server binaries
         run: |
           if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then sudo apt-get update -q && sudo apt-get install -y -q postgresql; fi
           ls -d /usr/lib/postgresql/*/bin
       - name: Migrations, RLS, two-account isolation, consent and deletion (throw-away cluster)
         run: bash tests/run-db-tests.sh
+      - name: Compare retrieval strategies on fictional records under row-level security
+        run: |
+          bash tools/rag-eval-db.sh "$RUNNER_TEMP/fictional-retrieval"
+          node tools/rag-eval.mjs "$RUNNER_TEMP/fictional-retrieval"
       - name: Restore drill checks (fictional backup; catches missing schemas, missing rows and leaking access rules)
         run: bash tests/restore-drill.test.sh
       - uses: actions/upload-artifact@v4

@@ -23,7 +23,7 @@ const MAX_BODY = 8_000;
 
 export async function gatewayOn(env = process.env, fetchImpl = fetch) {
   const st = await getSettings({ env, fetchImpl });
-  if (st.maintenance && st.maintenance.on) return false;
+  if (st.recordsOnly || st.maintenance?.on) return false;
   return st.source === "none" ? true : st.flags.ai_gateway === true;
 }
 

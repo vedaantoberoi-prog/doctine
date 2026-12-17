@@ -28,7 +28,7 @@ const shared = { budget: createBudget(), cache: createTtlStore(), idem: createTt
 
 export async function orchestratorOn(env = process.env, fetchImpl = fetch) {
   const st = await getSettings({ env, fetchImpl });
-  if (st.maintenance && st.maintenance.on) return false;
+  if (st.recordsOnly || st.maintenance?.on) return false;
   if (st.source === "none") return true;                      // local development and tests: no switches exist
   return st.flags.ai_assistant === true && st.flags.ai_gateway === true && st.flags.ai_orchestrator === true;
 }
@@ -41,7 +41,7 @@ export async function pilotAllowed(token, { env = process.env, fetchImpl = fetch
   if (!base || !anon || !key || !token) return false;
   try {
     const st = await getSettings({ env, fetchImpl });
-    if (st.maintenance && st.maintenance.on) return false;
+    if (st.recordsOnly || st.maintenance?.on) return false;
     const u = await fetchImpl(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${token}` } });
     if (!u.ok) return false;
     const uid = (await u.json()).id;

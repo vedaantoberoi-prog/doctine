@@ -67,7 +67,12 @@ function make(mode) {
   D.flags = ["ai_assistant", "document_upload", "pdf_reading", "registrations", "sample_data", "maintenance"].map((key, i) => ({ key, enabled: i % 2 === 0 && key !== "ai_assistant", value: key === "maintenance" && mode !== "empty" ? { message: "Fictional", starts_at: new Date(now + 864e5).toISOString(), ends_at: new Date(now + 2 * 864e5).toISOString() } : {}, on_now: false, updated_at: mode !== "empty" ? new Date(now).toISOString() : null, updated_by: mode !== "empty" ? "owner@example.test" : null }));
   if (mode !== "empty") { D.adoption.features = [["profile", "table", true], ["record", "table", true], ["file", "table", true], ["pdf", "event", false], ["schedule", "table", true], ["dose", "table", true], ["search", "event", false], ["export", "event", false]].map(([key, source, measured], i) => ({ key, label: "Feature " + key, source, measured, ever: measured ? i : 0, period: measured ? 1 : 0 }));
     D.uptime.targets = ["app", "database", "auth", "storage"].map((t, i) => ({ ...D.uptime.targets[0], target: t, ok: i === 2 ? 1 : 3, failures: i === 2 ? 2 : 0, last_failure: i === 2 ? { at: new Date(now).toISOString(), status: null, error: "timeout" } : null }));
-    D.retention = [{ week: new Date(now - 40 * 864e5).toISOString().slice(0, 10), size: 4, d1: 2, d1_eligible: 4, d7: 1, d7_eligible: 4, d30: 0, d30_eligible: 4 }, ...D.retention];
+    // SQL returns date-only weeks and null counts only when the denominator is zero.
+    D.retention = [
+      { week: "2026-10-05", size: 4, d1: 2, d1_eligible: 4, d7: 1, d7_eligible: 4, d30: 0, d30_eligible: 4 },
+      { week: "2026-11-02", size: 6, d1: 1, d1_eligible: 2, d7: null, d7_eligible: 0, d30: null, d30_eligible: 0 },
+      { week: "2026-11-09", size: 2, d1: null, d1_eligible: 0, d7: null, d7_eligible: 0, d30: null, d30_eligible: 0 },
+    ];
     D.series = Array.from({ length: 30 }, (_, i) => ({ ...D.series[0], day: new Date(now - (29 - i) * 864e5).toISOString().slice(0, 10), users_new: i % 4, ms_avg: i % 3 ? 120 + i : null }));
     D.errors.daily = D.series.map((s) => ({ day: s.day, n: s.users_new }));
     D.documents.rows = [{ at: new Date(now).toISOString(), account: "1a2b3c4d5e", file_type: "application/pdf", bytes: 2e6, upload_status: "stored", processing_status: "failed", error_code: "pdf_unreadable", ms: 900 }];

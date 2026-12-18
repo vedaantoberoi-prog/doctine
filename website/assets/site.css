@@ -1194,7 +1194,7 @@ main:not([data-edition="evidence"]) .page-hero .status { background: var(--surfa
   .seq-panel[role="tabpanel"]:not([hidden]), .nav-group[open] .nav-panel { animation: open-sheet .2s ease-out; }
   .paper-study.in { animation: open-sheet .5s ease-out; }
   @keyframes settle-paper { from { transform: scale(1.035); } to { transform: scale(1); } }
-  @keyframes open-sheet { from { opacity: .72; translate: 0 5px; } to { opacity: 1; translate: 0 0; } }
+  @keyframes open-sheet { from { translate: 0 5px; } to { translate: 0 0; } }
 }
 
 /* Keep the explanation visible during first paint, including when observers are slow. */

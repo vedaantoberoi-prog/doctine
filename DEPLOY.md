@@ -435,3 +435,7 @@ AI permission counts. Grants recorded before it (the old sign-up bundled AI perm
 asked again. It must be **on or before the moment this version goes live**, or a person who allows the AI in the new
 version could be asked again. Set it to the actual release time when uploading, rebuild the preview, and update the
 privacy policy's "Last updated" date to match.
+
+## Consultation pilot (disabled by default)
+
+See [Consultation setup and release checks](docs/CONSULTATIONS.md) before enabling. Use a separate staging database and server-only secrets. Set CONSULTATIONS_ENABLED=true, VISIT_ORIGIN to the app's exact HTTPS origin, and prices in whole rupees in VISIT_INR_GP, VISIT_INR_GYN, VISIT_INR_DERM and VISIT_INR_PSYCH. Configure STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET for a dedicated test webhook. DAILY_API_KEY enables calls. Leave VISIT_LIVE_PAYMENTS unset in staging. It requires explicit production approval, a live account and DOCTINE_ENV=production.

@@ -3,9 +3,9 @@
  * the durations. The database (20261127000000_record_sharing.sql) enforces the same lists.
  */
 export const SCOPES = Object.freeze({
-  profile: { label: "Basic details", hint: "Name, age, sex, blood group, height and weight." },
+  profile: { label: "Basic details", hint: "Name, date of birth, age, sex, gender, blood group, height and weight." },
   allergies: { label: "Allergies", hint: "Allergies and reactions you've recorded." },
-  medicines: { label: "Medicines", hint: "Current and past medicines, doses and why they were stopped." },
+  medicines: { label: "Medicines", hint: "Current and past medicines, doses and why they were stopped. Includes prescription entries, prescriber, facility and medicine instructions in the doctor brief. No original files." },
   history: { label: "Medical history", hint: "Conditions, past illnesses, surgeries, hospital stays, devices and family history." },
   labs: { label: "Test results", hint: "Lab values from your reports, with the report and date." },
   documents: { label: "List of documents", hint: "Titles and dates of your reports and prescriptions (not the files)." },

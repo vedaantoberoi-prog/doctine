@@ -16,6 +16,7 @@ import gateway from "../../netlify/functions/gateway.mjs";
 import assist from "../../netlify/functions/assist.mjs";
 import guardian from "../../netlify/functions/guardian.mjs";
 import doctor from "../../netlify/functions/doctor.mjs";
+import consult from "../../netlify/functions/consult.mjs";
 import share from "../../netlify/functions/share.mjs";
 import quality from "../../netlify/functions/quality.mjs";
 import interest from "../../netlify/functions/interest.mjs";
@@ -23,7 +24,7 @@ import { reportServerError } from "../../netlify/lib/monitor.mjs";
 import { corsFor } from "../../netlify/lib/cors.mjs";
 import { securityLine, recordSecurity, securityLogOn } from "../../netlify/lib/seclog.mjs";
 
-const ROUTES = { config, account, chat, scan, admin, events, monitor, errors, gateway, assist, guardian, doctor, share, quality, interest };
+const ROUTES = { consult, config, account, chat, scan, admin, events, monitor, errors, gateway, assist, guardian, doctor, share, quality, interest };
 // Production answers /api only at its real addresses. Cloudflare keeps every past deployment reachable at
 // <id>.doctine-app-direct.pages.dev with the production settings, so without this an old copy of the server code
 // (missing later fixes) could still be used against the live database. APP_HOSTS (comma-separated) overrides the list.

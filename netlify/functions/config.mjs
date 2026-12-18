@@ -1,3 +1,4 @@
+import { ready } from "../lib/doctors/visits.mjs";
 /**
  * Doctine · /api/config — public settings the browser needs to sign people in.
  * SUPABASE_ANON_KEY is designed to be public: row-level security in the database decides what anyone can read or write.
@@ -33,7 +34,7 @@ export default async () => {
   const st = await getSettings();
   const aiAvailable = Boolean(process.env.ANTHROPIC_API_KEY) && st.flags.ai_assistant === true;
   return json({ supabaseUrl: url.replace(/\/$/, ""), supabaseAnonKey: anon, accounts: "supabase", environment: env, googleSignIn, aiAvailable,
-    features: st.flags, maintenance: st.maintenance, announcements: st.announcements, whatsNew: st.whatsNew || [], settingsSource: st.source });
+    features: ready(process.env, st) ? { ...st.flags, consultations:true } : st.flags, maintenance: st.maintenance, announcements: st.announcements, whatsNew: st.whatsNew || [], settingsSource: st.source });
 };
 
 export const config = { path: "/api/config" };

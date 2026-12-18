@@ -110,10 +110,16 @@ jobs:
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - name: Install dependencies from the committed lockfile
         run: bash tools/npm-ci.sh
+      - name: Consultation consent, scheduling and payment boundaries
+        if: always()
+        run: npm run test:consult
       - name: Install Chromium for the locked Playwright version
         run: npx --no-install playwright install --with-deps chromium
       - name: Browser suites (real functions; AI and Supabase simulated)
         run: node tools/run-browser-tests.mjs
+      - name: Patient and doctor consultation journey
+        if: always()
+        run: npm run test:consult:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: report-browser, path: reports/, if-no-files-found: warn, retention-days: 30 }

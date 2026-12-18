@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 330">
+<g transform="translate(80 64) rotate(-6 74 95)">
+<g fill="#F3F1EB" stroke="#527D76" stroke-width="1.2">
+<path d="M0 0H111L148 37V190H0Z"/>
+<path d="M111 0V37H148"/>
+</g>
+<path d="M20 62H112M20 82H128M20 102H105M20 122H123M20 142H74" stroke="#527D76" stroke-width="2"/>
+</g>
+<g transform="translate(286 74) rotate(6 74 95)">
+<g fill="#F3F1EB" stroke="#527D76" stroke-width="1.2">
+<path d="M0 0H111L148 37V190H0Z"/>
+<path d="M111 0V37H148"/>
+</g>
+<path d="M20 62H112M20 82H128M20 102H105M20 122H123M20 142H74" stroke="#527D76" stroke-width="2"/>
+</g>
+<path d="M144 155H240Q256 155 256 171V190Q256 206 272 206H350" stroke="#3F6660" stroke-width="3" fill="none"/>
+<circle cx="144" cy="155" r="6" fill="#3F6660"/>
+<circle cx="350" cy="206" r="6" fill="#3F6660"/>
+</svg>

@@ -1,0 +1,42 @@
+Doctine | Research preview | Chest radiography
+=============================================
+
+This local model suggests possible pneumothorax regions on single frontal chest radiographs only. It cannot exclude disease or confirm a finding. It does not process lateral images, CT or MRI. Review the unmarked original with a qualified clinician. Do not use for triage, diagnosis, treatment or planning.
+
+Model source
+https://huggingface.co/vasandesh/pneumothorax-unet-efficientnet-b4/tree/d9a9fb73a8bcefcce662905eba91b75ae12dfba4
+
+The author lists an MIT license and SIIM-ACR training data. The model card reports a lesion-positive segmentation Dice of approximately 0.51. That is the author's original model result. This converted build has no clinical validation.
+
+We reconstructed the inference graph from the published weights. The conversion uses a 512 x 512 bilinear resample, grayscale replicated into three channels, image min/max scaling, MONOCHROME1 inversion as applicable, and ImageNet channel normalization. These implementation choices are not confirmed equivalent to the training pipeline. The model scores are uncalibrated. The overlay requires a classifier score of at least 0.68 and a pixel score above 0.5. Masks are resampled to the original pixel grid. Small regions may be lost. Window adjustment affects display only.
+
+Known limits include missed findings, incorrect localization, spurious highlights, markers or implants, unusual positioning, acquisition and population differences, and missing or incorrect DICOM metadata. The viewer cannot verify image content from DICOM tags. No output is written to the medical record. The research switch lasts until the viewer closes.
+
+Local evaluation used a small subset from https://huggingface.co/datasets/nwirandx/siim-pneumothorax-256-2400
+This is a technical check on resized images from the same source collection. Overlap with model training data cannot be ruled out. The artificial class balance does not represent clinical prevalence. No evaluation images or annotations are distributed.
+
+ONNX Runtime Web 1.20.1 is distributed under ORT-LICENSE.txt and ThirdPartyNotices.txt.
+Source weights SHA-256 1e80fe847503f5b6d3c4a5321c72c8dd5014ce7520749fb77fa57ba634a64bda
+Converted ONNX SHA-256 ddbc6e5afc3216b41c872d994d04eb08540de42cb51e261d4fbe2fa97bb6c996
+
+Weights attribution
+MIT License
+Copyright (c) vasandesh
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

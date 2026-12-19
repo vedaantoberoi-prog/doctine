@@ -1,4 +1,5 @@
 
+import {research} from './research.js'
 function volume(canvas,v){
  const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true})
  if(!gl)throw Error()
@@ -97,9 +98,9 @@ function display(d,v){
  v.width=v.width>0?v.width:span
  v.clip=0;v.opacity=22;v.slice=Math.floor(depth/2)
  $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} · ${w} × ${h} · ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
- <div class="dc-grid"><section><h3>Source image <span id="dc-z"></span></h3><canvas id="dc-plane"></canvas>${multi?range('slice','Slice',1,depth,v.slice+1):''}<p id="dc-probe">Tap the image for pixel coordinates.</p></section>
+ <div class="dc-grid"><section><h3>Source image <span id="dc-z"></span><small id="dc-origin"></small></h3><canvas id="dc-plane"></canvas>${multi?range('slice','Slice',1,depth,v.slice+1):''}<p id="dc-probe">Tap the image for pixel coordinates.</p></section>
  ${multi?`<section><h3>Volume · drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">−</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
- <section class="dc-controls"><h3>Regions</h3><div class="dc-regions"></div>
+ <section class="dc-controls"><div class="dc-research"><small>RESEARCH · CHEST X-RAY ONLY</small></div><h3>Regions</h3><div class="dc-regions"></div>
  <p>${labels.length?'Orange shows the selected SEG mask, including points hidden behind tissue in 3D. Check the source slice. Labels come from the file and may be unverified.':v.supplied?'The supplied mask contains no marked pixels.':'No segmentation supplied. Intensity alone does not identify disease.'}</p>
  <h3>Image contrast</h3>${range('center','Level',Math.min(min,v.center)-span/2,Math.max(max,v.center)+span/2,v.center,.1)}${range('width','Window',.1,Math.max(span*2,v.width),v.width,.1)}
  <p>Source order follows the scan plane. This is a display preview with reduced 3D intensity precision. Do not use for diagnosis or surgical planning.</p></section></div>`
@@ -117,10 +118,16 @@ function display(d,v){
    let gray=Math.max(0,Math.min(255,255*((src[i]-v.center)/v.width+.5)))
    if(v.inverse)gray=255-gray
    const hit=mask[v.slice*size+i]
+   if(hit&&active?.ai){
+    const border=i%w===0||i%w===w-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w]
+    img.data.set(border?[22,238,255,255]:[gray*.54,gray*.65+78,gray*.65+88,255],4*i);continue
+   }
    img.data[4*i]=hit?255:gray;img.data[4*i+1]=hit?gray*.35+85:gray
    img.data[4*i+2]=hit?gray*.25:gray;img.data[4*i+3]=255
   }
   ctx.putImageData(img,0,0)
+  $('#dc-origin').textContent=active?.ai?'AI suggestion � unverified':active?'Supplied SEG':'Original'
+  c.setAttribute('aria-label',active?.ai?'Chest X-ray with unverified AI overlay':active?'Source image with supplied segmentation':'Source image')
   $('#dc-z').textContent=`${v.slice+1} / ${depth}`
   $('#dc-probe').textContent=active?`${active.name} · ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
  }
@@ -142,9 +149,9 @@ function display(d,v){
   }
   input.onchange=()=>renderer?.draw()
  }
- for(const label of [...labels,null]){
+ function region(label){
   const button=document.createElement('button')
-  button.textContent=label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
+  button.textContent=label?.ai?'Show AI suggestion':label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
   button.onclick=()=>{
    active=label;mask.fill(0)
    for(const f of label?.planes||[])for(let j=0;j<size;j++)if(f.bits[j>>3]&(1<<(j&7)))mask[f.z*size+j]=255
@@ -156,20 +163,30 @@ function display(d,v){
    }
    renderer?.mask(mask);update()
   }
-  if(labels.length)$('.dc-regions').append(button)
+  $('.dc-regions').append(button)
+  return button
  }
+ for(const label of labels)region(label)
+ const hide=region(null)
+ hide.hidden=!labels.length
  if(renderer){
   for(const b of d.querySelectorAll('[data-zoom]'))b.onclick=()=>renderer.zoom(+b.dataset.zoom)
   $('#dc-reset').onclick=()=>renderer.reset()
  }
  if(labels.length)$('.dc-regions button').click();else update()
- return ()=>renderer?.dispose()
+ const stop=research(d,v,label=>{
+  hide.hidden=false
+  const b=region(label);b.className='dc-suggestion'
+  hide.before(b);if(!active)b.click()
+ })
+ return ()=>{stop();renderer?.dispose()}
 }
 
 export function open(d){
  d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
  <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
  <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
+ <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible frontal chest X-rays in this session</label><p>Research preview for pneumothorax only. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>U-Net / EfficientNet-B4 · SIIM-ACR. In a small local conversion check, 8 of 24 positive examples received no mark and 2 of 24 negatives were marked. A highlight may cover the wrong region. No CT or MRI inference. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
  <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. This viewer cannot determine which tissue is diseased.</p></div>`
  const body=d.querySelector('.dc-body')
  let worker,dispose,timer,run=0
@@ -190,7 +207,7 @@ export function open(d){
   }
   worker.postMessage(files)
  }
- d.querySelector('input').onchange=e=>{
+ d.querySelector('input[type=file]').onchange=e=>{
   const files=Array.from(e.target.files);e.target.value=''
   if(files.length)load(files)
  }

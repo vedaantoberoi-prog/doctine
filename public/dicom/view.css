@@ -1,4 +1,12 @@
 #dc{width:min(1240px,98vw);max-height:96dvh;overflow:auto;background:#08151c;color:#eef8f8;border:1px solid #34505a;border-radius:22px;margin:auto;padding:clamp(14px,2vw,28px);font:15px/1.5 system-ui}
+#dc .dc-consent,#dc .dc-research{background:#142d36;border:1px solid #33525a;border-radius:14px;padding:12px;margin:10px 0}
+#dc .dc-consent label{margin:0;font-weight:600}
+#dc .dc-consent p{margin:6px 0}
+#dc .dc-consent a,#dc .dc-consent summary{cursor:pointer;color:#8fefed}
+#dc .dc-suggestion[aria-pressed=true]{background:#51effa;color:#112532}
+#dc .dc-research[data-state=marked]{border-color:#51effa}
+#dc .dc-regions button[hidden]{display:none}
+#dc #dc-auto{width:18px;height:18px;accent-color:#b9efcb;vertical-align:middle}
 #dc::backdrop{background:#010c10d9}
 #dc header,.dc-info,.dc-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #dc h2,#dc h3{color:#eef8f8}
@@ -22,3 +30,6 @@
 #dc label{display:block;margin-top:10px}
 #dc .dc-pick{margin:0}
 .dc-launch{padding:9px 16px;border-radius:24px;background:#19494d;color:#f1fffa;font-weight:600;margin:6px 0}
+
+#dc #dc-origin{display:block;font-size:13px;letter-spacing:.03em;color:#83e3e2}
+#dc .dc-research button{background:#bfe8dc;color:#14222e}

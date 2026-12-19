@@ -72,7 +72,7 @@ async function read(files){
    const y=signed?v:(n&((1<<stored)-1))*s+c
    values[j]=y;min=Math.min(min,y);max=Math.max(max,y)
   }
-  a.push({values,min,max,w,h,mod,photo,patient:text(d,'00100020'),uid:text(d,'00080018'),study:text(d,'0020000d'),series:text(d,'0020000e'),frame:text(d,'00200052'),orient:nums(d,'00200037'),pos:nums(d,'00200032'),spacing:nums(d,'00280030'),center:nums(d,'00281050')[0],width:nums(d,'00281051')[0]})
+  a.push({part:text(d,'00180015').toUpperCase(),view:text(d,'00185101').toUpperCase(),values,min,max,w,h,mod,photo,patient:text(d,'00100020'),uid:text(d,'00080018'),study:text(d,'0020000d'),series:text(d,'0020000e'),frame:text(d,'00200052'),orient:nums(d,'00200037'),pos:nums(d,'00200032'),spacing:nums(d,'00280030'),center:nums(d,'00281050')[0],width:nums(d,'00281051')[0]})
  }
  check(a.length,'Choose source images with the SEG file.')
  const first=a[0],{w,h,mod,orient:o,spacing,photo,center,width}=first
@@ -88,7 +88,7 @@ async function read(files){
   check(step>.01&&step<200&&a.every((x,z)=>near(x.pos,a[0].pos.map((p,i)=>p+z*step*normal[i]),Math.min(.05,step*.05))),'Irregular spacing, duplicate planes, gaps or tilted slices. No 3D reconstruction attempted.')
  }
  const min=Math.min(...a.map(x=>x.min)),max=Math.max(...a.map(x=>x.max))
- const result={w,h,mod,depth:a.length,voxel:[spacing[1]||1,spacing[0]||1,step],inverse:photo==='MONOCHROME1',center,width,min,max,slices:a.map(x=>x.values)}
+ const result={part:first.part,view:first.view,w,h,mod,depth:a.length,voxel:[spacing[1]||1,spacing[0]||1,step],inverse:photo==='MONOCHROME1',center,width,min,max,slices:a.map(x=>x.values)}
  result.labels=mask?segment(mask,a,result):[]
  result.supplied=!!mask
  return result

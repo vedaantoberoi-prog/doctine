@@ -1,0 +1,49 @@
+
+'use strict'
+// Receives decoded grayscale samples only. Never accept a model URL or POST pixels.
+importScripts('ort.wasm.min.js')
+ort.env.wasm.numThreads=1
+ort.env.wasm.proxy=false
+ort.env.wasm.wasmPaths=new URL('./',self.location.href).href
+async function load(){
+ const bytes=new Uint8Array(38817565)
+ await Promise.all([0,1].map(async i=>{
+  const response=await fetch(`cx${i}.bin`,{credentials:'omit',redirect:'error'})
+  if(!response.ok)throw Error()
+  bytes.set(new Uint8Array(await response.arrayBuffer()),i*20000000)
+ }))
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
+ if(digest!=='ddbc6e5afc3216b41c872d994d04eb08540de42cb51e261d4fbe2fa97bb6c996')throw Error()
+ return ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'})
+}
+function tensor({src,w,h,min,max,inverse}){
+ const n=512,plane=n*n,a=new Float32Array(plane*3)
+ const means=[.485,.456,.406],sd=[.229,.224,.225]
+ const pixel=(x,y)=>src[Math.max(0,Math.min(y,h-1))*w+Math.max(0,Math.min(x,w-1))]
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const x=(i+.5)*w/n-.5,y=(j+.5)*h/n-.5,l=Math.floor(x),t=Math.floor(y),u=x-l,v=y-t
+  const p=(1-v)*((1-u)*pixel(l,t)+u*pixel(l+1,t))+v*((1-u)*pixel(l,t+1)+u*pixel(l+1,t+1))
+  let f=Math.round(255*(p-min)/(max-min))/255
+  if(inverse)f=1-f
+  for(let k=0;k<3;k++)a[plane*k+j*n+i]=(f-means[k])/sd[k]
+ }
+ return new ort.Tensor('float32',a,[1,3,n,n])
+}
+self.onmessage=async({data})=>{
+ const {w,h}=data
+ try{
+  const session=await load()
+  postMessage({progress:true})
+  const out=await session.run({image:tensor(data)})
+  const map=out.map.data,score=out.cls.data[0]
+  if(map.length!==512*512||!Number.isFinite(score)||!map.every(Number.isFinite))throw Error()
+  const bits=new Uint8Array(Math.ceil(w*h/8))
+  let count=0
+  if(score>=.68)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const p=Math.floor((y+.5)*512/h)*512+Math.floor((x+.5)*512/w)
+   if(map[p]>.5){const k=y*w+x;bits[k>>3]|=1<<(k&7);count++}
+  }
+  await session.release()
+  postMessage({count,bits},[bits.buffer])
+ }catch{postMessage({failed:true})}
+}

@@ -98,4 +98,22 @@ await t("confirm: a live deployment of this commit that runs without its setting
   const full = { ...dep(D2, SHA), env_vars: names(REQUIRED) };
   assert.equal((await confirm(fakeCF({ live: full }).cf, SHA, { ...fast, required: REQUIRED })).id, D2);
 });
+await t("staging provider checks distinguish project, Preview and the active worker without logging values", async () => {
+  const vars = { ...names(REQUIRED), STRIPE_SECRET_KEY: {type: "secret_text"},
+    "daily_api_key ": {type: "secret_text"}, unrelated: {type: "fictional"} };
+  Object.defineProperty(vars.STRIPE_SECRET_KEY, "value", {get() { throw Error("never read a credential"); }});
+  const cf = { project: async () => ({
+    deployment_configs: {production: {env_vars: vars},
+      preview: {env_vars: {DAILY_API_KEY: {type:"plain_text", value:"fictional"}}}},
+    canonical_deployment: {...dep(D2, SHA), env_vars: {...names(REQUIRED), STRIPE_WEBHOOK_SECRET:{type:"fictional"}}}
+  }) };
+  const lines = [], report = line => lines.push(line);
+  await checkSettings(cf, REQUIRED, report);
+  await confirm(cf, SHA, {...fast, required: REQUIRED, report});
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /main branch .*STRIPE_SECRET_KEY=encrypted, STRIPE_WEBHOOK_SECRET=absent, DAILY_API_KEY=name mismatch/);
+  assert.match(lines[1], /Preview .*DAILY_API_KEY=plaintext/);
+  assert.match(lines[2], /Active staging deployment .*STRIPE_SECRET_KEY=absent, STRIPE_WEBHOOK_SECRET=present, DAILY_API_KEY=absent/);
+  assert.doesNotMatch(lines.join(" "), /fictional|unrelated|ANTHROPIC|SUPABASE/);
+});
 console.log(`${passed} pages-guard tests passed`);

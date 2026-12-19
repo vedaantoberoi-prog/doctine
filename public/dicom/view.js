@@ -97,10 +97,10 @@ function display(d,v){
  v.center=Number.isFinite(v.center)?v.center:(min+max)/2
  v.width=v.width>0?v.width:span
  v.clip=0;v.opacity=22;v.slice=Math.floor(depth/2)
- $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} · ${w} × ${h} · ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
+ $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} Â· ${w} Ã— ${h} Â· ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
  <div class="dc-grid"><section><h3>Source image <span id="dc-z"></span><small id="dc-origin"></small></h3><canvas id="dc-plane"></canvas>${multi?range('slice','Slice',1,depth,v.slice+1):''}<p id="dc-probe">Tap the image for pixel coordinates.</p></section>
- ${multi?`<section><h3>Volume · drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">−</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
- <section class="dc-controls"><div class="dc-research"><small>RESEARCH · CHEST X-RAY ONLY</small></div><h3>Regions</h3><div class="dc-regions"></div>
+ ${multi?`<section><h3>Volume Â· drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">âˆ’</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
+ <section class="dc-controls"><div class="dc-research"><small>RESEARCH Â· CHEST X-RAY ONLY</small></div><h3>Regions</h3><div class="dc-regions"></div>
  <p>${labels.length?'Orange shows the selected SEG mask, including points hidden behind tissue in 3D. Check the source slice. Labels come from the file and may be unverified.':v.supplied?'The supplied mask contains no marked pixels.':'No segmentation supplied. Intensity alone does not identify disease.'}</p>
  <h3>Image contrast</h3>${range('center','Level',Math.min(min,v.center)-span/2,Math.max(max,v.center)+span/2,v.center,.1)}${range('width','Window',.1,Math.max(span*2,v.width),v.width,.1)}
  <p>Source order follows the scan plane. This is a display preview with reduced 3D intensity precision. Do not use for diagnosis or surgical planning.</p></section></div>`
@@ -126,14 +126,14 @@ function display(d,v){
    img.data[4*i+2]=hit?gray*.25:gray;img.data[4*i+3]=255
   }
   ctx.putImageData(img,0,0)
-  $('#dc-origin').textContent=active?.ai?'AI suggestion � unverified':active?'Supplied SEG':'Original'
+  $('#dc-origin').textContent=active?.ai?'AI suggestion · unverified':active?'Supplied SEG':'Original'
   c.setAttribute('aria-label',active?.ai?'Chest X-ray with unverified AI overlay':active?'Source image with supplied segmentation':'Source image')
   $('#dc-z').textContent=`${v.slice+1} / ${depth}`
-  $('#dc-probe').textContent=active?`${active.name} · ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
+  $('#dc-probe').textContent=active?`${active.name} Â· ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
  }
  c.onclick=e=>{
   const r=c.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*w/r.width),y=Math.floor((e.clientY-r.top)*h/r.height)
-  $('#dc-probe').textContent=`Column ${x+1} · row ${y+1} · ${mask[size*v.slice+y*w+x]?active.name:'outside selected mask'}`
+  $('#dc-probe').textContent=`Column ${x+1} Â· row ${y+1} Â· ${mask[size*v.slice+y*w+x]?active.name:'outside selected mask'}`
  }
  function update(){
   for(const input of d.querySelectorAll('input[type=range]'))input.previousElementSibling.textContent=Number(input.value).toFixed(input.step==='1'?0:1)
@@ -151,7 +151,7 @@ function display(d,v){
  }
  function region(label){
   const button=document.createElement('button')
-  button.textContent=label?.ai?'Show AI suggestion':label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
+  button.textContent=label?.ai?'Show AI suggestion':label?`${label.name} Â· ${label.method||'SEG'} Â· ${label.planes.length} slices`:'Hide overlay'
   button.onclick=()=>{
    active=label;mask.fill(0)
    for(const f of label?.planes||[])for(let j=0;j<size;j++)if(f.bits[j>>3]&(1<<(j&7)))mask[f.z*size+j]=255
@@ -186,8 +186,8 @@ export function open(d){
  d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
  <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
  <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
- <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible frontal chest X-rays in this session</label><p>Research preview for pneumothorax only. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>U-Net / EfficientNet-B4 · SIIM-ACR. In a small local conversion check, 8 of 24 positive examples received no mark and 2 of 24 negatives were marked. A highlight may cover the wrong region. No CT or MRI inference. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
- <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. This viewer cannot determine which tissue is diseased.</p></div>`
+ <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible frontal chest X-rays in this session</label><p>Research preview for pneumothorax only. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>U-Net / EfficientNet-B4 Â· SIIM-ACR. In a small local conversion check, 8 of 24 positive examples received no mark and 2 of 24 negatives were marked. Mean overlap (Dice) on positive examples was 0.29 out of 1. A highlight may cover the wrong region. No CT or MRI inference. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes â†—</a></p></details></div>
+ <div class="dc-body" aria-live="polite"><h3>CT Â· MRI Â· X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. This viewer cannot determine which tissue is diseased.</p></div>`
  const body=d.querySelector('.dc-body')
  let worker,dispose,timer,run=0
  function clear(){clearTimeout(timer);worker?.terminate();dispose?.();dispose=null;run++}
@@ -195,7 +195,7 @@ export function open(d){
  d.addEventListener('close',clear,{once:true})
  function load(files){
   clear()
-  body.textContent='Reading scan geometry…'
+  body.textContent='Reading scan geometryâ€¦'
   worker=new Worker('dicom/worker.js')
   function fail(){clear();body.textContent='Cannot open this study. Try a smaller supported series.'}
   worker.onerror=fail
@@ -213,7 +213,7 @@ export function open(d){
  }
  d.querySelector('#dc-example').onclick=async()=>{
   clear();const key=run
-  body.textContent='Loading synthetic phantom…'
+  body.textContent='Loading synthetic phantomâ€¦'
   try{
    const response=await fetch('dicom/phantom.bin')
    if(!response.ok)throw Error()

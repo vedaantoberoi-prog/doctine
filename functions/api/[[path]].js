@@ -52,7 +52,7 @@ export async function onRequest(ctx) {
   return res;
 }
 
-async function route({ request, env, params, waitUntil, testCheckout }) {
+async function route({ request, env, params, waitUntil, testCheckout, visitSettings }) {
   if (!hostAllowed(request, env)) return new Response(JSON.stringify({ error: "wrong_address", message: "Use https://app.doctine.com." }), { status: 421, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const name = [].concat(params && params.path || [])[0];
   const handler = Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
@@ -61,7 +61,7 @@ async function route({ request, env, params, waitUntil, testCheckout }) {
   const cors = corsFor(request.headers.get("origin"), name);
   if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: { ...(cors || {}), "cache-control": "no-store" } });
   let res;
-  try { res = await handler(request, { testCheckout, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
+  try { res = await handler(request, { testCheckout, visitSettings, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
   catch (e) { // an unhandled server error: recorded for the error tracker (kind and place only), then a plain 500
     await reportServerError("/api/" + name, e);
     return new Response(JSON.stringify({ error: "server_error" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });

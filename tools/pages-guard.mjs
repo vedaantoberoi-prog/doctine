@@ -60,15 +60,35 @@ export async function current(cf) {
   return { id: d.id, commit: commitOf(d), created_on: d.created_on };
 }
 
-export async function checkSettings(cf, required = REQUIRED) {
+// Only report the three documented staging bindings. Never log arbitrary names,
+// values, API response objects or user-supplied type strings.
+const providers = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "DAILY_API_KEY"];
+export function providerBindings(vars) {
+  if (!vars) return "metadata unavailable";
+  return providers.map(key => {
+    const kind = Object.hasOwn(vars, key) ? vars[key]?.type : null;
+    let status = kind === "secret_text" ? "encrypted" : kind === "plain_text" ? "plaintext" : "present";
+    if (!Object.hasOwn(vars, key)) {
+      const similar = Object.keys(vars).some(k => k.trim().toUpperCase().replace(/[ -]+/g, "_") === key);
+      status = similar ? "name mismatch" : "absent";
+    }
+    return key + "=" + status;
+  }).join(", ");
+}
+
+export async function checkSettings(cf, required = REQUIRED, report = null) {
   const p = await cf.project();
   const vars = p && p.deployment_configs && p.deployment_configs.production && p.deployment_configs.production.env_vars;
   const missing = missingFrom(vars, required);
   if (missing.length) throw new Error(`the project's production settings are missing ${missing.join(", ")}; restore them in the Cloudflare dashboard before deploying`);
+  if (report) {
+    report("Staging project, main branch — " + providerBindings(vars));
+    report("Staging project, Preview — " + providerBindings(p.deployment_configs?.preview?.env_vars));
+  }
   return { names: Object.keys(vars || {}).sort() };
 }
 
-export async function confirm(cf, sha, { tries = 30, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), required = [] } = {}) {
+export async function confirm(cf, sha, { tries = 30, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), required = [], report = null } = {}) {
   if (!SHA.test(sha)) throw new Error("confirm needs the full 40-character commit");
   let last = null;
   for (let i = 0; i < tries; i++) {
@@ -76,6 +96,7 @@ export async function confirm(cf, sha, { tries = 30, waitMs = 10000, sleep = (ms
     if (d && d.environment === "production" && commitOf(d) === sha && succeeded(d)) {
       const missing = missingFrom(d.env_vars, required);
       if (missing.length) throw new Error(`deployment ${d.id} of ${sha.slice(0, 12)} is live but runs without ${missing.join(", ")}`);
+      if (report) report("Active staging deployment — " + providerBindings(d.env_vars));
       return { id: d.id, commit: sha, url: d.url };
     }
     if (d && commitOf(d) === sha && d.latest_stage && d.latest_stage.status === "failure") throw new Error(`deployment ${d.id} of ${sha.slice(0, 12)} failed at ${d.latest_stage.name}`);
@@ -100,9 +121,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const [cmd, arg] = process.argv.slice(2);
   try {
     const s = settings(); const cf = client(s);
+    const report = s.project === "doctine-staging" ? line => console.log(line) : null;
     if (cmd === "current") { const c = await current(cf); console.log(`Live ${s.project} deployment: ${c.id} (commit ${c.commit || "unknown"}, ${c.created_on})`); }
-    else if (cmd === "settings") { const c = await checkSettings(cf); console.log(`${s.project} production settings name every required variable (${c.names.length} set)`); }
-    else if (cmd === "confirm") { const c = await confirm(cf, arg, { required: REQUIRED }); console.log(`Cloudflare confirmed ${s.project} serves deployment ${c.id} of ${arg}`); }
+    else if (cmd === "settings") { const c = await checkSettings(cf, REQUIRED, report); console.log(`${s.project} production settings name every required variable (${c.names.length} set)`); }
+    else if (cmd === "confirm") { const c = await confirm(cf, arg, { required: REQUIRED, report }); console.log(`Cloudflare confirmed ${s.project} serves deployment ${c.id} of ${arg}`); }
     else if (cmd === "rollback") { const c = await rollback(cf, arg, s); console.log(`Cloudflare restored ${s.project} deployment ${c.id} (commit ${c.commit || "unknown"})`); }
     else throw new Error("usage: pages-guard.mjs current | settings | confirm <sha> | rollback <deployment id>");
   } catch (e) { console.error(`::error::${mask(e.message)}`); process.exit(1); }

@@ -88,7 +88,7 @@ async function token() {
 }
 // Only repeat known reads. Even some list pages run maintenance, log access or evaluate alerts.
 const repeatable = new Set([
-  "analytics_panel", "overview", "activity", "series", "adoption", "adoption_trend", "engagement", "funnel",
+  "ai_overview", "analytics_panel", "overview", "activity", "series", "adoption", "adoption_trend", "engagement", "funnel",
   "profile_analytics", "product_overview", "data_overview", "data_quality", "sharing_summary",
   "users", "documents", "errors", "incidents", "uptime", "flags", "support_list", "feedback",
   "work", "content", "announcements", "settings_status", "team", "perm_catalog", "exports",
@@ -98,7 +98,7 @@ const repeatable = new Set([
 let pendingBackups = 0;
 // A stalled response (including its body) should not block every panel until the view deadline.
 // Keep the original alive, accept the first valid result and cancel the other request.
-function resilientRead(send, signal) {
+function resilientRead(send, signal, delay = 1400) {
   const seq = A.seq, controller = new AbortController();
   const cancel = () => controller.abort();
   let backup = false, failures = 0, finished = false, timer, deadline;
@@ -125,7 +125,7 @@ function resilientRead(send, signal) {
       pendingBackups++;
       attempt();
     };
-    timer = setTimeout(startBackup, 1400);
+    timer = setTimeout(startBackup, delay);
     deadline = setTimeout(cancel, 25000);
     attempt();
   }).finally(() => {
@@ -150,7 +150,7 @@ async function api(action, args = {}, { raw = false, signal } = {}) {
     throw e;
   };
   const safe = repeatable.has(action) || (action === "ai_provider_check" && args.run == null) || (action === "ai_pilot" && args.op === "list");
-  try { return await (!raw && safe ? resilientRead(send, signal) : send(signal)); }
+  try { return await (!raw && safe ? resilientRead(send, signal, action === "ai_overview" ? 1100 : 1400) : send(signal)); }
   catch (e) {
     if (e.status === 401) renderGate("Your session ended. Please sign in again.");
     throw e;
@@ -818,7 +818,28 @@ VIEWS.ai = async (v, seq) => {
   stopAiReads();
   const controller = aiReads = new AbortController();
   const { signal } = controller;
-  const read = (action, args) => api(action, args, { signal });
+  // Share only this visit's in-flight groups. Don't cache administrative data between visits.
+  const groups = new Map();
+  const read = async (action, args) => {
+    const group = {
+      ai_infrastructure: "configuration", ai_provider_check: "configuration", release_status: "configuration",
+      ai_activity: "activity", ai_traces: "activity", knowledge: "activity",
+      data_quality: "operations", scan_jobs: "operations", retention: "operations",
+      ai_pilot: "management", guardian_summary: "management",
+    }[action];
+    if (!group) throw new Error("Unknown overview read");
+    if (!groups.has(group)) {
+      const options = group === "operations" ? { quality: can("analytics.view"), retention: can("security.view") } : {};
+      groups.set(group, api("ai_overview", { panel: group, ...options }, { signal }));
+    }
+    const result = (await groups.get(group))[action];
+    if (result && Object.hasOwn(result, "data")) return result.data;
+    if (result?.status >= 500 && !stale(seq) && !signal.aborted) {
+      // Only the failed read needs recovery. Never repeat an entire successful group.
+      return api(action, args, { signal });
+    }
+    throw new Error("Overview data unavailable");
+  };
   const manage = can("ai.manage");
   const labels = {
     activity: "Assistant activity", sources: "Medical sources", release: "Release readiness",

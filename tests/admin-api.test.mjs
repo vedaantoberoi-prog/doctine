@@ -268,6 +268,35 @@ await test("free text is refused", async () => {
   assert.equal((await ev(tok("user"), { name: "document_upload_failed", props: { reason: "Haemoglobin 13.1" }, key: "k2" }, "10.2.0.4")).status, 400);
 });
 
+await test("AI overview reads four bounded groups without generating, changing pilots or purging logs", async () => {
+  const group = (panel, who = "owner") => post(admin, tok(who), {
+    action: "ai_overview", panel, run: true, op: "add", email: "fictional@example.test",
+    quality: true, retention: true, weeks: 99, p_actor: "ignored",
+  }).then(read);
+  calls = [];
+  const config = await group("configuration");
+  assert.equal(config.status, 200);
+  assert.equal(config.j.data.ai_provider_check.data.check, null);
+  assert.ok(config.j.data.ai_infrastructure.data.policy.version);
+  assert.ok(config.j.data.release_status.data);
+  assert.equal(calls.filter((c) => c.url.endsWith("/rpc/admin_incidents")).length, 1);
+  const activity = await group("activity");
+  assert.equal(activity.j.data.ai_activity.data.replies, 12);
+  assert.equal(activity.j.data.ai_traces.data.days, 7);
+  const ops = await group("operations");
+  assert.equal(ops.j.data.data_quality.data.days, 30);
+  assert.equal(ops.j.data.scan_jobs.data.hours, 24);
+  assert.ok(!Object.hasOwn(calls.find((c) => c.url.endsWith("/rpc/admin_retention")).body, "p_weeks"));
+  const management = await group("management");
+  assert.equal(management.j.data.ai_pilot.data.got.action, "list");
+  assert.equal(management.j.data.guardian_summary.data.people_enabled, 2);
+  assert.equal((await group("retention_run")).status, 400);
+  assert.ok(!calls.some((c) => /anthropic.com|ai_provider_check_add|retention_run/.test(c.url)));
+  assert.equal((await group("configuration", "analyst")).status, 403);
+  const refused = await group("management", "analyst");
+  assert.deepEqual(refused.j.data.ai_pilot, { status: 403 });
+  assert.deepEqual(refused.j.data.guardian_summary, { status: 403 });
+});
 const KEYLIKE = ["fictional", "provider", "value", "for", "tests"].join("-");
 await test("AI provider check: health.view only; a real check only when asked; recorded; key never returned", async () => {
   process.env.ANTHROPIC_API_KEY = KEYLIKE;

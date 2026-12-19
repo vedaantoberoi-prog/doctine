@@ -1,0 +1,42 @@
+name: Phone preview
+on:
+  push:
+    branches: [app/signed-in-experience]
+    paths: [.github/workflows/phone-preview.yml, tools/phone-preview.mjs]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/app/signed-in-experience'
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          set -euo pipefail
+          bash tools/npm-ci.sh
+          node tools/cloudflare-build.mjs
+          cp -R public "$RUNNER_TEMP/phone"
+          cp tools/phone-preview.mjs "$RUNNER_TEMP/phone/_worker.js"
+          cd "$RUNNER_TEMP/phone"
+          sed -i 's/ggqctflfwpfkemgehizq/hmlxqmhqfaxfgbizcjyg/g' _headers
+          grep -q hmlxqmhqfaxfgbizcjyg _headers
+          echo '{"version":1,"include":["/api/*"],"exclude":[]}' > _routes.json
+      - name: Publish only the phone preview on doctine-staging
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PROJECT: ${{ vars.PAGES_STAGING_PROJECT }}
+          PROD: ${{ vars.PAGES_PRODUCTION_PROJECT }}
+        run: |
+          set -euo pipefail
+          test "$PROJECT" = doctine-staging && test -n "$PROD" && test "$PROJECT" != "$PROD" || exit 1
+          cd "$RUNNER_TEMP"
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/doctine-staging" | jq -e '.result.production_branch == "main"'
+          npx --yes wrangler@3.99.0 pages deploy phone --project-name doctine-staging --branch phone-98b0507 --commit-hash "$GITHUB_SHA" --commit-dirty=false

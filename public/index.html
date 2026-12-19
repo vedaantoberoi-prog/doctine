@@ -823,6 +823,8 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DoctineAlarms = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
+<link rel="stylesheet" href="explorer.css">
+<script src="explorer.js"></script>
 <script>
 const API=(window.DOCTINE_API||'').replace(/\/$/,''); // empty on the website; the full site address inside the phone apps
 /* Error reports for Doctine's own error tracker: the error type, a short message and where in the code it happened.
@@ -2194,7 +2196,7 @@ function atlasAction(t){
 
 function focusPanel(){
  const kinds=VORDER.filter(k=>vitalsOf(k).length);
- if(!kinds.length)return `<section class="focus-panel focus-new"><div class="focus-history"><h2>Your first reading</h2><p>Record a measurement from home or a clinic. Your readings will appear here over time.</p><button class="btn" data-vadd="1">Add a reading</button></div><div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div></section>`;
+ if(!kinds.length)return `<section class="focus-panel focus-new"><div class="focus-history"><h2>Your first reading</h2><p>Record a measurement from home or a clinic. Your readings will appear here over time.</p><button class="btn" data-vadd="1">Add a reading</button></div>${S.view==="home"?"":`<div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div>`}</section>`;
  const k=kinds.includes(focusKind)?focusKind:kinds[0],K=VK[k],list=vitalsOf(k),pts=list.slice(0,focusRange).reverse(),latest=list[0];
  const values=pts.flatMap(p=>[p.v,p.v2].filter(v=>v!=null).map(Number)),min=Math.min(...values),span=Math.max(...values)-min||1;
  const date=p=>new Date(p.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
@@ -2207,7 +2209,7 @@ function focusPanel(){
  ${k==='blood_pressure'?'<div class="focus-key"><span>Systolic</span><span>Diastolic</span></div>':''}
  <svg viewBox="0 0 310 72" class="focus-graph" role="img" aria-label="${esc(K.l)} in recorded order, ${pts.map(vText).join(', ')} ${esc(K.u)}"><path d="M6 9H304M6 36H304M6 63H304" stroke="#ffffff30" stroke-dasharray="3 4"/>${series('v','#c8f6a8')}${k==='blood_pressure'?series('v2','#80dced'):''}</svg>
  <div class="focus-row"><span>${esc(date(pts[0]))}${pts.length>1?' – '+esc(date(latest)):''}</span>${list.length>7?'<button data-window="1">Last '+(focusRange===7?'30':'7')+' readings</button>':''}</div>
- </div><div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div>
+ </div>${S.view==="home"?"":`<div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div>`}
  <div class="focus-links"><h2>Measurements</h2>${kinds.map(v=>{const value=vitalsOf(v)[0];return `<button data-metric="${v}" aria-pressed="${v===k}"><span>${esc(VK[v].s||VK[v].l)}</span><span>${esc(vText(value))} ${esc(VK[v].u)}</span><small>${esc(whenAt(value.at))}</small></button>`}).join('')}<button data-nav="vitals">All readings <span>↗</span></button></div></section>`;
 }
 function updateFocus(control){
@@ -2233,8 +2235,9 @@ function homeView(){const p=S.profile,nm=esc((p.name||'').replace(/\s*\(sample\)
  const asks=[S.reports.some(r=>r.cat==='Lab report')&&'Explain my latest blood report',S.meds.length&&'What medicines am I currently taking?',S.reports.length&&'Summarise my medical history',S.reports.some(r=>r.cat==='Prescription')&&'Help me understand my prescription','How can I improve my sleep?','When should I see a doctor for a headache?'].filter(Boolean).slice(0,4);
  const pdone=PROFILE_KEYS.filter(k=>String(k==='allergies'?hpAllergyText():p[k]||'').trim()).length,age=ageOf(p.dob),prof=[['Age',age!=null?age+' years':''],['Gender',genderText(p.gender)],['Blood group',p.blood],['Allergies',hpAllergyText()],['Height',p.height?p.height+' cm':''],['Weight',p.weight?p.weight+' kg':'']];
  const acts=[...histOf().slice(0,5).map(x=>({at:new Date(x.d+'T'+x.t).toISOString(),t:`${x.s}: ${x.name}`,w:whenAt(new Date(x.d+'T'+x.t).toISOString())})),...(S.vitals||[]).slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,4).map(v=>({at:v.at,t:`${VK[v.kind].l} added: ${vText(v)} ${v.unit}`,w:whenAt(v.at)})),...rec.slice(0,3).map(r=>({at:r.date?new Date(r.date+'T00:00').toISOString():'',t:`Record: ${r.title}`,w:r.date?dFmt(r.date):'Date missing'}))].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6);
- return`<div class="dh-wrap">`+(`<header class="dh-hello"><div><p class="dh-date">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet()}${nm?', '+nm:''}.</h1><p class="dh-sub">Here’s an overview of your health today.</p></div><div class="mx-hacts">${!NATIVE&&shShown()&&CLOUD.features.consultations?'<a class="btn pri" href="/consult/">Consult a doctor</a>':''}<button class="btn" data-vadd="1">Add reading</button><button class="btn pri" data-add="1">Add health record</button></div></header>`+
+ return`<div class="dh-wrap ${S.sample?'bm-example':''}">`+(`<header class="dh-hello"><div><p class="dh-date">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet()}${nm?', '+nm:''}.</h1><p class="dh-sub">Here’s an overview of your health today.</p></div><div class="mx-hacts">${!NATIVE&&shShown()&&CLOUD.features.consultations?'<a class="btn pri" href="/consult/">Consult a doctor</a>':''}<button class="btn" data-vadd="1">Add reading</button><button class="btn pri" data-add="1">Add health record</button></div></header>`+
  
+ Bio.board()+
  (first?`<section class="card dh-start"><h2>Start your health record</h2><ol><li><button class="mx-link" data-add="1">Add a report or prescription</button> as a PDF or a photo.</li><li><button class="mx-link" data-nav="medicines">Add your medicines</button> with their doses and times, for reminders.</li><li><button class="mx-link" data-vadd="1">Add a reading</button> such as blood pressure or weight.</li></ol><p class="mx-sub">Your account starts empty. Nothing here is sample data.</p></section>`:'')+
  `${focusPanel()}${S.reports.length?atlasTimeline():''}${S.meds.length||vk.length?`<div class="dh-tiles">${tiles}</div>`:''}
  <div class="dh-grid">
@@ -2955,8 +2958,8 @@ function noticesHTML(){if(!CLOUD.on)return'';let h='';
 function bannerHTML(){
  let h=gBanner()+noticesHTML()+(S.cloud&&CLOUD.err?`<div class="err m-3 flex flex-wrap items-center justify-between gap-2" role="alert"><span><b>Some changes aren’t saved to your account yet.</b> ${esc(CLOUD.err)}. Doctine keeps retrying; don’t close this page.</span><button class="btn" data-syncnow="1">Try again now</button></div>`:'');
  h+=S.email&&!S.cloud&&!S.sample&&!S.guest&&(S.view==='home'||S.view==='reports')?'<div class="warn m-3">Demo account: saved only in this browser on this device, not in a Doctine account.</div>':'';
- h+=S.guest?'<div class="warn m-3">You’re not signed in. Nothing here is saved. If you allow the AI assistant, your messages go to an AI provider through this site’s server.</div>':S.sample?'<div class="warn m-3">Sample data (fictional). Changes are not saved. Create an account to start with your own empty profile.</div>':'';
- dueNow().slice(0,2).forEach(({m,t,k})=>{h+=`<div class="m-3 card p-3 flex flex-wrap items-center justify-between gap-2" role="alert"><div><b>Time for ${esc(m.name)}</b> <span class="text-sm text-[var(--mute)]">${esc(doseLine(m))} · scheduled ${esc(t)}.<span class="dnote">${alarmNote()}</span></span></div><div class="flex gap-2"><button class="btn tl" data-d="${k}|Taken">Taken</button><button class="btn" data-d="${k}|Skipped">Skip</button><button class="btn" data-d="${k}|Snoozed">Snooze 10 min</button></div></div>`});
+ h+=S.guest?'<div class="warn m-3">You’re not signed in. Nothing here is saved. If you allow the AI assistant, your messages go to an AI provider through this site’s server.</div>':S.sample?'<div class="warn m-3 bm-demo">Sample data (fictional). Changes are not saved.</div>':'';
+ (S.sample&&S.view==="home"?[]:dueNow()).slice(0,2).forEach(({m,t,k})=>{h+=`<div class="m-3 card p-3 flex flex-wrap items-center justify-between gap-2" role="alert"><div><b>Time for ${esc(m.name)}</b> <span class="text-sm text-[var(--mute)]">${esc(doseLine(m))} · scheduled ${esc(t)}.<span class="dnote">${alarmNote()}</span></span></div><div class="flex gap-2"><button class="btn tl" data-d="${k}|Taken">Taken</button><button class="btn" data-d="${k}|Skipped">Skip</button><button class="btn" data-d="${k}|Snoozed">Snooze 10 min</button></div></div>`});
  if(DoctineAlarms.ringing())h+='<div class="m-3 err flex flex-wrap items-center justify-between gap-2" role="alert"><span><b>🔔 Alarm ringing.</b> It stops when you respond, or after 2 minutes.</span><button class="btn dg" data-stopalarm="1">Stop alarm</button></div>';
  return h}
 const alarmCard=()=>{const a=S.alarmStatus||{},nat=DoctineAlarms.isNative();let st='';
@@ -2974,7 +2977,7 @@ setInterval(()=>{if($('#app').classList.contains('hidden'))return;S.alerted=S.al
 async function notify(title,body){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg&&reg.showNotification)reg.showNotification(title,{body,icon:'icons/icon-192.png',tag:title});else new Notification(title,{body})}catch{}}
 function render(){
  const authed=S.email||S.sample||S.guest;$('#auth').classList.toggle('hidden',!!authed);$('#app').classList.toggle('hidden',!authed);
- if(!authed){const hv=hashView();if(hv&&hv!=='about')setHash(false);$('#auth').innerHTML=authView();abObserve();return}
+ if(!authed){Bio.reset();const hv=hashView();if(hv&&hv!=='about')setHash(false);$('#auth').innerHTML=authView();abObserve();return}
  const NV=NAV.filter(n=>(n[0]!=='guardian'||gShown())&&(n[0]!=='sharing'||shShown()));$('#nav').innerHTML=NV.map(([k,l,i,g],n)=>`${!n||NV[n-1][3]!==g?`<div class="navg">${g}</div>`:''}<button class="nav ${S.view===k?'on':''}" data-nav="${k}" ${S.view===k?'aria-current="page"':''}><span class="navi">${NAVI[i]||''}</span>${l}</button>`).join('');
  const tb=$('#tabbar');if(tb)tb.innerHTML=[['home','My Health','home'],['medicines','Medicines','meds'],['reports','Records','reports'],['chat','Doctine AI','chat']].map(([k,l,i])=>`<button data-nav="${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}><span class="navi">${NAVI[i]||''}</span>${l}</button>`).join('')+`<button id="tbmore" class="${['home','medicines','reports','chat'].includes(S.view)?'':'on'}" aria-label="More: vitals, reminders, profile, settings"><span class="navi"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg></span>More</button>`;
  $('#ttl').textContent=(NAV.find(n=>n[0]===S.view)||[,S.view==='family'?'Family':''])[1];$('#who').innerHTML=S.sample?'Sample data':S.guest?'Not signed in':`${esc(S.email)}<span class="tag" style="display:inline-block;margin-top:.25rem;${S.cloud?'':'background:var(--warnbg);color:var(--warntx)'}">${S.cloud?'Doctine account':'Demo · this browser only'}</span>`;

@@ -1,3 +1,17 @@
+.af-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.85rem 0}
+#af-link{background:var(--card,#fff);color:var(--ink,#142533);padding:1.4rem;border-radius:20px;width:min(94vw,480px);margin:auto;max-height:90dvh;overflow:auto}
+#af-link::backdrop{background:#091628aa}
+#af-link label,#af-link p{display:block;margin:12px 0;font-size:14px}
+#af-link h2{font-size:20px;font-weight:650}
+#af-link .inp{width:100%;display:block;margin-top:5px;font-size:16px}
+#ax-dialog .af{margin:12px 0;padding:13px;border:1px solid #426071;border-radius:16px;background:#10242f;color:#edfaff;overflow-wrap:anywhere}
+#ax-dialog .af b{color:#68dcff}
+#ax-dialog .af em{color:#ffbc64;font-style:normal;font-weight:bold}
+#ax-dialog .af button{margin:3px 0;white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere}
+#ax-dialog .af summary{cursor:pointer;padding:10px 0;font-size:14px}
+#ax-dialog .af article+article{border-top:1px solid #426071;padding-top:14px;margin-top:14px}
+#ax-dialog .af strong{display:block;margin-top:4px;font-size:15px}
+#ax-dialog .af p{font-size:14px;line-height:1.5;color:#e1eff7;margin:6px 0 10px}
 /* Signed-in health explorer */
 #app #view[data-screen=home] .dh-wrap{max-width:98rem;padding-inline:clamp(12px,2vw,32px)}
 #app .dh-wrap>.focus-panel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;padding:1.1rem;gap:20px}

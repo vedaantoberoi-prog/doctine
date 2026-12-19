@@ -32,7 +32,7 @@ function readings(name){
  for(const r of S.reports){
   for(const [label,raw] of Object.entries(r.fields||{})){
    if(key(label)!==k&&!aliases[k]?.includes(key(label)))continue;
-   const hit=String(raw).trim().match(/^(\d+(?:\.\d+)?)\s*([^()]*)?(?:\(ref\s+([^)]*)\))?$/i);
+   const hit=String(raw).replace(/ · marked (?:high|low|abnormal) on the report$/i,'').trim().match(/^(\d+(?:\.\d+)?)\s*([^()]*)?(?:\(ref\s+([^)]*)\))?$/i);
    if(!hit||!Number.isFinite(+hit[1])||/^[.,]|^[-–]/.test((hit[2]||'').trim()))continue;
    rows.push({n:+hit[1],u:(hit[2]||'').trim(),ref:hit[3],d:r.date||'',id:r.id,title:r.title,review:!!r.scan&&!r.checked});
   }
@@ -126,6 +126,7 @@ function board(){
  <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>`;
 }
 function reset(){
+ document.getElementById('af-link')?.close();
  document.getElementById('ax-dialog')?.close();
  mode='Biomarkers';group='Hormones';spot='heart';zoom=1;month=selected='';symptoms=[];severity=5;area='Throat';session=null;
  document.querySelector('#bm-dialog')?.remove();
@@ -185,13 +186,14 @@ function draft(text){
 function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
+ if(action==='map')return Findings.link(t.dataset.source);
  if(action==='anatomy'){
   const d=document.createElement('dialog');d.id='ax-dialog';d.setAttribute('aria-label','Body explorer');
   d.innerHTML='<header>Loading anatomy… <button type="button">Close</button></header>';
   d.querySelector('button').onclick=()=>d.close();
   d.addEventListener('close',()=>d.remove(),{once:true});
   document.body.append(d);d.showModal();
-  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{readings,series,dots,result,motion:atlasMotion,record:id=>{
+  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{source:t.dataset.source,readings,series,dots,result,motion:atlasMotion,record:id=>{
    atlasCategory='';S.q='';go('reports');const row=document.getElementById('rx-'+id);if(row){row.classList.add('rx-hl');row.scrollIntoView({block:'start'})}
   }})}).catch(()=>{d.close();toast('Unable to load the 3D viewer. Please retry.')});
   return;

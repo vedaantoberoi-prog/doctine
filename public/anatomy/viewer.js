@@ -38,8 +38,8 @@ function paint(m,opacity,picked,marked){
  if(l===3&&/trachea|bronchus/i.test(m.name))tint=0xb5e0e7;
  if(l===3&&/cava/i.test(m.name))tint=0x6296ed;
  const mat=m.material;
- mat.color.setHex(picked?0xdffa88:marked?0xf8a438:tint).multiplyScalar(.86+.035*(i%6));
- mat.emissive.setHex(picked?0x354505:marked?0x422404:0);
+ mat.color.setHex(picked?0xdffa88:marked===2?0x42ceff:marked?0xf8a438:tint).multiplyScalar(.86+.035*(i%6));
+ mat.emissive.setHex(picked?0x354505:marked===2?0x044066:marked?0x422404:0);
  mat.opacity=opacity;mat.transparent=opacity<1;mat.depthWrite=opacity===1;
  mat.side=opacity===1?T.DoubleSide:T.FrontSide;mat.needsUpdate=true;m.visible=opacity>0
 }
@@ -90,7 +90,7 @@ export async function open(d,api){
  const find=name=>meshes.find(m=>m.name===name);
  function fit(){
   const box=new T.Box3();
-  for(const m of selected?[selected]:meshes.filter(m=>m.visible&&m.material.opacity>=.4))box.union(m.geometry.boundingBox.clone().translate(m.position));
+  for(const m of selected?[selected]:meshes.filter(m=>m.visible&&(section===0||m.material.opacity>=.4)))box.union(m.geometry.boundingBox.clone().translate(m.position));
   if(box.isEmpty())return;
   box.getCenter(goal);const s=box.getSize(vec());
   targetSize=Math.max(26,Math.max(s.y,Math.hypot(s.x,s.z)*h/w)*1.21);
@@ -100,12 +100,28 @@ export async function open(d,api){
   dirty=true;
  }
 
+ const map=Findings.index(S.reports,meshes.map(m=>m.name));
+ if(map.byName.size){
+  const placed=[];
+  for(const [name,items] of map.byName){
+   const m=find(name),v=m.position.clone(),side=v.x<0?-1:1;
+   if(name.length>14||placed.some(t=>t.side===side&&Math.abs(t.v.y-v.y)<245))continue;
+   const tag=tags[placed.length];tag.v=v;tag.side=side;
+   tag.el.dataset.op='region';tag.el.dataset.name=name;tag.el.dataset.i=side<0?'2':'1';
+   tag.el.textContent=name+' ↗';tag.el.style.color=items.some(x=>x.kind==='Linked by you')?'#ffbc64':'#68dcff';
+   placed.push(tag);if(placed.length===tags.length)break;
+  }
+  for(const tag of tags.splice(placed.length))tag.el.remove();
+ }
  function refresh(){
   const noted=new Set(saved().map(r=>r.fields['Body structure']));
   for(const m of meshes){
    const l=m.userData.layer;
    const alpha=[l===0?.44:l===3?1:0,heart(m)?1:0,lung(m)?1:0,l===0?.25:l===3?0:1,l===0?1:0,l===3?1:0,m.name==='Left tibia'?.57:0][section];
-   paint(m,selected===m?1:solo?0:selected?Math.min(.07,alpha):alpha,selected===m&&!example,noted.has(m.name)||example&&m===selected);
+   const items=section===6||example?null:map.byName.get(m.name);
+   const mark=noted.has(m.name)||example&&m===selected||items?.some(x=>x.kind==='Linked by you')?1:items?2:0;
+   const opacity=mark&&section===0?1:section===0&&map.byName.size?Math.min(alpha,.18):alpha;
+   paint(m,selected===m?1:solo?0:selected?Math.min(.07,alpha):opacity,selected===m&&!example,mark);
   }
   plate.visible=section===6&&!selected;fracture.value=plate.visible?1:0;
   for(const b of d.querySelectorAll('[data-op=preset]'))b.setAttribute('aria-pressed',String(+b.dataset.i===section));
@@ -116,11 +132,12 @@ export async function open(d,api){
   const rows=metric?api.readings(metric):[],x=rows.at(-1);
   const desc=['Choose a structure on the model or search all 651 structures.','Left ventricular ejection fraction is the percentage of blood pumped out of the left ventricle per beat. Use the value on your report.','FEV1 is the volume exhaled in the first second of a forced breath. Use your spirometry report.','Select a muscle to isolate it, then add a note about an injury.','Choose a bone to attach a fracture or repair note.','Select an organ to bring it into focus.','Example only · Left tibia with a plate and six screws. Placement is schematic and does not describe your surgery.'][section];
   $('.ax-info').innerHTML=`<small>${example?'INJURY EXAMPLE':selected?['Skeleton','Outer muscles','Deep muscles','Organs'][selected.userData.layer]:section===6?'ILLUSTRATIVE REPAIR':'3D VIEW'}</small><h3>${esc(name)}</h3>${selected?`<div class="ax-row">${btn('isolate',solo?'Show context':'Isolate')}${btn('back','Back to '+tabs[section])}</div>`:''}
+  ${example||section===6?'':Findings.panel(map,selected?.name,n=>section===0||(section===1?heart(find(n)):section===2?lung(find(n)):section===3?[1,2].includes(find(n).userData.layer):find(n).userData.layer===(section===4?0:3)),api.source)}
   ${metric?`<button class="ax-metric" data-op="metric"><small>${metric} · ${S.sample?'Sample':'Report'} ↗</small><b>${x?esc(x.n+' '+x.u):'Enter result'}</b>${api.dots(api.series(rows))}</button>`:''}
   <p>${example?'Example right shoulder strain. The highlight identifies the muscle only.':desc}</p>${section===3&&!selected?btn('strain','See shoulder injury example ↗'):''}
   ${selected?btn('add','+ Add a body note','class="ax-add"'):''}<div class="ax-edit"></div>`;
   $('.ax-notes').innerHTML=`<small>BODY NOTES · ${saved().length}</small>`+saved().map(r=>`<div class="ax-row">${btn('locate',esc(r.fields['Body structure']),`data-id="${esc(r.id)}"`)}${btn('record','Record ↗',`data-id="${esc(r.id)}"`)}</div>`).join('')+(selected?saved().filter(r=>r.fields['Body structure']===name).map(r=>`<p>${esc(r.date)} · ${esc(r.fields.Type)}<br>${esc(r.fields.Note)}</p>`).join(''):'');
-  status.textContent=example?'Example · Right deltoid':selected?selected.name:section===6?'Example · Left tibia':section===0?'Full body · Reference model':tabs[section]+' · Illustration';
+  status.textContent=example?'Example · Right deltoid':selected?selected.name:section===6?'Example · Left tibia':section===0?(map.byName.size?map.byName.size+' linked structures':'Full body · Reference model'):tabs[section]+' · Illustration';
   dirty=true;
  }
  function select(m,isExample=false){
@@ -128,6 +145,7 @@ export async function open(d,api){
   if(m&&(!m.visible||section===6||m.userData.layer===3&&section===0))section=m.userData.layer===0?4:m.userData.layer<3?3:heart(m)?1:lung(m)?2:5;
   $('input[type=search]').value='';$('.ax-matches').innerHTML='';
   refresh();fit();$('aside').scrollTop=0;
+  if(m&&map.byName.has(m.name)&&!example)$('aside').scrollTop=$('.ax-info').getBoundingClientRect().top-$('aside').getBoundingClientRect().top-8;
  }
  function setView(i){section=i;yaw=i===6?.83:0;pitch=0;select(null)}
  function resize(){w=Math.max(1,stage.clientWidth);h=Math.max(1,canvas.clientHeight);renderer.setSize(w,h,false);fit()}
@@ -186,7 +204,7 @@ export async function open(d,api){
   const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:2*(e.clientX-r.left)/w-1,y:1-2*(e.clientY-r.top)/h},camera);
   const hits=ray.intersectObjects(meshes.filter(m=>m.visible),false);
-  const hit=hits.find(x=>x.object.material.opacity===1)||hits[0];if(hit){const m=hit.object;if(section===0&&(heart(m)||lung(m)))setView(heart(m)?1:2);else select(m)}
+  const hit=hits.find(x=>map.byName.has(x.object.name)&&x.object.material.opacity===1)||hits.find(x=>x.object.material.opacity===1)||hits[0];if(hit){const m=hit.object;if(section===0&&!map.byName.has(m.name)&&(heart(m)||lung(m)))setView(heart(m)?1:2);else select(m)}
  };
  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.sign(e.deltaY)*.12))};
  canvas.onkeydown=e=>{
@@ -202,6 +220,7 @@ export async function open(d,api){
   const b=e.target.closest('[data-op]');if(!b)return;
   const {op,i,id}=b.dataset;
   switch(op){
+   case 'region':select(find(b.dataset.name));break;
    case 'preset':setView(+i);$('nav [data-i="'+i+'"]').scrollIntoView({inline:'nearest',block:'nearest'});break;
    case 'select':select(meshes[+i]);break;
    case 'fit':yaw=pitch=0;fit();break;
@@ -232,6 +251,11 @@ export async function open(d,api){
    case 'cancel':$('.ax-edit').innerHTML='';break;
   }
  });
- setView(0);resize();observer=new ResizeObserver(resize);observer.observe(stage);frame=requestAnimationFrame(draw)
+ setView(0);
+ if(api.source){
+  const linked=[...map.byName].filter(([,items])=>items.some(x=>String(x.r.id)===api.source));
+  if(linked.length===1&&!map.other.some(x=>String(x.r.id)===api.source))select(find(linked[0][0]));
+ }
+ resize();observer=new ResizeObserver(resize);observer.observe(stage);frame=requestAnimationFrame(draw)
 
 }

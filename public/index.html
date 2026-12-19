@@ -824,6 +824,7 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <link rel="stylesheet" href="explorer.css">
+<script src="findings.js"></script>
 <script src="explorer.js"></script>
 <script>
 const API=(window.DOCTINE_API||'').replace(/\/$/,''); // empty on the website; the full site address inside the phone apps
@@ -1157,6 +1158,8 @@ function parseText(pages){
  if(!lab)warns.push('No lab or provider name was found.');
  const txt=lines.join('\n');let cat='Other';
  if(rows.length>=2||/reference (range|interval)/i.test(txt))cat='Lab report';else if(/(x-?ray|ultrasound|\bmri\b|ct scan|impression)/i.test(txt))cat='Imaging';else if(/(\brx\b|prescri)/i.test(txt))cat='Prescription';
+ const sections=Findings.extract(pages);
+ if(sections.length){rows.push(...sections);if(cat==='Other')cat='Imaging';warns.push('Check the extracted wording, including negatives and left or right. The body map links text and related tests only. It cannot interpret scan pixels.')}
  if(!rows.length)warns.push('No test results were recognised. Add them yourself if needed.');
  return{rows,date,lab,cat,title:cat==='Other'?'Medical document':cat+(date?' – '+date:''),warns}}
 /* Libraries from public CDNs are pinned by fingerprint (SHA-384, checked against several independent copies), so a
@@ -1348,6 +1351,7 @@ const niceDate=d=>{const t=Date.parse(d);return t?new Date(t).toLocaleDateString
 function fieldsFrom(d){const fields={};
  (d.medicines||[]).forEach((m,i)=>{const k=(m.name||'Medicine '+(i+1)).slice(0,60);fields[fields[k]?k+' ('+(i+1)+')':k]=[m.strength,m.frequency,m.timing,m.duration].filter(Boolean).join(' · ')||m.raw||'As written'});
  (d.lab_results||[]).forEach(l=>{if(l.test)fields[l.test.slice(0,60)]=`${l.value||''} ${l.unit||''}${l.range?' (ref '+l.range+')':''}`.trim()});
+ for(const {k,v} of Findings.extract([d.transcription||'']))fields[k]=fields[k]?fields[k]+' '+v:v;
  if((d.diagnoses||[]).length)fields.Diagnosis=d.diagnoses.join(', ');
  return fields}
 async function saveScan(blobs,doc,{store:keep=true}={}){
@@ -2608,7 +2612,7 @@ async function hpSaveRec(form){const E=S.hpEdit;if(!E)return;hpCapture(form,E.v)
 
 function uploadBox(){const u=S.upload;
  if(S.scanning)return`<div class="card p-5 text-sm" aria-live="polite"><span class="dot">●</span> ${esc(S.scanning)}</div>`;
- if(!u)return(S.cloud&&!uploadsOn()?'<div class="warn">Storing original files is paused for now. Details you confirm are saved to your account; the files stay on this device and are stored when uploads resume.</div>':'')+`<div class="grid sm:grid-cols-2 gap-3"><button class="card p-6 text-center block hover:bg-[var(--hover)]" id="scancam"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></div><div class="font-medium mt-1">Scan document</div><div class="text-sm text-[var(--mute)]">${aiOff()?'Saved as a photo. Automatic reading switches on soon.':'Prescription, report or bill'}</div></button><label class="card border-dashed p-6 text-center block cursor-pointer hover:bg-[var(--hover)]"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></div><div class="font-medium mt-1">Upload a file</div><div class="text-sm text-[var(--mute)]">PDF or photo</div><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="sr-only"></label></div>`;
+ if(!u)return(S.cloud&&!uploadsOn()?'<div class="warn">Storing original files is paused for now. Details you confirm are saved to your account; the files stay on this device and are stored when uploads resume.</div>':'')+`<div class="grid sm:grid-cols-2 gap-3"><button class="card p-6 text-center block hover:bg-[var(--hover)]" id="scancam"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></div><div class="font-medium mt-1">Scan document</div><div class="text-sm text-[var(--mute)]">${aiOff()?'Saved as a photo. Automatic reading switches on soon.':'Prescription, report or bill'}</div></button><label class="card border-dashed p-6 text-center block cursor-pointer hover:bg-[var(--hover)]"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></div><div class="font-medium mt-1">Upload a file</div><div class="text-sm text-[var(--mute)]">PDF or photo</div><div class="text-sm">For CT, MRI and X-ray, include the written report. Scan images alone require manual linking.</div><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="sr-only"></label><label class="btn">Read report photo on this device<input id="report-photo" type="file" accept="image/jpeg,image/png" class="sr-only"></label></div>`;
  if(u.status==='reading')return`<div class="card p-5"><div class="font-medium">${esc(u.name)}</div><div class="text-sm text-[var(--mute)] mt-1" aria-live="polite"><span id="ocrp">${esc(u.progress||'Reading the document…')}</span></div></div>`;
  if(u.status==='error')return`<div class="card p-5 space-y-3"><div class="err">${esc(u.err)}</div><button class="btn" id="ucx">Try another file</button></div>`;
  const i=(k,l,t='text')=>`<label class="text-sm"><span class="text-[var(--mute)]">${l}</span><input class="inp mt-1 ${u[k]?'':'border-amber-400'}" type="${t}" data-uf="${k}" value="${esc(u[k])}"></label>`;
@@ -2616,7 +2620,7 @@ function uploadBox(){const u=S.upload;
  ${u.dup?`<div class="warn">This file looks identical to “${esc(u.dup)}”, which you already saved. You can discard it or save it anyway.</div>`:''}${u.warns.map(w=>`<div class="warn">${esc(w)}</div>`).join('')}
  <div class="grid sm:grid-cols-2 gap-3">${i('title','Title')}${i('date','Report date (day-first assumed)','date')}${i('lab','Lab or provider')}<label class="text-sm"><span class="text-[var(--mute)]">Type</span><select class="inp mt-1" data-uf="cat">${['Lab report','Prescription','Imaging','Other'].map(c=>`<option ${c===u.cat?'selected':''}>${c}</option>`).join('')}</select></label></div>
  <div><div class="flex items-center justify-between mb-2"><div class="font-medium">Results</div><button class="btn tl" id="uadd">Add result</button></div>
- ${u.rows.length?u.rows.map((r,n)=>`<div class="grid grid-cols-[1fr_1.4fr_auto] gap-2 mb-2"><input class="inp" aria-label="Test" placeholder="Test" data-ur="${n}|k" value="${esc(r.k)}"><input class="inp" aria-label="Value" placeholder="Value and unit" data-ur="${n}|v" value="${esc(r.v)}"><button class="btn dg" data-urm="${n}" aria-label="Remove">✕</button></div>`).join(''):'<p class="text-sm text-[var(--mute)]">No results. You can add them yourself or save without results.</p>'}</div>
+ ${u.rows.length?u.rows.map((r,n)=>`<div class="grid grid-cols-[1fr_1.4fr_auto] gap-2 mb-2"><input class="inp" aria-label="Test" placeholder="Test" data-ur="${n}|k" value="${esc(r.k)}">${r.v.length>45?`<textarea class="inp" rows="5" aria-label="Value" data-ur="${n}|v">${esc(r.v)}</textarea>`:`<input class="inp" aria-label="Value" placeholder="Value and unit" data-ur="${n}|v" value="${esc(r.v)}">`}<button class="btn dg" data-urm="${n}" aria-label="Remove">✕</button></div>`).join(''):'<p class="text-sm text-[var(--mute)]">No results. You can add them yourself or save without results.</p>'}</div>
  ${u.text?`<details class="text-sm"><summary class="cursor-pointer font-medium">Text read from the file</summary><pre class="whitespace-pre-wrap break-words text-xs mt-2">${esc(u.text)}</pre></details>`:''}
  <div id="uerr"></div><div class="flex gap-2"><button class="btn pri" id="ucf">Confirm and save</button><button class="btn" id="ucx">Discard</button></div></div>`}
 /* Where a record's details came from. Details read automatically from a photo stay marked until the person checks them. */
@@ -2647,7 +2651,7 @@ function rxCard(r){const p=provOf(r),n=r.imgs||0,ms=((r.scan&&r.scan.medicines)|
  <div class="rx-tags">${tags}</div>${p.d?`<p class="rx-pd">${p.d}</p>`:''}
  ${F.length?`<section class="rx-sec"><h3>${rd?'Details read from the photo':'Details'}</h3><dl class="rx-kv">${F.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`:''}
  ${r.scan?`<details class="rx-sec rx-read" ${rd&&ms.length?'open':''}><summary><h3>What Doctine read from the photo</h3></summary>${rxMeds(r)}${(r.scan.unreadable||[]).length?`<div class="warn mt-3">Couldn’t read: ${esc(r.scan.unreadable.join('; '))}</div>`:''}${r.scan.transcription?`<details class="rx-tx"><summary>Full text as read</summary><pre>${esc(r.scan.transcription)}</pre></details>`:''}<p class="rx-pd">Read by software from your photo and may be wrong. The paper and your doctor’s instructions come first.</p></details>`:''}
- <div class="rx-acts">${acts}<details class="mx-more"><summary class="btn" aria-label="More actions for ${esc(r.title)}">More</summary><div class="mx-menu"><button class="dgt" data-rdel="${r.id}">Delete record…</button></div></details></div></div></article>`}
+ ${Findings.card(r)}<div class="rx-acts">${acts}<details class="mx-more"><summary class="btn" aria-label="More actions for ${esc(r.title)}">More</summary><div class="mx-menu"><button class="dgt" data-rdel="${r.id}">Delete record…</button></div></details></div></div></article>`}
 function reportsView(){const controls=atlasRecordTools(),q=S.q.toLowerCase().trim(),L=S.reports.filter(r=>(!atlasCategory||r.cat===atlasCategory)&&(r.title+r.cat+(r.lab||'')+Object.keys(r.fields).join(' ')).toLowerCase().includes(q));
  if(atlasOrder!=='original')L.sort((a,b)=>!a.date?(!b.date?0:1):!b.date?-1:(atlasOrder==='new'?-1:1)*a.date.localeCompare(b.date));
  return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+uploadBox()+controls+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
@@ -3135,7 +3139,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='ucf'){const u=S.upload;const err=m=>$('#uerr').innerHTML=`<div class="err">${esc(m)}</div>`;
   if(!u.title.trim())return err('Please enter a title.');if(u.date&&u.date>today())return err('The report date can’t be in the future.');
   const fields={};u.rows.filter(r=>r.k.trim()).forEach(r=>{let k=r.k.trim().slice(0,60),i=2;while(k in fields)k=r.k.trim().slice(0,56)+' ('+i+++')';fields[k]=r.v.trim()});
-  const rec={title:u.title.trim(),cat:u.cat,date:u.date,lab:u.lab.trim(),fields,hash:u.hash};const ed=S.reports.find(x=>x.id===u.editId);if(ed){Object.assign(ed,rec);if(ed.scan&&!ed.checked)ed.checked=true;toast(ed.scan?'Details checked and saved':'Report updated')}else{const id=Date.now(),pdf=u.file&&(u.file.type==='application/pdf'||/\.pdf$/i.test(u.file.name))?u.file:null;if(pdf){try{await IMG.put(`orig:${id}:0`,new Blob([pdf],{type:'application/pdf'}));rec.orig='pdf'}catch{toast('The original PDF couldn’t be kept in this browser; the values you confirmed are saved.')}}if(u.pages&&u.pages.some(t=>t.trim())){try{await IMG.put(`pages:${id}`,new Blob([JSON.stringify(u.pages)],{type:'application/json'}));rec.ptext=u.pages.length;rec.ptsrc=u.ptsrc||'pdf_text'}catch{}}S.reports.unshift({id,...rec});toast('Report saved')}S.upload=null;S.q='';render()}
+  const rec={title:u.title.trim(),cat:u.cat,date:u.date,lab:u.lab.trim(),fields,hash:u.hash};const ed=S.reports.find(x=>x.id===u.editId);if(ed){Object.assign(ed,rec);if(ed.scan&&!ed.checked)ed.checked=true;toast(ed.scan?'Details checked and saved':'Report updated')}else{const id=Date.now(),pdf=u.file&&(u.file.type==='application/pdf'||/\.pdf$/i.test(u.file.name))?u.file:null;if(u.img&&u.file&&!pdf){try{await IMG.put(`scan:${id}:0`,u.file);rec.imgs=1}catch{toast('The photo could not be stored. Your confirmed results will still be saved.')}}if(pdf){try{await IMG.put(`orig:${id}:0`,new Blob([pdf],{type:'application/pdf'}));rec.orig='pdf'}catch{toast('The original PDF couldn’t be kept in this browser; the values you confirmed are saved.')}}if(u.pages&&u.pages.some(t=>t.trim())){try{await IMG.put(`pages:${id}`,new Blob([JSON.stringify(u.pages)],{type:'application/json'}));rec.ptext=u.pages.length;rec.ptsrc=u.ptsrc||'pdf_text'}catch{}}S.reports.unshift({id,...rec});toast('Report saved')}S.upload=null;S.q='';render()}
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const id=e.target.id,F=new FormData(e.target);
  if(id==='gcf')return gSubmit(F);
@@ -3214,6 +3218,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(d.form!==pf&&(!d.unit||d.unit===(MUNIT_OF[pf]||'')))d.unit=MUNIT_OF[d.form]||'';
   if(S.medErr){S.medErr=medProblems(d);Object.keys(S.medErr).length||(S.medErr=null)}
   const nm=t.name,val=t.value;render();const x=[...document.querySelectorAll('#mf [name="'+nm+'"]')].find(y=>y.type!=='radio'&&y.type!=='checkbox'||y.value===val);if(x)x.focus();return}
+ if(t.id==='report-photo'&&t.files[0])return startUpload(t.files[0]);
  if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';return /^image\//.test(f.type)?quickScan(false,null,[f]):startUpload(f)}
  if(t.dataset.c){S.consent[t.dataset.c]=t.checked;if(t.dataset.c==='history'){const n=HIST.pending.length;if(!t.checked)resetHistory();toast(t.checked?'New chats will be saved to your account.':'Saving stopped.'+(n?` ${n} unsaved message${n===1?' was':'s were'} discarded.`:'')+' Chats already saved stay until you delete them.');render()}return persist()}
  if(t.dataset.p){const k=t.dataset.p,v=t.value.trim(),n=+v;
@@ -3233,7 +3238,17 @@ const SAMPLE_LINK=(()=>{try{return !NATIVE&&new URLSearchParams(location.search)
 const openSampleLink=()=>{if(!SAMPLE_LINK)return;try{const q=new URLSearchParams(location.search);q.delete('sample');const r=q.toString();history.replaceState(null,'',location.pathname+(r?'?'+r:'')+location.hash)}catch{}
  if(CLOUD.recovering||S.auth==='expired'||S.auth==='newpw')return;
  if(S.email||S.cloud||S.guest){toast('You’re signed in, so your own account is open. Sign out to explore the sample records.');return}
- if(!S.sample)enter(null,sampleData(),true)};
+ if(!S.sample){
+  const demo=sampleData();
+  const showMap=new URLSearchParams(location.search).get('map')==='1';
+  if(showMap)demo.reports.unshift(
+   {id:710,title:'X-ray · Follow-up',cat:'Imaging',date:'2026-09-15',lab:'Sample Clinic',fields:{'3D · Left tibia':'Plate and screws along the left tibia.','Impression · p1':'No acute fracture of the left tibia.'}},
+   {id:711,title:'CT · Abdomen',cat:'Imaging',date:'2026-08-05',lab:'Sample Clinic',fields:{'Findings · p1':'Right kidney cyst.','Impression · p1':'Liver normal in appearance.'}},
+   {id:712,title:'MRI · Cardiac',cat:'Imaging',date:'2026-07-26',lab:'Sample Clinic',fields:{'Findings · p1':'Heart size within normal limits.'}},
+   {id:713,title:'Liver panel',cat:'Lab report',date:'2026-07-11',lab:'Sample Labs',fields:{ALT:'61 U/L (ref 7–56) · marked high on the report'}})
+  enter(null,demo,true)
+  if(showMap&&S.sample)document.querySelector('.ax-launch')?.click()
+ }};
 initCloud().catch(()=>false).then(on=>{CLOUD_PENDING=false;if(!on&&NATIVE){S.email=null;S.sample=false;S.guest=false;S.auth='noserver';return render()}if(on&&S.email&&!S.cloud&&!S.sample&&!S.guest){DB.session=null;store.set(DB);S={...S,...blank(''),email:null,auth:'login'};render()}else if(!S.email&&!S.sample&&!S.guest)render();openSampleLink()});
 /* Buttons on a dose notification. When the phone opens Doctine fresh from one, the press arrives before the account has
    loaded, so it waits here and is applied once the records are in (enter() calls applyAlarmActs). */

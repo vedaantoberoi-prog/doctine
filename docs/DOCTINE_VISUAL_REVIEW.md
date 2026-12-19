@@ -1,0 +1,22 @@
+# Public website review · 18 December 2026
+
+Compare with cc72f125 on design/continuous-health-history. This is a review build, separate from the app. Product copy, medical limits, form endpoints, shared navigation and footer, status registry, self-hosted fonts, 3D code, metadata, redirects and sitemap are unchanged.
+
+## Inspection and changes
+
+Each sitemap page plus the error page has an explicit edition. Product pages use sage and actual interface evidence. The AI view retains navy. Research uses a ruled field. Care and company pages use warm paper. Trust and legal pages use lighter reading surfaces and a margin rule. All nine repeated inner hero scene backgrounds have been retired. The homepage keeps the original four scene windows. The family section combines an illustration with the existing description of what is planned. The About page uses that same illustration apart from the unchanged founder biographies. Doctors and consultation pages share a second illustration. See [image credits](../website/assets/IMAGE_CREDITS.md). Editorial illustrations are generated, never presented as staff or evidence.
+
+On review, early screenshots showed blank spaces while diagram nodes faded in. Above-fold diagrams now render immediately. The tab and menu transitions use translation only. Seven pages had intermediate contrast failures during a text fade. Removing opacity from that transition cleared the findings. New motion respects reduced motion. The scene still has its original performance floor.
+
+## Verification
+
+* Build and --check passed. Product truth passed 26 checks. The non-browser sections of the website, craft and policy suites passed 45, 14 and 3 checks respectively. Native Chromium on the review machine could not register its macOS Mach port. GitHub CI is the authoritative full-suite run.
+* A separate in-app Chromium harness rendered 43 pages at all 24 widths used by the craft test from 320 through 1440. It reused the overflow, wrap and weight assertions. All 1,032 combinations passed. All 11 image instances decoded and 44 tab selections succeeded. Desktop keyboard entry, Tab into the menu, Escape focus restoration and mobile menu opening and dismissal worked. Local CSP navigation produced no matching policy or script errors and the homepage created a canvas.
+* Local axe-core 4.10.3 with WCAG A and AA tags through 2.2 at 1280px returned zero violations across 43 pages after the fix. Automated checks alone do not establish compliance. A screen reader pass, physical-device testing and real-world performance data remain outside this sample.
+* The screenshot set compares all 43 pages on desktop and phone with extra homepage widths. At 320 × 812 the first action moved from roughly 823px to 647px down the page. Mobile page height fell from 18,329 to 17,364px. The desktop height grew about 22px at 1440. The homepage remains long. Check for reading fatigue before release.
+* CSS grew from 97,996 to 105,594 bytes uncompressed. No extra runtime JS. The 1,107,665-byte scene and font files are unchanged. Responsive images range from 15,548 to 71,938 bytes per selected file. Home loads its new image lazily. Both masters total 241,454 bytes across all six variants.
+* Before the last typography and timeline refinement, local 390px viewport, two warm homepage pairs, LCP in milliseconds was 136/180 before and 152/144 after. Sampled CLS was zero. Long-task time above 50ms in a short post-navigation window was 31/31 before and 28/42 after. First observed homepage samples showed 352/911ms with different cache conditions. Investigate that variation on physical devices before shipping. Single local Doctors and Research LCP samples were 116→120 and 96→112ms with different resource caches. These lab readings do not demonstrate a speed improvement. They are not Lighthouse TBT, field INP or production results.
+
+## Final design pass
+
+The six existing report headings now link directly to records, timeline, AI, consent, consultations and longitudinal research. In the narrow layout, the six stages share a vertical rule. The sign-out caveat has its own line. Text is fully visible throughout the shorter hero entrance. The five product detail illustrations use local geometric SVGs. Five research and genomics questions occupy a separate column above 960px. These changes introduce no new product claims. The 43-page axe and 1,032-layout checks were repeated.

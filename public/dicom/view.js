@@ -19,7 +19,7 @@ function volume(canvas,v){
  uniform highp sampler3D vox;
  uniform highp sampler3D roi;
  uniform vec3 extent,win,angle;
- uniform float clipZ,steps;
+ uniform float clipZ,steps,researchMask;
  in vec2 uv;out vec4 color;
  vec3 rotateView(vec3 p){
   float a=angle.x,b=angle.y;
@@ -48,7 +48,7 @@ function volume(canvas,v){
    hit=max(hit,texture(roi,q).r);
   }
   vec3 body=base*(1.-acc)+vec3(1.,.94,.86)*light;
-  color=vec4(mix(body,vec3(1.,.44,.13),hit*.83),1.);
+  color=vec4(mix(body,mix(vec3(1.,.44,.13),vec3(.07,.92,1.),researchMask),hit*.83),1.);
  }`)
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error()
  gl.useProgram(program)
@@ -88,7 +88,7 @@ function volume(canvas,v){
   yaw+=(e.clientX-last.clientX)*.013;pitch+=(e.clientY-last.clientY)*.013;last=e;draw(true)
  }
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{if(last){last=null;draw()}}
- return {draw,mask(data){upload(data)},reset(){pitch=-.9;yaw=0;zoom=.68;draw()},zoom(x){zoom=Math.min(2,Math.max(.12,zoom*x));draw()},dispose(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+ return {draw,mask(data,ai){gl.uniform1f(u('researchMask'),ai?1:0);upload(data)},reset(){pitch=-.9;yaw=0;zoom=.68;draw()},zoom(x){zoom=Math.min(2,Math.max(.12,zoom*x));draw()},dispose(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
 }
 function display(d,v){
  const $=s=>d.querySelector(s),{w,h,depth,min,max,labels}=v
@@ -97,10 +97,10 @@ function display(d,v){
  v.center=Number.isFinite(v.center)?v.center:(min+max)/2
  v.width=v.width>0?v.width:span
  v.clip=0;v.opacity=22;v.slice=Math.floor(depth/2)
- $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} Â· ${w} Ã— ${h} Â· ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
+ $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} · ${w} × ${h} · ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
  <div class="dc-grid"><section><h3>Source image <span id="dc-z"></span><small id="dc-origin"></small></h3><canvas id="dc-plane"></canvas>${multi?range('slice','Slice',1,depth,v.slice+1):''}<p id="dc-probe">Tap the image for pixel coordinates.</p></section>
- ${multi?`<section><h3>Volume Â· drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">âˆ’</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
- <section class="dc-controls"><div class="dc-research"><small>RESEARCH Â· CHEST X-RAY ONLY</small></div><h3>Regions</h3><div class="dc-regions"></div>
+ ${multi?`<section><h3>Volume · drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">−</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
+ <section class="dc-controls"><div class="dc-research"><small>RESEARCH / LOCAL</small></div><h3>Regions</h3><div class="dc-regions"></div>
  <p>${labels.length?'Orange shows the selected SEG mask, including points hidden behind tissue in 3D. Check the source slice. Labels come from the file and may be unverified.':v.supplied?'The supplied mask contains no marked pixels.':'No segmentation supplied. Intensity alone does not identify disease.'}</p>
  <h3>Image contrast</h3>${range('center','Level',Math.min(min,v.center)-span/2,Math.max(max,v.center)+span/2,v.center,.1)}${range('width','Window',.1,Math.max(span*2,v.width),v.width,.1)}
  <p>Source order follows the scan plane. This is a display preview with reduced 3D intensity precision. Do not use for diagnosis or surgical planning.</p></section></div>`
@@ -119,21 +119,21 @@ function display(d,v){
    if(v.inverse)gray=255-gray
    const hit=mask[v.slice*size+i]
    if(hit&&active?.ai){
-    const border=i%w===0||i%w===w-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w]
+    const offset=v.slice*size+i, border=i<w||i>=size-w||i%w===0||i%w===w-1||!mask[offset-1]||!mask[offset+1]||!mask[offset-w]||!mask[offset+w]
     img.data.set(border?[22,238,255,255]:[gray*.54,gray*.65+78,gray*.65+88,255],4*i);continue
    }
    img.data[4*i]=hit?255:gray;img.data[4*i+1]=hit?gray*.35+85:gray
    img.data[4*i+2]=hit?gray*.25:gray;img.data[4*i+3]=255
   }
   ctx.putImageData(img,0,0)
-  $('#dc-origin').textContent=active?.ai?'AI suggestion · unverified':active?'Supplied SEG':'Original'
-  c.setAttribute('aria-label',active?.ai?'Chest X-ray with unverified AI overlay':active?'Source image with supplied segmentation':'Source image')
+  $('#dc-origin').textContent=active?.filter?'Density filter':active?.ai?'AI suggestion · unverified':active?'Supplied SEG':'Original'
+  c.setAttribute('aria-label',active?.ai?'Scan with unverified research overlay':active?'Source image with supplied segmentation':'Source image')
   $('#dc-z').textContent=`${v.slice+1} / ${depth}`
-  $('#dc-probe').textContent=active?`${active.name} Â· ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
+  $('#dc-probe').textContent=active?`${active.name} · ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
  }
  c.onclick=e=>{
   const r=c.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*w/r.width),y=Math.floor((e.clientY-r.top)*h/r.height)
-  $('#dc-probe').textContent=`Column ${x+1} Â· row ${y+1} Â· ${mask[size*v.slice+y*w+x]?active.name:'outside selected mask'}`
+  $('#dc-probe').textContent=`Column ${x+1} · row ${y+1} · ${mask[size*v.slice+y*w+x]?active.name:'outside selected mask'}`
  }
  function update(){
   for(const input of d.querySelectorAll('input[type=range]'))input.previousElementSibling.textContent=Number(input.value).toFixed(input.step==='1'?0:1)
@@ -149,11 +149,29 @@ function display(d,v){
   }
   input.onchange=()=>renderer?.draw()
  }
+ const browse=document.createElement('div')
+ browse.className='dc-tools'
+ $('.dc-regions').after(browse)
+ function browsePlanes(label){
+  browse.replaceChildren()
+  if(!label||label.planes.length<2)return
+  const zs=label.planes.map(f=>f.z).sort((a,b)=>a-b)
+  for(const dir of [-1,1]){
+   const b=document.createElement('button')
+   b.textContent=dir<0?'Previous mark':'Next mark'
+   b.onclick=()=>{
+    v.slice=dir<0?(zs.findLast(z=>z<v.slice)??zs.at(-1)):(zs.find(z=>z>v.slice)??zs[0])
+    $('[name=slice]').value=v.slice+1
+    update()
+   }
+   browse.append(b)
+  }
+ }
  function region(label){
   const button=document.createElement('button')
-  button.textContent=label?.ai?'Show AI suggestion':label?`${label.name} Â· ${label.method||'SEG'} Â· ${label.planes.length} slices`:'Hide overlay'
+  button.textContent=label?.ai?label.name+' · '+label.planes.length:label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
   button.onclick=()=>{
-   active=label;mask.fill(0)
+   active=label;browsePlanes(label);mask.fill(0)
    for(const f of label?.planes||[])for(let j=0;j<size;j++)if(f.bits[j>>3]&(1<<(j&7)))mask[f.z*size+j]=255
    for(const b of d.querySelectorAll('.dc-regions button'))b.setAttribute('aria-pressed',String(b===button))
    if(label){
@@ -161,7 +179,7 @@ function display(d,v){
     if($('[name=slice]'))$('[name=slice]').value=v.slice+1
     if($('[name=clip]')){$('[name=clip]').value=0;v.clip=0}
    }
-   renderer?.mask(mask);update()
+   renderer?.mask(mask,label?.ai);update()
   }
   $('.dc-regions').append(button)
   return button
@@ -186,8 +204,8 @@ export function open(d){
  d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
  <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
  <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
- <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible frontal chest X-rays in this session</label><p>Research preview for pneumothorax only. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>U-Net / EfficientNet-B4 Â· SIIM-ACR. In a small local conversion check, 8 of 24 positive examples received no mark and 2 of 24 negatives were marked. Mean overlap (Dice) on positive examples was 0.29 out of 1. A highlight may cover the wrong region. No CT or MRI inference. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes â†—</a></p></details></div>
- <div class="dc-body" aria-live="polite"><h3>CT Â· MRI Â· X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. This viewer cannot determine which tissue is diseased.</p></div>`
+ <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible scans in this session</label><p>Experimental overlays. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>Supported protocols include frontal chest X-rays, limb X-rays with a local model, square post-contrast T1 brain MRI and 512 × 512 axial noncontrast head CT. CT density filtering needs explicit HU units. Research checks found poor localisation. Mean Dice was 0.48 on 24 bleeding-positive CTs and 0.90 on 48 tumour-positive MRI images from the training collection. Neither set measured false alarms on normal scans. Only 4 of 24 fracture examples produced a box. The chest model missed 8 of 24 positives and marked 2 of 24 negatives. A single projection stays in 2D. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
+ <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. Only tagged protocols can run research models.</p></div>`
  const body=d.querySelector('.dc-body')
  let worker,dispose,timer,run=0
  function clear(){clearTimeout(timer);worker?.terminate();dispose?.();dispose=null;run++}
@@ -195,7 +213,7 @@ export function open(d){
  d.addEventListener('close',clear,{once:true})
  function load(files){
   clear()
-  body.textContent='Reading scan geometryâ€¦'
+  body.textContent='Reading scan geometry…'
   worker=new Worker('dicom/worker.js')
   function fail(){clear();body.textContent='Cannot open this study. Try a smaller supported series.'}
   worker.onerror=fail
@@ -213,7 +231,7 @@ export function open(d){
  }
  d.querySelector('#dc-example').onclick=async()=>{
   clear();const key=run
-  body.textContent='Loading synthetic phantomâ€¦'
+  body.textContent='Loading synthetic phantom…'
   try{
    const response=await fetch('dicom/phantom.bin')
    if(!response.ok)throw Error()

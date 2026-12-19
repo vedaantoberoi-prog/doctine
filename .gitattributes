@@ -1,2 +1,3 @@
 public/dicom/ai/*.bin binary
 public/dicom/ai/*.wasm binary
+public/dicom/ai/rt22/*.wasm binary

@@ -1,3 +1,21 @@
+Doctine | Multi-series research preview
+========================================
+De-identified examples only. No clinical validation. Never use this preview to diagnose, triage, plan treatment or rule out disease. Display overlays refer only to the loaded series. Projection images have no known depth. No automated registration onto a separate body atlas. No evaluation data or user scans bundled.
+
+Head CT
+Experimental Doctine U-Net trained for 1200 updates on 168 BHSD volumes. Binary union of haemorrhage classes. Source https://huggingface.co/datasets/WuBiao/BHSD (MIT). See tools/cxr/head.py for training. 24 held-out volumes grouped by first ID and sorted. All were positive. 22 had any overlap, mean Dice 0.480. No estimate of specificity. 512 square axial head CT, original, calibrated HU, noncontrast explicitly described, zero contrast agent entry. 4x4 block averaging after clipping to 0..110 HU, 128 square inference, positive logits projected back as blocks. Coarse marks may obscure or miss small regions. No conclusions about other injuries.
+The independent high-density display requires explicit HU with linear rescale. It highlights voxels at or above 2500 HU with horizontal and vertical neighbours also above threshold. It does not identify implants, implant type or surgical history.
+
+Brain MRI
+Adapted yaraa11/CNNSegmentation_model.keras (Apache 2.0, see APACHE.txt) from https://huggingface.co/yaraa11/brain-tumor-segmentation/tree/6f6440c11c9ce348a5333d7e26201b6bbb26b672
+Change: converted weights to ONNX via reconstructed PyTorch U-Net. 224 square bilinear, per-slice min/max normalisation, map above 0.5, nearest projection. Brain/head T1 post-contrast description and contrast agent required. No consistency between slices guaranteed. 48 positive images in archive order from Jun Cheng brain tumour dataset https://doi.org/10.6084/m9.figshare.1512427.v8 averaged Dice 0.900. Training overlap possible. No normal controls. These are slice checks, not 3D validation.
+
+Limb X-ray
+Local optional, original best.onnx only, SHA-256 pinned in series.js. No fracture weights distributed. Model card https://huggingface.co/Jesteban247/yolo11-fracture-onnx lists MIT while embedded metadata says AGPL-3.0. Resolve with the author before any product use. Grayscale replicated to 640 square with padding. Box threshold 0.5, NMS 0.45. Only four of the first 24 labelled FracAtlas test images produced any box. Box correctness unverified. Source https://huggingface.co/datasets/PGA-UNet/FracAtlas
+ONNX Runtime Web 1.22.0 from Microsoft for series.js, MIT, see ORT-LICENSE.txt. No clinical or production release.
+Chest update: average original and horizontal mirror maps after reversing the mirror. Keep original classification gate.
+
+
 Doctine | Research preview | Chest radiography
 =============================================
 

@@ -34,11 +34,17 @@ self.onmessage=async({data})=>{
  try{
   const session=await load()
   postMessage({progress:true})
-  const out=await session.run({image:tensor(data)})
+  const image=tensor(data),out=await session.run({image})
   const map=out.map.data,score=out.cls.data[0]
   if(map.length!==512*512||!Number.isFinite(score)||!map.every(Number.isFinite))throw Error()
   const bits=new Uint8Array(Math.ceil(w*h/8))
   let count=0
+  if(score>=.68){
+   for(let i=0;i<image.data.length;i+=512)image.data.subarray(i,i+512).reverse()
+   const mirror=(await session.run({image})).map.data
+   if(!mirror.every(Number.isFinite))throw Error()
+   for(let i=0;i<map.length;i++)map[i]=(map[i]+mirror[i^511])/2
+  }
   if(score>=.68)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const p=Math.floor((y+.5)*512/h)*512+Math.floor((x+.5)*512/w)
    if(map[p]>.5){const k=y*w+x;bits[k>>3]|=1<<(k&7);count++}

@@ -1,0 +1,237 @@
+import * as T from "./three169.js";
+
+const tabs=['Whole body','Heart','Lungs','Muscles','Bones','Organs','Repair'];
+const vec=(...p)=>new T.Vector3(...p);
+const heart=m=>/heart wall|aorta|vena cava/i.test(m.name);
+const lung=m=>/lung|trachea|bronchus/i.test(m.name);
+const btn=(op,label,attr='')=>`<button type="button" data-op="${op}" ${attr}>${label}</button>`;
+function parse(b){
+ const size=new DataView(b).getUint32(0,true);
+ let offset=4+size;
+ return JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,size))).map(([name,layer,n,count],i)=>{
+  const g=new T.BufferGeometry(),vertices=new Float32Array(new Int16Array(b,offset,3*n));offset+=n*6;
+  g.setAttribute('position',new T.BufferAttribute(vertices,3));g.setIndex(new T.BufferAttribute(new Uint16Array(b,offset,count),1));offset+=count*2;
+  g.scale(.1,.1,.1);g.computeBoundingBox();
+  const center=g.boundingBox.getCenter(vec());g.translate(-center.x,-center.y,-center.z);g.computeVertexNormals();
+  const m=new T.Mesh(g,new T.MeshStandardMaterial({roughness:.55}));
+  m.position.copy(center);m.name=name;m.userData={layer,i};return m;
+ });
+}
+function hardware(){
+ const group=new T.Group();
+ function part(geo,x,y,z,color=0x729abe){
+  const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:.27,roughness:.45}));m.position.set(x,y,z);group.add(m);return m
+ }
+ part(new T.BoxGeometry(10,129,3),78,250,23);
+ for(const y of [190,210,230,270,290,310]){
+  part(new T.CylinderGeometry(1.6,1.6,29,16),78,y,10).rotation.x=Math.PI/2;
+  part(new T.CylinderGeometry(3.7,3.7,2,24),78,y,25).rotation.x=Math.PI/2;
+  part(new T.CylinderGeometry(1.8,1.8,.6,6),78,y,26,0x1f3145).rotation.x=Math.PI/2;
+  for(let j=0;j<13;j++)part(new T.TorusGeometry(1.65,.45,5,15),78,y,-3+j*1.8)
+ }
+
+ return group
+}
+function paint(m,opacity,picked,marked){
+ const {layer:l,i}=m.userData;
+ let tint=l===0?0xe5ddc5:l===1?0xbe5145:l===2?0x91423f:heart(m)?0xed372f:lung(m)?0xe78d8d:0xb8684b;
+ if(l===3&&/trachea|bronchus/i.test(m.name))tint=0xb5e0e7;
+ if(l===3&&/cava/i.test(m.name))tint=0x6296ed;
+ const mat=m.material;
+ mat.color.setHex(picked?0xdffa88:marked?0xf8a438:tint).multiplyScalar(.86+.035*(i%6));
+ mat.emissive.setHex(picked?0x354505:marked?0x422404:0);
+ mat.opacity=opacity;mat.transparent=opacity<1;mat.depthWrite=opacity===1;
+ mat.side=opacity===1?T.DoubleSide:T.FrontSide;mat.needsUpdate=true;m.visible=opacity>0
+}
+
+export async function open(d,api){
+
+ const $=s=>d.querySelector(s),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ d.innerHTML=`<header><section><small>DOCTINE &nbsp; / &nbsp; ANATOMY</small><h2>Body explorer</h2></section>${btn('exit','×','aria-label="Close body explorer"')}</header>
+ <nav aria-label="Anatomy views">${tabs.map((t,i)=>btn('preset',t,`data-i="${i}"`)).join('')}</nav>
+ <div class="ax-main"><section class="ax-stage"><div class="ax-guide">Drag to rotate · Pinch to zoom</div><div class="ax-status" role="status">Preparing the 3D model…</div><div class="ax-tools">${btn('minus','−','aria-label="Zoom out"')}${btn('plus','+','aria-label="Zoom in"')}${btn('fit','Fit')}${btn('spin','Rotate')}${btn('motion','Pause')}</div></section>
+ <aside><label>Find a structure<input type="search" placeholder="Try femur or biceps" maxlength="65"></label><div class="ax-matches"></div><div class="ax-info"></div><div class="ax-notes"></div>
+ <footer>Generic adult anatomy. Illustrations and motion do not represent your scan or measure function. <a href="anatomy/credits.txt" target="_blank" rel="noopener">Model credits · CC BY-SA 4.0</a></footer></aside></div>`;
+ $('[data-op=exit]').onclick=()=>d.close();
+ const stage=$('.ax-stage'),status=$('.ax-status');
+ let renderer,meshes=[],frame=0,observer;
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-500,500,950,-950,.1,9000),controller=new AbortController();
+ d.addEventListener('close',()=>{
+  controller.abort();cancelAnimationFrame(frame);observer?.disconnect();
+  scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});renderer?.dispose();renderer?.forceContextLoss();d.remove()
+ },{once:true});
+ try{
+  renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+  const response=await fetch('anatomy/atlas.bin',{signal:controller.signal});
+  if(!response.ok)throw Error();
+  const bytes=await response.arrayBuffer();if(!d.open)return;
+  meshes=parse(bytes);
+ }catch(e){status.textContent='3D could not start. Check WebGL 2 and your connection, then reopen the explorer.';return}
+ const canvas=renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('aria-label','3D anatomy. Rotate with arrow keys and zoom with plus or minus.');stage.prepend(canvas);
+ function light(color,intensity,...p){const l=new T.DirectionalLight(color,intensity);l.position.set(...p);scene.add(l)}
+ light(0xffeee0,2.6,-3,6,5);light(0x9bdfff,2.9,4,2,-3);light(0xffd4c8,.8,4,-1,3);
+ // Keep the illustrative fracture line on the actual tibia surface.
+ const tibia=meshes.find(m=>m.name==='Left tibia'),fracture={value:0};
+ tibia.material.onBeforeCompile=shader=>{
+  shader.uniforms.repairView=fracture;
+  shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n localPoint=position;');
+  shader.fragmentShader='varying vec3 localPoint; uniform float repairView;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   float seam=localPoint.y + ${(tibia.position.y-250).toFixed(2)} - 0.42*localPoint.x - 1.4*sin(localPoint.x*0.67);
+   if(repairView>0.5 && abs(seam)<1.0){diffuseColor=vec4(1.0,0.14,0.03,1.0);}`);
+ };
+ const plate=hardware();scene.add(new T.HemisphereLight(0xfff5ed,0x868dbf,1.23),camera,...meshes,plate);
+ const tags=[[1,'Heart',vec(20,1290,50),1],[2,'Lungs',vec(-80,1350,0),-1],[6,'Repair demo',vec(78,245,10),1],[3,'Muscles',vec(-185,1380,0),-1]].slice(0,3).map(([i,name,v,side])=>{
+   const el=document.createElement('button');el.type='button';el.className='ax-tag';el.dataset.op='preset';el.dataset.i=String(i);el.textContent=name+' ↗';el.hidden=true;stage.append(el);return {v,el,side}
+ });
+ const pointers=new Map(),ray=new T.Raycaster(),focus=vec(0,850,0),goal=focus.clone();
+ let size=1910,targetSize=size,yaw=0,pitch=0,section=0,selected=null,solo=false,auto=false,play=!reduced&&api.motion,drag=false,dist=0,w=1,h=1,dirty=true,last=0,example=false;
+ const saved=()=>S.reports.filter(r=>r.fields?.['Body structure']);
+ const find=name=>meshes.find(m=>m.name===name);
+ function fit(){
+  const box=new T.Box3();
+  for(const m of selected?[selected]:meshes.filter(m=>m.visible&&m.material.opacity>=.4))box.union(m.geometry.boundingBox.clone().translate(m.position));
+  if(box.isEmpty())return;
+  box.getCenter(goal);const s=box.getSize(vec());
+  targetSize=Math.max(26,Math.max(s.y,Math.hypot(s.x,s.z)*h/w)*1.21);
+  if(section===6&&!selected){goal.set(78,250,10);targetSize=Math.max(210,145*h/w)}
+  if(section===0&&!selected)targetSize=Math.max(1960,990*h/w);
+  if(reduced||!play){focus.copy(goal);size=targetSize}
+  dirty=true;
+ }
+
+ function refresh(){
+  const noted=new Set(saved().map(r=>r.fields['Body structure']));
+  for(const m of meshes){
+   const l=m.userData.layer;
+   const alpha=[l===0?.44:l===3?1:0,heart(m)?1:0,lung(m)?1:0,l===0?.25:l===3?0:1,l===0?1:0,l===3?1:0,m.name==='Left tibia'?.57:0][section];
+   paint(m,selected===m?1:solo?0:selected?Math.min(.07,alpha):alpha,selected===m&&!example,noted.has(m.name)||example&&m===selected);
+  }
+  plate.visible=section===6&&!selected;fracture.value=plate.visible?1:0;
+  for(const b of d.querySelectorAll('[data-op=preset]'))b.setAttribute('aria-pressed',String(+b.dataset.i===section));
+  $('[data-op=spin]').setAttribute('aria-pressed',String(auto));
+  $('[data-op=motion]').textContent=play?'Pause':'Play';
+  const name=selected?selected.name:tabs[section];
+  const metric=section===1?'LVEF':section===2?'FEV1':null;
+  const rows=metric?api.readings(metric):[],x=rows.at(-1);
+  const desc=['Choose a structure on the model or search all 651 structures.','Left ventricular ejection fraction is the percentage of blood pumped out of the left ventricle per beat. Use the value on your report.','FEV1 is the volume exhaled in the first second of a forced breath. Use your spirometry report.','Select a muscle to isolate it, then add a note about an injury.','Choose a bone to attach a fracture or repair note.','Select an organ to bring it into focus.','Example only · Left tibia with a plate and six screws. Placement is schematic and does not describe your surgery.'][section];
+  $('.ax-info').innerHTML=`<small>${example?'INJURY EXAMPLE':selected?['Skeleton','Outer muscles','Deep muscles','Organs'][selected.userData.layer]:section===6?'ILLUSTRATIVE REPAIR':'3D VIEW'}</small><h3>${esc(name)}</h3>${selected?`<div class="ax-row">${btn('isolate',solo?'Show context':'Isolate')}${btn('back','Back to '+tabs[section])}</div>`:''}
+  ${metric?`<button class="ax-metric" data-op="metric"><small>${metric} · ${S.sample?'Sample':'Report'} ↗</small><b>${x?esc(x.n+' '+x.u):'Enter result'}</b>${api.dots(api.series(rows))}</button>`:''}
+  <p>${example?'Example right shoulder strain. The highlight identifies the muscle only.':desc}</p>${section===3&&!selected?btn('strain','See shoulder injury example ↗'):''}
+  ${selected?btn('add','+ Add a body note','class="ax-add"'):''}<div class="ax-edit"></div>`;
+  $('.ax-notes').innerHTML=`<small>BODY NOTES · ${saved().length}</small>`+saved().map(r=>`<div class="ax-row">${btn('locate',esc(r.fields['Body structure']),`data-id="${esc(r.id)}"`)}${btn('record','Record ↗',`data-id="${esc(r.id)}"`)}</div>`).join('')+(selected?saved().filter(r=>r.fields['Body structure']===name).map(r=>`<p>${esc(r.date)} · ${esc(r.fields.Type)}<br>${esc(r.fields.Note)}</p>`).join(''):'');
+  status.textContent=example?'Example · Right deltoid':selected?selected.name:section===6?'Example · Left tibia':section===0?'Full body · Reference model':tabs[section]+' · Illustration';
+  dirty=true;
+ }
+ function select(m,isExample=false){
+  selected=m;solo=false;example=isExample;
+  if(m&&(!m.visible||section===6||m.userData.layer===3&&section===0))section=m.userData.layer===0?4:m.userData.layer<3?3:heart(m)?1:lung(m)?2:5;
+  $('input[type=search]').value='';$('.ax-matches').innerHTML='';
+  refresh();fit();$('aside').scrollTop=0;
+ }
+ function setView(i){section=i;yaw=i===6?.83:0;pitch=0;select(null)}
+ function resize(){w=Math.max(1,stage.clientWidth);h=Math.max(1,canvas.clientHeight);renderer.setSize(w,h,false);fit()}
+ function draw(t){
+  if(!d.open)return;
+  frame=requestAnimationFrame(draw);
+  const dt=Math.min(64,t-last);
+  if(dt<32&&!dirty)return;
+  last=t;
+  const shifting=Math.abs(targetSize-size)>.1||goal.distanceTo(focus)>.06;
+  const animate=play&&[1,2].includes(section);
+  if(!dirty&&!shifting&&!auto&&!animate)return;
+  if(auto)yaw+=dt*.00037;
+  const k=play&&!reduced?1-Math.exp(-dt/110):1;
+  size+=(targetSize-size)*k;focus.lerp(goal,k);
+  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(4000).add(focus);
+  camera.lookAt(focus);camera.top=size/2;camera.bottom=-size/2;camera.left=-size*w/h/2;camera.right=-camera.left;camera.updateProjectionMatrix();
+  for(const m of meshes)if(m.userData.layer===3){
+   const pulse=(t%1050)/1050;
+   const scale=animate&&!selected?(section===1&&m.name==='Heart wall'?1-.045*Math.pow(Math.sin(Math.PI*Math.min(1,pulse*2.35)),2):section===2&&/lung/i.test(m.name)?1+.027*Math.sin(t*.00155):1):1;
+   m.scale.setScalar(scale)
+  }
+  renderer.render(scene,camera);
+  for(const {v,el,side} of tags){
+   el.hidden=section!==0||!!selected||auto||Math.abs(yaw)>.5||Math.abs(pitch)>.45||targetSize<1750||targetSize>2450;
+   if(el.hidden)continue;
+   const point=v.clone().project(camera),x=(point.x+1)*w/2;
+   const end=w/2+side*Math.min(w*.225,189);
+   el.style.top=((1-point.y)*h/2)+'px';
+   if(side>0)el.style.left=Math.min(w-el.offsetWidth-6,end)+'px';
+   else el.style.left=Math.max(5,end-el.offsetWidth)+'px';
+   const margin=side>0?el.offsetLeft:el.offsetLeft+el.offsetWidth;
+   el.style.setProperty('--line',Math.max(0,Math.abs(margin-x)-7)+'px')
+  }
+  dirty=false;
+ }
+
+ function zoom(f){targetSize=Math.min(4200,Math.max(12,targetSize*f));dirty=true}
+ function turn(dx,dy){yaw-=dx*.01;pitch=Math.min(1.45,Math.max(-1.45,pitch+dy*.01));dirty=true}
+ const gap=()=>{let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
+ canvas.onpointerdown=e=>{
+  canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});drag=pointers.size>1;
+  if(drag)dist=gap();auto=false;$('[data-op=spin]').setAttribute('aria-pressed','false');
+ };
+ canvas.onpointermove=e=>{
+  const p=pointers.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  if(!drag&&Math.hypot(dx,dy)<4)return;
+  drag=true;p.x=e.clientX;p.y=e.clientY;
+  if(pointers.size===2){const g=gap();if(g&&dist)zoom(dist/g);dist=g}
+  else turn(dx,dy)
+ };
+ canvas.onpointercancel=e=>pointers.delete(e.pointerId);
+ canvas.onpointerup=e=>{
+  pointers.delete(e.pointerId);if(drag||section===6)return;
+  const r=canvas.getBoundingClientRect();
+  ray.setFromCamera({x:2*(e.clientX-r.left)/w-1,y:1-2*(e.clientY-r.top)/h},camera);
+  const hits=ray.intersectObjects(meshes.filter(m=>m.visible),false);
+  const hit=hits.find(x=>x.object.material.opacity===1)||hits[0];if(hit){const m=hit.object;if(section===0&&(heart(m)||lung(m)))setView(heart(m)?1:2);else select(m)}
+ };
+ canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.sign(e.deltaY)*.12))};
+ canvas.onkeydown=e=>{
+  const a={ArrowUp:[0,14],ArrowDown:[0,-14],ArrowLeft:[14,0],ArrowRight:[-14,0]}[e.key];
+  if(a){e.preventDefault();turn(...a)}else if(['+','=','-'].includes(e.key))zoom(e.key==='-'?1.18:.85)
+ };
+ $('input').oninput=e=>{
+  const q=e.target.value.trim().toLowerCase();
+  $('.ax-matches').innerHTML=!q?'':meshes.filter(m=>m.name.toLowerCase().includes(q)).slice(0,20).map(m=>btn('select',esc(m.name),`data-i="${m.userData.i}"`)).join('')||'No matches';
+ };
+ d.addEventListener('click',e=>{
+  e.stopPropagation();
+  const b=e.target.closest('[data-op]');if(!b)return;
+  const {op,i,id}=b.dataset;
+  switch(op){
+   case 'preset':setView(+i);$('nav [data-i="'+i+'"]').scrollIntoView({inline:'nearest',block:'nearest'});break;
+   case 'select':select(meshes[+i]);break;
+   case 'fit':yaw=pitch=0;fit();break;
+   case 'minus':zoom(1.27);break;
+   case 'plus':zoom(.78);break;
+   case 'spin':auto=!auto;b.setAttribute('aria-pressed',String(auto));break;
+   case 'motion':play=!play;auto=false;dirty=true;b.textContent=play?'Pause':'Play';$('[data-op=spin]').setAttribute('aria-pressed','false');break;
+   case 'back':setView(section);break;
+   case 'strain':select(find('Acromial part of right deltoid'),true);break;
+   case 'isolate':solo=!solo;refresh();break;
+   case 'metric':d.close();api.result(section===1?'LVEF':'FEV1');break;
+   case 'locate':{
+    const m=find(saved().find(x=>String(x.id)===id)?.fields['Body structure']);
+    if(m)select(m);else toast('This structure is unavailable');break
+   }
+   case 'record':d.close();api.record(id);break;
+   case 'add':{
+    $('.ax-edit').innerHTML=`<form><label>Record date<input type="date" max="${today()}" value="${today()}" required></label><label>Type<select><option>Injury</option><option>Fracture</option><option>Repair or implant</option><option>Other</option></select></label><label>Note for ${esc(selected.name)}<textarea required maxlength="480" placeholder="Copy the wording from your report"></textarea></label><button class="ax-add">${S.sample?'Save in sample':'Save to records'}</button>${btn('cancel','Cancel')}</form>`;
+    const form=$('form');form.scrollIntoView({block:'nearest'});
+    form.onsubmit=event=>{
+     event.stopPropagation();event.preventDefault();
+     const note=$('textarea').value.trim();if(!note){$('textarea').focus();return;}
+     const type=$('select').value;
+     S.reports.unshift({id:Date.now(),date:$('input[type=date]').value,title:type+' · '+selected.name,src:'manual',cat:'Other',lab:'',fields:{'Body structure':selected.name,Type:type,Note:note}});
+     render();refresh();$('.ax-notes').scrollIntoView({block:'nearest'});
+    };break
+   }
+   case 'cancel':$('.ax-edit').innerHTML='';break;
+  }
+ });
+ setView(0);resize();observer=new ResizeObserver(resize);observer.observe(stage);frame=requestAnimationFrame(draw)
+
+}

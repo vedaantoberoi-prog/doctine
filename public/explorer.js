@@ -1,12 +1,14 @@
 const Bio=(()=>{
 const groups={
  Hormones:['HbA1c','eAG (blood)','Testosterone','Insulin','DHEA-S'],
- Circulatory:['Heart rate','Systolic','Diastolic','Hemoglobin','LDL cholesterol','HDL'],
+ Respiratory:['FEV1','FVC','SpO₂'],
+ Circulatory:['LVEF','Heart rate','Systolic','Diastolic','Hemoglobin','LDL cholesterol','HDL'],
  Immune:['WBC','Platelets','CRP','Neutrophils','Lymphocytes'],
  Digestive:['ALT','AST','Bilirubin','Albumin','GGT'],
  Urinary:['Creatinine','eGFR','Urea','Urine protein','Urine pH']
 };
 const examples={
+ LVEF:['%',57,58,56,59,58,60],FEV1:['L',2.7,2.75,2.83,2.8,2.87,2.91],FVC:['L',3.4,3.45,3.5,3.48,3.56,3.58],
  HbA1c:['%',5.4,5.6,5.5,5.7,5.8,5.9],
  'eAG (blood)':['mg/dL',108,114,111,117,120,123],
  Testosterone:['ng/dL',28,32,31,29,35,38],
@@ -18,9 +20,9 @@ const examples={
  ALT:['U/L',28,26,22,26,23,24],AST:['U/L',29,32,28,30,26,25],Bilirubin:['mg/dL',0.8,0.7,0.6,0.9,0.6,0.7],Albumin:['g/dL',4.1,4.3,4.2,4.5,4.3,4.4],GGT:['U/L',29,26,18,26,25,24],
  Creatinine:['mg/dL',0.8,0.7,0.9,0.8,0.9,0.8],eGFR:['mL/min/1.73m²',96,103,88,96,87,96],Urea:['mg/dL',24,27,23,26,28,24],'Urine protein':['mg/dL',6,8,7,8,6,5],'Urine pH':['',6.5,6,7,6,6.5,6]
 };
-const aliases={hba1c:['a1c','glycatedhemoglobin','hemoglobina1c','glycosylatedhemoglobin'],eagblood:['eag','estimatedaverageglucose','estimatedavgglucose'],insulin:['insulinlvl','insulinlevel'],testosterone:['totaltestosterone','testosteronetotal'],hemoglobin:['haemoglobin','hb'],ldlcholesterol:['ldl'],hdl:['hdlcholesterol'],wbc:['whitebloodcells','wbccount'],platelets:['plateletcount'],crp:['creactiveprotein'],alt:['sgpt'],ast:['sgot']};
+const aliases={lvef:['leftventricularejectionfraction'],fev1:['forcedexpiratoryvolumeinsecond'],hba1c:['a1c','glycatedhemoglobin','hemoglobina1c','glycosylatedhemoglobin'],eagblood:['eag','estimatedaverageglucose','estimatedavgglucose'],insulin:['insulinlvl','insulinlevel'],testosterone:['totaltestosterone','testosteronetotal'],hemoglobin:['haemoglobin','hb'],ldlcholesterol:['ldl'],hdl:['hdlcholesterol'],wbc:['whitebloodcells','wbccount'],platelets:['plateletcount'],crp:['creactiveprotein'],alt:['sgpt'],ast:['sgot']};
 const key=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
-const fromVitals={'Heart rate':'heart_rate',Systolic:'blood_pressure',Diastolic:'blood_pressure'};
+const fromVitals={'SpO₂':'spo2','Heart rate':'heart_rate',Systolic:'blood_pressure',Diastolic:'blood_pressure'};
 const colors=['#def389','#56dbbf','#ffd685','#ff8c84','#a9c7ff','#c9aaff'];
 let group='Hormones',mode='Biomarkers',spot='heart',zoom=1,session,month='',selected='',symptoms=[],severity=5,area='Throat';
 const stamp=d=>d?esc(dFmt(d)):'Undated';
@@ -77,7 +79,7 @@ const positions={heart:[56,53,'Aortic valve'],throat:[47,32,'Throat'],shoulder:[
 function anatomy(){
  return `<div class="bm-anat"><div class="bm-model" style="--scale:${zoom};transform-origin:${positions[spot][0]}% ${positions[spot][1]}%">${bodyStudy()}
  ${Object.entries(positions).map(([k,[x,y,label]])=>`<button class="bm-pin" style="left:${x}%;top:${y}%" data-bm="pin" data-arg="${k}" aria-label="${label}" aria-pressed="${spot===k}"></button>`).join('')}</div>
- <div class="bm-zoom"><button data-bm="zoom" data-arg="1" aria-label="Zoom in">+</button><button data-bm="zoom" data-arg="-1" aria-label="Zoom out">−</button>${atlasMotionButton()}</div>
+ <button type="button" class="ax-launch" data-bm="anatomy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L22 7.5V17L12 22L2 17V7.5ZM2 7.5L12 13L22 7.5M12 13V22"/></svg>Explore 3D</button><div class="bm-zoom"><button data-bm="zoom" data-arg="1" aria-label="Zoom in">+</button><button data-bm="zoom" data-arg="-1" aria-label="Zoom out">−</button>${atlasMotionButton()}</div>
  ${spot==='heart'?valve():`<button class="bm-glass" data-bm="symptom" data-arg="${positions[spot][2]}"><b>${positions[spot][2]} <em>↗</em></b>Describe symptoms</button>`}
  <small class="bm-caption">Anatomy illustration · ${Math.round(zoom*100)}%</small></div>`;
 }
@@ -124,6 +126,7 @@ function board(){
  <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>`;
 }
 function reset(){
+ document.getElementById('ax-dialog')?.close();
  mode='Biomarkers';group='Hormones';spot='heart';zoom=1;month=selected='';symptoms=[];severity=5;area='Throat';session=null;
  document.querySelector('#bm-dialog')?.remove();
 }
@@ -141,8 +144,18 @@ function result(name){
  ${x?`<button class="bm-record" data-bm="question" data-arg="${name}">Draft a question for Doctine AI ↗</button>`:''}
  ${all.reverse().map(y=>`<${y.id?'button data-rfocus="'+esc(y.id)+'"':'div'} class="bm-record"><b>${stamp(y.d)} · ${y.n} ${esc(y.u)}</b><small>${esc(y.title)} ${y.id?'↗':''}${y.ref?' · Report range '+esc(y.ref):''}${y.review?' · Check original':''}</small></${y.id?'button':'div'}>`).join('')}</div>`);
  const slider=document.querySelector('.bm-seek input');
+ if(slider){
+  const chart=document.querySelector('.bm-detail svg');
+  chart.style.cursor='crosshair';
+  chart.onclick=e=>{
+   const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(chart.getScreenCTM().inverse());
+   slider.value=String(Math.round((p.x-8)/102*Number(slider.max)));slider.dispatchEvent(new Event('input'));
+  };
+ }
  if(slider)slider.oninput=()=>{
   const y=r.slice(-8)[+slider.value],d=document.querySelector('.bm-detail');
+  d.querySelector('.bm-val').innerHTML=y.n+' <small>'+esc(y.u)+'</small>';
+  d.querySelector('.bm-diff').textContent=+slider.value===+slider.max?'Latest result':'Earlier result';
   d.querySelector('output').textContent=dFmt(y.d)+' · '+y.n+' '+y.u;
   const point=d.querySelectorAll('svg circle')[+slider.value],ring=d.querySelector('.bm-last');
   for(const a of ['cx','cy'])ring.setAttribute(a,point.getAttribute(a));
@@ -172,6 +185,17 @@ function draft(text){
 function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
+ if(action==='anatomy'){
+  const d=document.createElement('dialog');d.id='ax-dialog';d.setAttribute('aria-label','Body explorer');
+  d.innerHTML='<header>Loading anatomy… <button type="button">Close</button></header>';
+  d.querySelector('button').onclick=()=>d.close();
+  d.addEventListener('close',()=>d.remove(),{once:true});
+  document.body.append(d);d.showModal();
+  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{readings,series,dots,result,motion:atlasMotion,record:id=>{
+   atlasCategory='';S.q='';go('reports');const row=document.getElementById('rx-'+id);if(row){row.classList.add('rx-hl');row.scrollIntoView({block:'start'})}
+  }})}).catch(()=>{d.close();toast('Unable to load the 3D viewer. Please retry.')});
+  return;
+ }
  if(action==='close')return t.closest('dialog').close();
  if(action==='more')return show('All results',Object.keys(groups).map(g=>`<h3>${g}</h3>${groups[g].map(k=>{const x=readings(k).at(-1);return `<button class="bm-record" data-bm="result" data-arg="${k}">${k} · ${x?x.n+' '+esc(x.u):'Add result'} ↗</button>`}).join('')}`).join(''));
  if(action==='result')return result(arg);

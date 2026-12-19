@@ -16,6 +16,7 @@ import gateway from "../../netlify/functions/gateway.mjs";
 import assist from "../../netlify/functions/assist.mjs";
 import guardian from "../../netlify/functions/guardian.mjs";
 import doctor from "../../netlify/functions/doctor.mjs";
+import consult from "../../netlify/functions/consult.mjs";
 import share from "../../netlify/functions/share.mjs";
 import quality from "../../netlify/functions/quality.mjs";
 import interest from "../../netlify/functions/interest.mjs";
@@ -23,7 +24,7 @@ import { reportServerError } from "../../netlify/lib/monitor.mjs";
 import { corsFor } from "../../netlify/lib/cors.mjs";
 import { securityLine, recordSecurity, securityLogOn } from "../../netlify/lib/seclog.mjs";
 
-const ROUTES = { config, account, chat, scan, admin, events, monitor, errors, gateway, assist, guardian, doctor, share, quality, interest };
+const ROUTES = { consult, config, account, chat, scan, admin, events, monitor, errors, gateway, assist, guardian, doctor, share, quality, interest };
 // Production answers /api only at its real addresses. Cloudflare keeps every past deployment reachable at
 // <id>.doctine-app-direct.pages.dev with the production settings, so without this an old copy of the server code
 // (missing later fixes) could still be used against the live database. APP_HOSTS (comma-separated) overrides the list.
@@ -51,7 +52,7 @@ export async function onRequest(ctx) {
   return res;
 }
 
-async function route({ request, env, params, waitUntil }) {
+async function route({ request, env, params, waitUntil, testCheckout }) {
   if (!hostAllowed(request, env)) return new Response(JSON.stringify({ error: "wrong_address", message: "Use https://app.doctine.com." }), { status: 421, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const name = [].concat(params && params.path || [])[0];
   const handler = Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
@@ -60,7 +61,7 @@ async function route({ request, env, params, waitUntil }) {
   const cors = corsFor(request.headers.get("origin"), name);
   if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: { ...(cors || {}), "cache-control": "no-store" } });
   let res;
-  try { res = await handler(request, { ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
+  try { res = await handler(request, { testCheckout, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
   catch (e) { // an unhandled server error: recorded for the error tracker (kind and place only), then a plain 500
     await reportServerError("/api/" + name, e);
     return new Response(JSON.stringify({ error: "server_error" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });

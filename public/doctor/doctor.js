@@ -4,7 +4,7 @@
  * This page holds no privileges. It signs in with the normal Doctine account (Supabase Auth, publishable key) and sends
  * the person's own token to /api/doctor, where the server and the database decide everything. Credential files go to
  * private storage that browsers can't read back; only Doctine reviewers open them, and each opening is logged.
- * Nothing here makes a doctor visible to patients, and there are no consultations yet.
+ * Verification, directory listing and accepting consultation requests are separate steps.
  */
 "use strict";
 (() => {
@@ -47,7 +47,17 @@ async function enter() {
   try { const j = await api("GET"); S.app = j.application; S.opt = j.options; S.sharing = j.sharing || null; S.listing = null;
     if (S.app && S.app.status === "VERIFIED" && S.sharing && S.sharing.on && S.sharing.directory) { try { S.listing = await api("POST", { action: "listing" }); } catch { S.listing = null; } } }
   catch (e) { if (e.code === "switched_off") return closed(); if (e.code === "signed_out" || e.status === 401) return; return page(`<h1>Something went wrong</h1><p>${esc(e.message || "Please try again in a moment.")}</p><div class="row"><button class="btn" id="re">Try again</button></div>`), ($("#re").onclick = enter); }
+  const target=location.hash.match(/^#share-([a-f0-9-]{36})$/i)?.[1];
+  if(target && S.app?.status==="VERIFIED" && S.sharing?.on){
+    try{ S.patients=(await api("POST",{action:"patients"})).patients; }catch{ S.patients=null; }
+    history.replaceState(null,"",location.pathname);
+  }
   render();
+  if(target){
+    const row=document.getElementById("share-"+target);
+    if(row){row.scrollIntoView({block:"center"});row.style.outline="2px solid currentColor";}
+    else toast("This share isn’t available.",true);
+  }
 }
 
 function gate(msg) {
@@ -84,8 +94,9 @@ function render() {
     <section class="card"><div class="card-b"><div class="row"><span class="st ${TONE[st] || "none"}" id="status">${esc(tx.label)}</span>${st === "VERIFIED" && a.expires_at ? `<span class="muted">until ${dt(a.expires_at, false)}</span>` : ""}</div>
       <p style="margin:8px 0 0">${esc(tx.doctor)}</p>
       ${a.status_reason ? `<div class="callout warn" style="margin-top:8px"><span><b>From the Doctine reviewer:</b> ${esc(a.status_reason)}</span></div>` : ""}
-      <p class="hint" style="margin-top:8px">${S.sharing && S.sharing.directory ? "Being verified doesn't list you for patients on its own: you choose below whether to appear in Doctine's list of verified doctors. Consultations aren't open on Doctine yet." : "Being verified doesn't list you for patients: consultations aren't open on Doctine yet."} Verification checks your registration only; it isn't a rating.</p></div></section>
+      <p class="hint" style="margin-top:8px">${S.cfg.features?.consultations ? "Listing your practice and accepting consultations are separate choices." : S.sharing && S.sharing.directory ? "Being verified doesn't list you for patients on its own: you choose below whether to appear in Doctine's list of verified doctors. Consultations aren't open on Doctine yet." : "Being verified doesn't list you for patients: consultations aren't open on Doctine yet."} Verification checks your registration only; it isn't a rating.</p></div></section>
 
+    ${st === "VERIFIED" && S.cfg.features?.consultations ? '<p><a class="btn primary" href="/consult/?doctor=1">Consultations and availability</a></p>' : ""}
     ${st === "VERIFIED" && S.sharing && S.sharing.on && S.sharing.directory && S.listing ? listingSection() : ""}
     ${st === "VERIFIED" && S.sharing && S.sharing.on ? sharedSection() : ""}
     <form id="app" novalidate>
@@ -103,7 +114,7 @@ function render() {
     <section class="card dsec"><div class="card-h"><div><h3>Practice</h3><p>${S.sharing && S.sharing.directory ? "Self-reported. Shown to patients only if you choose to be listed once verified." : "Self-reported. Not shown to anyone yet."}</p></div></div><div class="card-b">
       <span class="f">Specialties (up to 5)</span><div class="chips">${chip("specialties", o.specialties, a.specialties)}</div>
       <span class="f">Languages you consult in</span><div class="chips">${chip("languages", o.languages, a.languages)}</div>
-      <span class="f">Consultation modes you'd offer later</span><div class="chips">${chip("consultation_modes", o.modes, a.consultation_modes, (m) => MODE[m] || m)}</div>
+      <span class="f">Consultation modes you can offer</span><div class="chips">${chip("consultation_modes", o.modes, a.consultation_modes, (m) => MODE[m] || m)}</div>
       <label class="f" for="experience_years">Years of clinical experience</label><input id="experience_years" type="number" inputmode="numeric" min="0" max="70" value="${esc(a.experience_years ?? "")}" ${ed ? "" : "disabled"} style="max-width:140px">
       <label class="f" for="bio">About you (optional)</label><textarea id="bio" maxlength="1200" ${ed ? "" : "disabled"} placeholder="Your clinical interests and where you practise.">${esc(a.bio || "")}</textarea>
       <p class="err" data-err="specialties languages consultation_modes experience_years"></p></div></section>
@@ -152,7 +163,7 @@ function listingSection() {
   const L = S.listing, p = L.preview || {};
   if (!L.can_list) return L.why_not === "checks" ? `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>You can't be listed yet: your qualification and contact details need to be checked by a Doctine reviewer first. Write to us from the app (Settings → Help and feedback).</p></div></div></section>` : "";
   return `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>${L.listed ? "You're listed. Signed-in Doctine users can find you and choose to share their records with you." : "You're not listed. Patients can share with you only if you give them your code."}</p></div>${L.listed ? `<span class="st good">Listed</span>` : `<span class="st none">Not listed</span>`}</div><div class="card-b">
-    <p class="hint">What patients see if you're listed (from your verified application; the list is alphabetical, with no ratings or ranking). Every card also tells patients that listed doctors aren't Doctine employees or recommendations, and that consultations and appointments aren't available through Doctine.</p>
+    <p class="hint">Patients see the details below in the alphabetical directory. Doctine does not rate, rank or endorse listed doctors. ${S.cfg.features?.consultations ? "To receive visit requests, also turn on availability under Consultations and availability." : "Booking is unavailable."}</p>
     ${cardView({ ...p, city: L.listed ? L.city : (S.listCity ?? L.city) })}
     ${L.listed ? `<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="unlist">Stop listing me</button><span class="muted">Listed since ${dt(L.listed_at)}. Patients already sharing with you aren't affected.</span></div>`
     : `<label class="f" for="lcity">City where you practise (optional)</label><input id="lcity" maxlength="60" value="${esc(S.listCity ?? L.city ?? "")}" placeholder="For example, Pune" style="max-width:260px">
@@ -187,7 +198,7 @@ function sharedSection() {
   return `<section class="card dsec" id="shared"><div class="card-h"><div><h3>Records shared with you</h3><p>Patients choose what to share, for how long, and can stop at any time. Each time you open something it's recorded, and the patient can see it.</p></div></div><div class="card-b">
     <div class="row">${S.code ? `<span>Your sharing code: <b class="mono" id="code" style="letter-spacing:.08em">${esc(S.code.slice(0, 5) + "-" + S.code.slice(5))}</b></span><span class="muted">Give it to a patient; they enter it in Doctine under “Share with a doctor”.</span>` : `<button class="btn sm" type="button" id="getcode">Show my sharing code</button>`}</div>
     <div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="loadpts">${pts ? "Refresh" : "Show patients sharing with me"}</button></div>
-    ${pts ? (pts.length ? `<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Patient</th><th>Shared for</th><th>Until</th><th>Open</th></tr></thead><tbody>${pts.map((x) => `<tr><td><b>${esc(x.patient.name)}</b><div class="muted">${x.patient.age != null ? esc(x.patient.age) + " years" : ""}${x.patient.sex_at_birth ? " · " + esc(x.patient.sex_at_birth) : ""}</div>${x.note ? `<div class="muted">“${esc(x.note)}”</div>` : ""}</td><td>${esc(PURPOSE[x.purpose] || x.purpose)}</td><td>${dt(x.expires_at)}</td><td><div class="row" style="gap:4px">${S.sharing.brief ? `<button class="btn sm primary" type="button" data-brief="${esc(x.id)}">Open brief</button>` : ""}${x.scopes.map((k) => `<button class="btn sm ${S.open && S.open.share_id === x.id && S.open.scope === k ? "primary" : ""}" type="button" data-pr="${esc(x.id)}|${esc(k)}">${esc((sc[k] || { label: k }).label)}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin-top:8px">Nobody is sharing their record with you right now.</p>`) : ""}
+    ${pts ? (pts.length ? `<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Patient</th><th>Shared for</th><th>Until</th><th>Open</th></tr></thead><tbody>${pts.map((x) => `<tr id="share-${esc(x.id)}"><td><b>${esc(x.patient.name)}</b><div class="muted">Share ${esc(x.id.slice(0,8).toUpperCase())}</div><div class="muted">${x.patient.age != null ? esc(x.patient.age) + " years" : ""}${x.patient.sex_at_birth ? " · " + esc(x.patient.sex_at_birth) : ""}</div>${x.note ? `<div class="muted">“${esc(x.note)}”</div>` : ""}</td><td>${esc(PURPOSE[x.purpose] || x.purpose)}</td><td>${dt(x.expires_at)}</td><td><div class="row" style="gap:4px">${S.sharing.brief ? `<button class="btn sm primary" type="button" data-brief="${esc(x.id)}">Open brief</button>` : ""}${x.scopes.map((k) => `<button class="btn sm ${S.open && S.open.share_id === x.id && S.open.scope === k ? "primary" : ""}" type="button" data-pr="${esc(x.id)}|${esc(k)}">${esc((sc[k] || { label: k }).label)}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin-top:8px">Nobody is sharing their record with you right now.</p>`) : ""}
     ${S.open && S.open.data ? sharedView(S.open) : ""}</div></section>`;
 }
 function sharedView(o) {

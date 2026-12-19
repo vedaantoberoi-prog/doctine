@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Doctine · Consultations</title>
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <link rel="stylesheet" href="/consult/consult.css" />
+
+    <link rel="icon" href="/icons/icon-192.png" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
+      integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o"
+      crossorigin="anonymous"
+      defer
+    ></script>
+    <script src="/consult/consult.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="/"><img src="/icons/icon-192.png" width="32" height="32" alt="" />Doctine</a
+        ><a id="back" href="/">Back to my health</a>
+      </nav>
+    </header>
+    <main>
+      <div id="test"></div>
+      <p id="notice" role="alert"></p>
+      <div id="app" aria-live="polite">Loading consultations…</div>
+      <footer>For emergencies in India, call <a href="tel:112">112</a> or go to the nearest emergency department.</footer>
+    </main>
+  </body>
+</html>

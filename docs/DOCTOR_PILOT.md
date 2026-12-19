@@ -1,3 +1,5 @@
+> This document describes the original pilot. The later, disabled-by-default web booking and payment flow is covered in [Consultations](CONSULTATIONS.md).
+
 # Doctine · Stage 4: foundations for a controlled doctor pilot
 
 Status (14 Dec 2026): built and tested on staging; migration `20261215000000_doctor_pilot` (rollback

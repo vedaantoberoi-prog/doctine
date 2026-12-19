@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /**
  * Doctine · server function tests. Run: node tests/functions.test.mjs
  * The Anthropic API is replaced by a stand-in so every success and failure path can be checked without a key or credit.
@@ -755,7 +756,7 @@ console.log("secrets never reach the browser");
 await test("published files contain no server secrets or secret names", () => {
   const { readdirSync, statSync } = await_import_fs;
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = d + "/" + f; return statSync(p).isDirectory() ? walk(p) : [p]; });
-  for (const f of walk(new URL("../public", import.meta.url).pathname)) {
+  for (const f of walk(fileURLToPath(new URL("../public", import.meta.url)))) {
     if (/\.(png|jpg|ico)$/.test(f)) continue;
     const t = readFileSync(f, "utf8");
     assert.ok(!/SERVICE_ROLE|service_role|sk-ant-|ANTHROPIC_API_KEY|RATE_LIMIT_SECRET|KNOWLEDGE_TOKEN/.test(t), "secret material or name in " + f);

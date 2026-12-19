@@ -824,7 +824,7 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <link rel="stylesheet" href="explorer.css">
-<script src="findings.js"></script>
+<link rel="stylesheet" href="dicom/view.css"><script src="findings.js"></script>
 <script src="explorer.js"></script>
 <script>
 const API=(window.DOCTINE_API||'').replace(/\/$/,''); // empty on the website; the full site address inside the phone apps
@@ -2654,7 +2654,7 @@ function rxCard(r){const p=provOf(r),n=r.imgs||0,ms=((r.scan&&r.scan.medicines)|
  ${Findings.card(r)}<div class="rx-acts">${acts}<details class="mx-more"><summary class="btn" aria-label="More actions for ${esc(r.title)}">More</summary><div class="mx-menu"><button class="dgt" data-rdel="${r.id}">Delete record…</button></div></details></div></div></article>`}
 function reportsView(){const controls=atlasRecordTools(),q=S.q.toLowerCase().trim(),L=S.reports.filter(r=>(!atlasCategory||r.cat===atlasCategory)&&(r.title+r.cat+(r.lab||'')+Object.keys(r.fields).join(' ')).toLowerCase().includes(q));
  if(atlasOrder!=='original')L.sort((a,b)=>!a.date?(!b.date?0:1):!b.date?-1:(atlasOrder==='new'?-1:1)*a.date.localeCompare(b.date));
- return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+uploadBox()+controls+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
+ return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+'<button data-bm="dicom" class="dc-launch">Open DICOM scans ↗</button>'+uploadBox()+controls+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
  <div class="record-options"><span role="status">${L.length} of ${S.reports.length} records</span>${S.q||atlasCategory?'<button class="mx-link" data-rep="1">Clear search</button>':''}</div>
  <div class="rx-list">${L.map(rxCard).join('')||`<p class="text-[var(--mute)]">${S.reports.length?'No records match your search.':'No records yet. Scan a document or upload a PDF above to get started.'}</p>`}</div>`)}
 /* Full-screen page viewer: cleaned page or original photo, page by page, with download. */
@@ -3247,7 +3247,8 @@ const openSampleLink=()=>{if(!SAMPLE_LINK)return;try{const q=new URLSearchParams
    {id:712,title:'MRI · Cardiac',cat:'Imaging',date:'2026-07-26',lab:'Sample Clinic',fields:{'Findings · p1':'Heart size within normal limits.'}},
    {id:713,title:'Liver panel',cat:'Lab report',date:'2026-07-11',lab:'Sample Labs',fields:{ALT:'61 U/L (ref 7–56) · marked high on the report'}})
   enter(null,demo,true)
-  if(showMap&&S.sample)document.querySelector('.ax-launch')?.click()
+  if(S.sample&&new URLSearchParams(location.search).get('scans')==='1')document.querySelector('[data-bm=dicom]')?.click()
+  else if(showMap&&S.sample)document.querySelector('.ax-launch')?.click()
  }};
 initCloud().catch(()=>false).then(on=>{CLOUD_PENDING=false;if(!on&&NATIVE){S.email=null;S.sample=false;S.guest=false;S.auth='noserver';return render()}if(on&&S.email&&!S.cloud&&!S.sample&&!S.guest){DB.session=null;store.set(DB);S={...S,...blank(''),email:null,auth:'login'};render()}else if(!S.email&&!S.sample&&!S.guest)render();openSampleLink()});
 /* Buttons on a dose notification. When the phone opens Doctine fresh from one, the press arrives before the account has

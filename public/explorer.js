@@ -121,12 +121,12 @@ function checkin(){
 function board(){
  const identity=S.sample?'demo':S.email||'guest';
  if(session!==identity){reset();session=identity}
- return `<section class="bm" aria-label="Health explorer"><div class="bm-bar"><div class="bm-tabs">${['Biomarkers','Symptoms','Timeline'].map(k=>`<button data-bm="mode" data-arg="${k}" aria-pressed="${mode===k}">${k}</button>`).join('')}</div><small>${S.sample?'Fictional data':'Your records'}</small></div>
+ return `<section class="bm" aria-label="Health explorer"><div class="bm-bar"><div class="bm-tabs">${['Biomarkers','Symptoms','Timeline'].map(k=>`<button data-bm="mode" data-arg="${k}" aria-pressed="${mode===k}">${k}</button>`).join('')}</div><button class="dc-launch" data-bm="dicom">My scans ↗</button><small>${S.sample?'Fictional data':'Your records'}</small></div>
  ${mode==='Symptoms'?checkin():mode==='Timeline'?timeline():`<div class="bm-layout">${profile()}${anatomy()}<div class="bm-right"><div class="bm-tabs">${Object.keys(groups).map(k=>`<button data-bm="group" data-arg="${k}" aria-pressed="${k===group}">${k}</button>`).join('')}</div>
  <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>`;
 }
 function reset(){
- document.getElementById('af-link')?.close();
+ document.getElementById('dc')?.close();document.getElementById('af-link')?.close();
  document.getElementById('ax-dialog')?.close();
  mode='Biomarkers';group='Hormones';spot='heart';zoom=1;month=selected='';symptoms=[];severity=5;area='Throat';session=null;
  document.querySelector('#bm-dialog')?.remove();
@@ -186,6 +186,11 @@ function draft(text){
 function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
+ if(action==='dicom'){
+  const d=document.createElement('dialog');d.id='dc';d.setAttribute('aria-label','DICOM scans');d.textContent='Opening viewer…'
+  document.body.append(d);d.onclose=()=>d.remove();d.showModal()
+  import('./dicom/view.js').then(m=>{if(d.open)m.open(d)}).catch(()=>{d.close();toast('Could not load scan viewer')});return
+ }
  if(action==='map')return Findings.link(t.dataset.source);
  if(action==='anatomy'){
   const d=document.createElement('dialog');d.id='ax-dialog';d.setAttribute('aria-label','Body explorer');

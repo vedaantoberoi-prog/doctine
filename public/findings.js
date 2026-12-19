@@ -37,6 +37,7 @@ const Findings=(()=>{
   if(has('pancreatic'))found.add('Pancreas')
   if(has('splenic'))found.add('Spleen')
   for(const side of ['left','right']){
+   if(has(side+' ocular'))found.add(side==='left'?'Left eye':'Right eye')
    if(has(side+' renal')||has('both kidneys')||has('bilateral renal')||has('bilateral kidneys'))found.add(side==='left'?kidneys[0]:kidneys[1])
    for(const n of names.filter(x=>x.endsWith(side+' lung'))){
     const part=n.split(' ')[0].toLowerCase()

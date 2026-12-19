@@ -1,5 +1,6 @@
 import * as T from "./three169.js";
 
+import {studio} from './studio.js';
 const tabs=['Whole body','Heart','Lungs','Muscles','Bones','Organs','Repair'];
 const vec=(...p)=>new T.Vector3(...p);
 const heart=m=>/heart wall|aorta|vena cava/i.test(m.name);
@@ -35,7 +36,9 @@ function hardware(){
 function paint(m,opacity,picked,marked){
  const {layer:l,i}=m.userData;
  let tint=l===0?0xe5ddc5:l===1?0xbe5145:l===2?0x91423f:heart(m)?0xed372f:lung(m)?0xe78d8d:0xb8684b;
+ if(l===3&&/Heart wall/.test(m.name))tint=0xb14142;
  if(l===3&&/trachea|bronchus/i.test(m.name))tint=0xb5e0e7;
+ if(/ eye$/.test(m.name))tint=0xf9f2e6;
  if(l===3&&/cava/i.test(m.name))tint=0x6296ed;
  const mat=m.material;
  mat.color.setHex(picked?0xdffa88:marked===2?0x42ceff:marked?0xf8a438:tint).multiplyScalar(.86+.035*(i%6));
@@ -50,7 +53,7 @@ export async function open(d,api){
  d.innerHTML=`<header><section><small>DOCTINE &nbsp; / &nbsp; ANATOMY</small><h2>Body explorer</h2></section>${btn('exit','×','aria-label="Close body explorer"')}</header>
  <nav aria-label="Anatomy views">${tabs.map((t,i)=>btn('preset',t,`data-i="${i}"`)).join('')}</nav>
  <div class="ax-main"><section class="ax-stage"><div class="ax-guide">Drag to rotate · Pinch to zoom</div><div class="ax-status" role="status">Preparing the 3D model…</div><div class="ax-tools">${btn('minus','−','aria-label="Zoom out"')}${btn('plus','+','aria-label="Zoom in"')}${btn('fit','Fit')}${btn('spin','Rotate')}${btn('motion','Pause')}</div></section>
- <aside><label>Find a structure<input type="search" placeholder="Try femur or biceps" maxlength="65"></label><div class="ax-matches"></div><div class="ax-info"></div><div class="ax-notes"></div>
+ <aside><div class="ax-lab"><div class="ax-layers">${btn('layer','Layers','data-mode="outer"')}${btn('layer','Blood flow','data-mode="flow"')}${btn('layer','Devices','data-mode="pacemaker"')}</div><div class="ax-options"></div><label>Cutaway <output>0%</output><input aria-label="Cutaway" type="range" min="0" max="99" value="0"></label></div><label>Find a structure<input type="search" placeholder="Try femur or biceps" maxlength="65"></label><div class="ax-matches"></div><div class="ax-info"></div><div class="ax-notes"></div><button data-op="scans">My DICOM scans ↗</button>
  <footer>Generic adult anatomy. Illustrations and motion do not represent your scan or measure function. <a href="anatomy/credits.txt" target="_blank" rel="noopener">Model credits · CC BY-SA 4.0</a></footer></aside></div>`;
  $('[data-op=exit]').onclick=()=>d.close();
  const stage=$('.ax-stage'),status=$('.ax-status');
@@ -81,6 +84,29 @@ export async function open(d,api){
    if(repairView>0.5 && abs(seam)<1.0){diffuseColor=vec4(1.0,0.14,0.03,1.0);}`);
  };
  const plate=hardware();scene.add(new T.HemisphereLight(0xfff5ed,0x868dbf,1.23),camera,...meshes,plate);
+ const lab=studio(scene,meshes),cut=new T.Plane(vec(0,0,-1),0)
+ const modes={outer:'Outer muscles',deep:'Deep muscles',organ:'Organs',bone:'Skeleton',air:'Airways',flow:'Blood flow',arteries:'Arteries',veins:'Veins',pacemaker:'Pacemaker',teeth:'Teeth',braces:'Braces',eyes:'Eyes'}
+ const removed=[]
+ let mode='',depth=0,extent=1,elapsed=0
+ const slider=$('.ax-lab input')
+ slider.oninput=()=>{depth=+slider.value/100;$('.ax-lab output').textContent=slider.value+'%';renderer.clippingPlanes=depth?[cut]:[];dirty=true}
+ const pins=new T.Group();scene.add(pins)
+ let placing=false,spot=null
+ function markers(){
+  for(const x of pins.children){x.geometry.dispose();x.material.dispose()}
+  pins.clear()
+  if(!selected||example)return
+  for(const note of saved().filter(r=>r.fields['Body structure']===selected.name)){
+   const xyz=String(note.fields['Atlas point']||'').split(',').map(Number)
+   if(xyz.length===3&&xyz.every(Number.isFinite))pin(vec(...xyz),note.fields.Type==='Bruise'?0xd853fe:0xff8b25)
+  }
+  if(spot)pin(spot,0x23d8ff)
+ }
+ function pin(point,color){
+  const radius=Math.max(.5,selected.geometry.boundingBox.getSize(vec()).length()*.022)
+  const marker=new T.Mesh(new T.SphereGeometry(radius,18,12),new T.MeshBasicMaterial({color}))
+  marker.position.copy(point);pins.add(marker)
+ }
  const tags=[[1,'Heart',vec(20,1290,50),1],[2,'Lungs',vec(-80,1350,0),-1],[6,'Repair demo',vec(78,245,10),1],[3,'Muscles',vec(-185,1380,0),-1]].slice(0,3).map(([i,name,v,side])=>{
    const el=document.createElement('button');el.type='button';el.className='ax-tag';el.dataset.op='preset';el.dataset.i=String(i);el.textContent=name+' ↗';el.hidden=true;stage.append(el);return {v,el,side}
  });
@@ -91,7 +117,9 @@ export async function open(d,api){
  function fit(){
   const box=new T.Box3();
   for(const m of selected?[selected]:meshes.filter(m=>m.visible&&(section===0||m.material.opacity>=.4)))box.union(m.geometry.boundingBox.clone().translate(m.position));
+  if(!selected&&['flow','arteries','veins','pacemaker'].includes(mode))box.set(mode==='pacemaker'?vec(-50,1230,-35):vec(-330,0,-110),mode==='pacemaker'?vec(143,1420,115):vec(330,1660,130))
   if(box.isEmpty())return;
+  extent=box.getSize(vec()).length()*.5
   box.getCenter(goal);const s=box.getSize(vec());
   targetSize=Math.max(26,Math.max(s.y,Math.hypot(s.x,s.z)*h/w)*1.21);
   if(section===6&&!selected){goal.set(78,250,10);targetSize=Math.max(210,145*h/w)}
@@ -114,40 +142,57 @@ export async function open(d,api){
   for(const tag of tags.splice(placed.length))tag.el.remove();
  }
  function refresh(){
+  lab.show(removed.some(x=>x.name==='Heart wall')&&!selected&&section===1&&!mode?'':selected?(/ eye$/.test(selected.name)?'eyes':selected.name==='Heart wall'?'heart':''):mode|| (section===1?'heart':''))
+  lab.eyes.visible=!selected?mode==='eyes'||(!mode&&[0,5].includes(section))||mode==='organ':/ eye$/.test(selected.name)
+  $('.ax-options').innerHTML=mode?Object.entries(modes).map(([k,v])=>btn('layer',v,`data-mode="${k}" aria-pressed="${k===mode}"`)).join(''):''
+  if(removed.length)$('.ax-options').innerHTML+=btn('undo','Restore '+esc(removed.at(-1).name))+btn('all','Restore all ('+removed.length+')')
   const noted=new Set(saved().map(r=>r.fields['Body structure']));
   for(const m of meshes){
    const l=m.userData.layer;
-   const alpha=[l===0?.44:l===3?1:0,heart(m)?1:0,lung(m)?1:0,l===0?.25:l===3?0:1,l===0?1:0,l===3?1:0,m.name==='Left tibia'?.57:0][section];
+   const alpha=mode&&!selected?({
+    outer:l===1?1:l===2?.28:l===0?.14:0,deep:l===2?1:l===0?.18:0,organ:l===3?1:0,bone:l===0?1:0,
+    air:/trachea|bronchus/i.test(m.name)?1:lung(m)?.1:0,
+    teeth:/tooth/.test(m.name)?1:0,braces:/tooth/.test(m.name)?1:0,eyes:/ eye$/.test(m.name)?1:/orbital part of .*oculi/.test(m.name)?.18:0,
+    pacemaker:heart(m)?1:/clavicle|rib/.test(m.name)?.13:0,
+    flow:m.name==='Heart wall'?1:l===0?.13:0,arteries:m.name==='Heart wall'?.52:l===0?.1:0,veins:m.name==='Heart wall'?.52:l===0?.1:0
+   })[mode]:[l===0?.44:l===3?1:0,heart(m)?1:0,lung(m)?1:0,l===0?.25:l===3?0:1,l===0?1:0,l===3?1:0,m.name==='Left tibia'?.57:0][section];
    const items=section===6||example?null:map.byName.get(m.name);
    const mark=noted.has(m.name)||example&&m===selected||items?.some(x=>x.kind==='Linked by you')?1:items?2:0;
-   const opacity=mark&&section===0?1:section===0&&map.byName.size?Math.min(alpha,.18):alpha;
-   paint(m,selected===m?1:solo?0:selected?Math.min(.07,alpha):opacity,selected===m&&!example,mark);
+   const opacity=mode?alpha:mark&&section===0?1:section===0&&map.byName.size?Math.min(alpha,.18):alpha;
+   paint(m,selected===m?1:removed.includes(m)||solo?0:selected?Math.min(.07,alpha):opacity,selected===m&&!example,mark);
   }
-  plate.visible=section===6&&!selected;fracture.value=plate.visible?1:0;
+  const eyeVisible=meshes.filter(m=>m.name.endsWith(' eye')&&m.visible)
+  for(const obj of lab.eyes.children)if(!obj.name.endsWith(' eye')){
+   const sign=obj.position.x||obj.geometry.attributes.position.getX(0)
+   obj.visible=eyeVisible.some(m=>m.position.x*sign>0&&(!selected||selected===m))
+  }
+  markers();plate.visible=section===6&&!selected;fracture.value=plate.visible?1:0;
   for(const b of d.querySelectorAll('[data-op=preset]'))b.setAttribute('aria-pressed',String(+b.dataset.i===section));
   $('[data-op=spin]').setAttribute('aria-pressed',String(auto));
   $('[data-op=motion]').textContent=play?'Pause':'Play';
-  const name=selected?selected.name:tabs[section];
-  const metric=section===1?'LVEF':section===2?'FEV1':null;
+  const name=selected?selected.name:mode?modes[mode]:tabs[section];
+  const metric=mode?null:section===1?'LVEF':section===2?'FEV1':null;
   const rows=metric?api.readings(metric):[],x=rows.at(-1);
-  const desc=['Choose a structure on the model or search all 651 structures.','Left ventricular ejection fraction is the percentage of blood pumped out of the left ventricle per beat. Use the value on your report.','FEV1 is the volume exhaled in the first second of a forced breath. Use your spirometry report.','Select a muscle to isolate it, then add a note about an injury.','Choose a bone to attach a fracture or repair note.','Select an organ to bring it into focus.','Example only · Left tibia with a plate and six screws. Placement is schematic and does not describe your surgery.'][section];
-  $('.ax-info').innerHTML=`<small>${example?'INJURY EXAMPLE':selected?['Skeleton','Outer muscles','Deep muscles','Organs'][selected.userData.layer]:section===6?'ILLUSTRATIVE REPAIR':'3D VIEW'}</small><h3>${esc(name)}</h3>${selected?`<div class="ax-row">${btn('isolate',solo?'Show context':'Isolate')}${btn('back','Back to '+tabs[section])}</div>`:''}
-  ${example||section===6?'':Findings.panel(map,selected?.name,n=>section===0||(section===1?heart(find(n)):section===2?lung(find(n)):section===3?[1,2].includes(find(n).userData.layer):find(n).userData.layer===(section===4?0:3)),api.source)}
+  const desc=['Choose a structure on the model or search all 653 structures.','Left ventricular ejection fraction is the percentage of blood pumped out of the left ventricle per beat. Use the value on your report.','FEV1 is the volume exhaled in the first second of a forced breath. Use your spirometry report.','Select a muscle to isolate it, then add a note about an injury.','Choose a bone to attach a fracture or repair note.','Select an organ to bring it into focus.','Example only · Left tibia with a plate and six screws. Placement is schematic and does not describe your surgery.'][section];
+  $('.ax-info').innerHTML=`<small>${example?'INJURY EXAMPLE':selected?['Skeleton','Outer muscles','Deep muscles','Organs'][selected.userData.layer]:section===6?'ILLUSTRATIVE REPAIR':'3D VIEW'}</small><h3>${esc(name)}</h3>${selected?`<div class="ax-row">${btn('isolate',solo?'Show context':'Isolate')}${btn('back','Back to '+tabs[section])}</div><div class="ax-row">${btn('peel','Hide this structure')}</div>`:''}
+  ${mode&&!selected?`<p>Illustrative anatomy · ${['flow','arteries','veins'].includes(mode)?'Selected systemic pathways only. Dots indicate direction, not measured blood speed.':['pacemaker','braces'].includes(mode)?'Example device placement. Select a structure to record your own procedure.':'Drag the cutaway slider to open the model. Rotate to change the cutting angle.'}</p>`:''}
+  ${mode&&!selected||example||section===6?'':Findings.panel(map,selected?.name,n=>section===0||(section===1?heart(find(n)):section===2?lung(find(n)):section===3?[1,2].includes(find(n).userData.layer):find(n).userData.layer===(section===4?0:3)),api.source)}
   ${metric?`<button class="ax-metric" data-op="metric"><small>${metric} · ${S.sample?'Sample':'Report'} ↗</small><b>${x?esc(x.n+' '+x.u):'Enter result'}</b>${api.dots(api.series(rows))}</button>`:''}
   <p>${example?'Example right shoulder strain. The highlight identifies the muscle only.':desc}</p>${section===3&&!selected?btn('strain','See shoulder injury example ↗'):''}
-  ${selected?btn('add','+ Add a body note','class="ax-add"'):''}<div class="ax-edit"></div>`;
+  ${selected&&!example?btn('pin','Mark a specific spot')+btn('add','+ Add a body note','class="ax-add"'):''}<div class="ax-edit"></div>`;
   $('.ax-notes').innerHTML=`<small>BODY NOTES · ${saved().length}</small>`+saved().map(r=>`<div class="ax-row">${btn('locate',esc(r.fields['Body structure']),`data-id="${esc(r.id)}"`)}${btn('record','Record ↗',`data-id="${esc(r.id)}"`)}</div>`).join('')+(selected?saved().filter(r=>r.fields['Body structure']===name).map(r=>`<p>${esc(r.date)} · ${esc(r.fields.Type)}<br>${esc(r.fields.Note)}</p>`).join(''):'');
-  status.textContent=example?'Example · Right deltoid':selected?selected.name:section===6?'Example · Left tibia':section===0?(map.byName.size?map.byName.size+' linked structures':'Full body · Reference model'):tabs[section]+' · Illustration';
+  status.textContent=mode&&!selected?modes[mode]+' · Illustration':example?'Example · Right deltoid':selected?selected.name:section===6?'Example · Left tibia':section===0?(map.byName.size?map.byName.size+' linked structures':'Full body · Reference model'):tabs[section]+' · Illustration';
   dirty=true;
  }
  function select(m,isExample=false){
-  selected=m;solo=false;example=isExample;
+  placing=false;spot=null;selected=m;solo=false;example=isExample;
+  if(m&&mode&&(!m.visible||m.parent===lab.eyes&&mode!=='eyes'))mode=''
   if(m&&(!m.visible||section===6||m.userData.layer===3&&section===0))section=m.userData.layer===0?4:m.userData.layer<3?3:heart(m)?1:lung(m)?2:5;
   $('input[type=search]').value='';$('.ax-matches').innerHTML='';
   refresh();fit();$('aside').scrollTop=0;
-  if(m&&map.byName.has(m.name)&&!example)$('aside').scrollTop=$('.ax-info').getBoundingClientRect().top-$('aside').getBoundingClientRect().top-8;
+  if(m&&!example)$('aside').scrollTop=$('.ax-info').getBoundingClientRect().top-$('aside').getBoundingClientRect().top-8;
  }
- function setView(i){section=i;yaw=i===6?.83:0;pitch=0;select(null)}
+ function setView(i,next=''){removed.length=0;mode=next;slider.value=0;slider.oninput();section=i;yaw=i===6?.83:0;pitch=0;select(null)}
  function resize(){w=Math.max(1,stage.clientWidth);h=Math.max(1,canvas.clientHeight);renderer.setSize(w,h,false);fit()}
  function draw(t){
   if(!d.open)return;
@@ -156,21 +201,22 @@ export async function open(d,api){
   if(dt<32&&!dirty)return;
   last=t;
   const shifting=Math.abs(targetSize-size)>.1||goal.distanceTo(focus)>.06;
-  const animate=play&&[1,2].includes(section);
+  const animate=play&&([1,2].includes(section)||['flow','arteries','veins','pacemaker','organ'].includes(mode));
+  if(animate)elapsed+=dt;
   if(!dirty&&!shifting&&!auto&&!animate)return;
   if(auto)yaw+=dt*.00037;
   const k=play&&!reduced?1-Math.exp(-dt/110):1;
   size+=(targetSize-size)*k;focus.lerp(goal,k);
   camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(4000).add(focus);
   camera.lookAt(focus);camera.top=size/2;camera.bottom=-size/2;camera.left=-size*w/h/2;camera.right=-camera.left;camera.updateProjectionMatrix();
-  for(const m of meshes)if(m.userData.layer===3){
-   const pulse=(t%1050)/1050;
-   const scale=animate&&!selected?(section===1&&m.name==='Heart wall'?1-.045*Math.pow(Math.sin(Math.PI*Math.min(1,pulse*2.35)),2):section===2&&/lung/i.test(m.name)?1+.027*Math.sin(t*.00155):1):1;
-   m.scale.setScalar(scale)
+  if(depth){
+   cut.normal.copy(focus).sub(camera.position).normalize()
+   cut.constant=-cut.normal.dot(focus)+(1-2*depth)*extent
   }
+  lab.tick(elapsed,section===1||mode==='organ'||mode==='flow',section===2||mode==='organ')
   renderer.render(scene,camera);
   for(const {v,el,side} of tags){
-   el.hidden=section!==0||!!selected||auto||Math.abs(yaw)>.5||Math.abs(pitch)>.45||targetSize<1750||targetSize>2450;
+   el.hidden=!!mode||section!==0||!!selected||auto||Math.abs(yaw)>.5||Math.abs(pitch)>.45||targetSize<1750||targetSize>2450;
    if(el.hidden)continue;
    const point=v.clone().project(camera),x=(point.x+1)*w/2;
    const end=w/2+side*Math.min(w*.225,189);
@@ -203,15 +249,21 @@ export async function open(d,api){
   pointers.delete(e.pointerId);if(drag||section===6)return;
   const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:2*(e.clientX-r.left)/w-1,y:1-2*(e.clientY-r.top)/h},camera);
-  const hits=ray.intersectObjects(meshes.filter(m=>m.visible),false);
-  const hit=hits.find(x=>map.byName.has(x.object.name)&&x.object.material.opacity===1)||hits.find(x=>x.object.material.opacity===1)||hits[0];if(hit){const m=hit.object;if(section===0&&!map.byName.has(m.name)&&(heart(m)||lung(m)))setView(heart(m)?1:2);else select(m)}
+  if(placing&&selected){
+   const hit=ray.intersectObject(selected,false).find(x=>!depth||cut.distanceToPoint(x.point)>=0)
+   if(!hit){status.textContent='Tap the highlighted surface';return}
+   spot=hit.point;placing=false;markers();dirty=true;status.textContent='Your mark · reference anatomy'
+   $('[data-op=add]').click();return
+  }
+  const hits=ray.intersectObjects(meshes.filter(m=>m.visible&&(m.parent!==lab.eyes||lab.eyes.visible)),false).filter(h=>!depth||cut.distanceToPoint(h.point)>=0);
+  const hit=hits.find(x=>map.byName.has(x.object.name)&&x.object.material.opacity===1)||hits.find(x=>x.object.material.opacity===1)||hits[0];if(hit){const m=hit.object;if(!removed.length&&!mode&&section===0&&!map.byName.has(m.name)&&(heart(m)||lung(m)))setView(heart(m)?1:2);else select(m)}
  };
  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.sign(e.deltaY)*.12))};
  canvas.onkeydown=e=>{
   const a={ArrowUp:[0,14],ArrowDown:[0,-14],ArrowLeft:[14,0],ArrowRight:[-14,0]}[e.key];
   if(a){e.preventDefault();turn(...a)}else if(['+','=','-'].includes(e.key))zoom(e.key==='-'?1.18:.85)
  };
- $('input').oninput=e=>{
+ $('input[type=search]').oninput=e=>{
   const q=e.target.value.trim().toLowerCase();
   $('.ax-matches').innerHTML=!q?'':meshes.filter(m=>m.name.toLowerCase().includes(q)).slice(0,20).map(m=>btn('select',esc(m.name),`data-i="${m.userData.i}"`)).join('')||'No matches';
  };
@@ -220,6 +272,11 @@ export async function open(d,api){
   const b=e.target.closest('[data-op]');if(!b)return;
   const {op,i,id}=b.dataset;
   switch(op){
+   case 'layer':{
+    const next=b.dataset.mode
+    setView(({outer:3,deep:3,air:2,organ:5,bone:4,teeth:4,braces:4,pacemaker:1,eyes:5})[next]??0,next)
+    break
+   }
    case 'region':select(find(b.dataset.name));break;
    case 'preset':setView(+i);$('nav [data-i="'+i+'"]').scrollIntoView({inline:'nearest',block:'nearest'});break;
    case 'select':select(meshes[+i]);break;
@@ -228,7 +285,7 @@ export async function open(d,api){
    case 'plus':zoom(.78);break;
    case 'spin':auto=!auto;b.setAttribute('aria-pressed',String(auto));break;
    case 'motion':play=!play;auto=false;dirty=true;b.textContent=play?'Pause':'Play';$('[data-op=spin]').setAttribute('aria-pressed','false');break;
-   case 'back':setView(section);break;
+   case 'back':setView(section,mode);break;
    case 'strain':select(find('Acromial part of right deltoid'),true);break;
    case 'isolate':solo=!solo;refresh();break;
    case 'metric':d.close();api.result(section===1?'LVEF':'FEV1');break;
@@ -236,19 +293,31 @@ export async function open(d,api){
     const m=find(saved().find(x=>String(x.id)===id)?.fields['Body structure']);
     if(m)select(m);else toast('This structure is unavailable');break
    }
+   case 'scans':d.close();document.querySelector('[data-bm=dicom]')?.click();break;
    case 'record':d.close();api.record(id);break;
+   case 'peel':{
+    if(selected&&!removed.includes(selected))removed.push(selected)
+    selected=null;placing=false;spot=null;solo=false;example=false;refresh();$('aside').scrollTop=0;break
+   }
+   case 'undo':removed.pop();refresh();break
+   case 'all':removed.length=0;refresh();break
+   case 'pin':{
+    placing=true;auto=false;play=false;refresh();status.textContent='Tap the location on '+selected.name
+    break
+   }
    case 'add':{
-    $('.ax-edit').innerHTML=`<form><label>Record date<input type="date" max="${today()}" value="${today()}" required></label><label>Type<select><option>Injury</option><option>Fracture</option><option>Repair or implant</option><option>Other</option></select></label><label>Note for ${esc(selected.name)}<textarea required maxlength="480" placeholder="Copy the wording from your report"></textarea></label><button class="ax-add">${S.sample?'Save in sample':'Save to records'}</button>${btn('cancel','Cancel')}</form>`;
+    placing=false;
+    $('.ax-edit').innerHTML=`<form>${spot?'<p>Point on the reference model · selected by you</p>':''}<label>Record date<input type="date" max="${today()}" value="${today()}" required></label><label>Type<select><option>Injury</option><option>Fracture</option><option>Repair or implant</option><option>Bruise</option><option>Surgery</option><option>Pacemaker</option><option>Braces</option><option>Device removed</option><option>Other</option></select></label><label>Note for ${esc(selected.name)}<textarea required maxlength="480" placeholder="Copy the wording from your report"></textarea></label><button class="ax-add">${S.sample?'Save in sample':'Save to records'}</button>${btn('cancel','Cancel')}</form>`;
     const form=$('form');form.scrollIntoView({block:'nearest'});
     form.onsubmit=event=>{
      event.stopPropagation();event.preventDefault();
      const note=$('textarea').value.trim();if(!note){$('textarea').focus();return;}
      const type=$('select').value;
-     S.reports.unshift({id:Date.now(),date:$('input[type=date]').value,title:type+' · '+selected.name,src:'manual',cat:'Other',lab:'',fields:{'Body structure':selected.name,Type:type,Note:note}});
-     render();refresh();$('.ax-notes').scrollIntoView({block:'nearest'});
+     S.reports.unshift({id:Date.now(),date:$('input[type=date]').value,title:type+' · '+selected.name,src:'manual',cat:'Other',lab:'',fields:{'Body structure':selected.name,Type:type,Note:note,...(spot?{'Atlas point':spot.toArray().map(x=>x.toFixed(2)).join(',')}:{})}});
+     spot=null;render();refresh();$('.ax-notes').scrollIntoView({block:'nearest'});
     };break
    }
-   case 'cancel':$('.ax-edit').innerHTML='';break;
+   case 'cancel':spot=null;refresh();break;
   }
  });
  setView(0);

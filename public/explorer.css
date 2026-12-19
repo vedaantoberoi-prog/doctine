@@ -1,3 +1,11 @@
+#ax-dialog .ax-lab{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #ffffff28}
+#ax-dialog .ax-lab button{padding:7px 9px;min-height:34px;background:#19313b;font-size:13px}
+#ax-dialog .ax-lab button[aria-pressed=true]{background:#cefa99;color:#122519}
+#ax-dialog .ax-lab label{display:flex;align-items:center;gap:8px;margin:8px 0 0}
+#ax-dialog .ax-lab input{min-width:0;flex:1;accent-color:#cefa99;padding:0;height:24px;margin:0}
+#ax-dialog .ax-lab output{min-width:32px}
+.ax-layers,.ax-options{display:flex;flex-wrap:wrap;gap:4px}
+.ax-options:not(:empty){margin-top:7px}
 .af-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.85rem 0}
 #af-link{background:var(--card,#fff);color:var(--ink,#142533);padding:1.4rem;border-radius:20px;width:min(94vw,480px);margin:auto;max-height:90dvh;overflow:auto}
 #af-link::backdrop{background:#091628aa}

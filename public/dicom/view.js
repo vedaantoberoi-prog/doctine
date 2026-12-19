@@ -1,0 +1,211 @@
+
+function volume(canvas,v){
+ const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true})
+ if(!gl)throw Error()
+ const program=gl.createProgram()
+ function shader(type,src){
+  const sh=gl.createShader(type)
+  gl.shaderSource(sh,'#version 300 es\n'+src);gl.compileShader(sh)
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+  gl.attachShader(program,sh)
+ }
+ shader(gl.VERTEX_SHADER,`out vec2 uv;
+ void main(){
+  vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  uv=p;gl_Position=vec4(p,0.,1.);
+ }`)
+ shader(gl.FRAGMENT_SHADER,`precision highp float;
+ uniform highp sampler3D vox;
+ uniform highp sampler3D roi;
+ uniform vec3 extent,win,angle;
+ uniform float clipZ,steps;
+ in vec2 uv;out vec4 color;
+ vec3 rotateView(vec3 p){
+  float a=angle.x,b=angle.y;
+  p.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*p.yz;
+  p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;
+  return p;
+ }
+ void main(){
+  vec3 direction=rotateView(vec3(.00001,.00001,1.));
+  vec3 origin=rotateView(vec3(uv.x,-uv.y,0.)*angle.z);
+  vec3 a=(-extent*.5-origin)/direction,b=(extent*.5-origin)/direction;
+  vec3 lo=min(a,b),hi=max(a,b);
+  float start=max(lo.x,max(lo.y,lo.z)),end=min(hi.x,min(hi.y,hi.z));
+  vec3 base=vec3(.022,.05,.065);
+  if(start>=end){color=vec4(base,1);return;}
+  float dt=(end-start)/steps,acc=0.,hit=0.,light=0.;
+  for(int i=0;i<768;i++){
+   if(float(i)>=steps)break;
+   vec3 q=(origin+direction*(start+(float(i)+.5)*dt))/extent+.5;
+   if(q.z<clipZ)continue;
+   float f=clamp((texture(vox,q).r-win.x)/win.y+.5,0.,1.);
+   if(win.z<0.)f=1.-f;
+   float weight=(1.-acc)*(1.-exp(-dt*win.z*sign(win.z)*f*f*f));
+   light+=weight*(.25+.75*f)*(1.-.34*float(i)/steps);
+   acc+=weight;
+   hit=max(hit,texture(roi,q).r);
+  }
+  vec3 body=base*(1.-acc)+vec3(1.,.94,.86)*light;
+  color=vec4(mix(body,vec3(1.,.44,.13),hit*.83),1.);
+ }`)
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error()
+ gl.useProgram(program)
+ const u=k=>gl.getUniformLocation(program,k)
+ const {w,h,depth,voxel,min,max}=v,span=max-min||1
+ const ext=[w*voxel[0],h*voxel[1],depth*voxel[2]]
+ gl.uniform3fv(u('extent'),ext.map(x=>x/Math.max(...ext)))
+ gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+ function texture(key,i,filter){
+  gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_3D,gl.createTexture())
+  for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE)
+  for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,filter)
+  gl.uniform1i(u(key),i)
+ }
+ function upload(bytes){
+  gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,w,h,depth,0,gl.RED,gl.UNSIGNED_BYTE,bytes)
+  if(gl.getError()!==gl.NO_ERROR)throw Error()
+ }
+ const bytes=new Uint8Array(w*h*depth)
+ for(let z=0;z<depth;z++)for(let j=0;j<w*h;j++)bytes[z*w*h+j]=Math.round(255*(v.slices[z][j]-min)/span)
+ texture('vox',0,gl.LINEAR);upload(bytes)
+ texture('roi',1,gl.NEAREST)
+ let yaw=0,pitch=-.9,zoom=.68,last
+ const draw=(fast=false)=>{
+  const size=fast?210:480
+  if(canvas.width!==size)canvas.width=canvas.height=size
+  gl.viewport(0,0,size,size)
+  gl.uniform3f(u('angle'),yaw,pitch,zoom)
+  gl.uniform3f(u('win'),(v.center-min)/span,v.width/span,(v.inverse?-1:1)*v.opacity)
+  gl.uniform1f(u('clipZ'),v.clip)
+  gl.uniform1f(u('steps'),fast?100:Math.min(768,Math.max(192,w,h,depth)*1.35))
+  gl.drawArrays(gl.TRIANGLES,0,3)
+ }
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=e}
+ canvas.onpointermove=e=>{
+  if(!last)return
+  yaw+=(e.clientX-last.clientX)*.013;pitch+=(e.clientY-last.clientY)*.013;last=e;draw(true)
+ }
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{if(last){last=null;draw()}}
+ return {draw,mask(data){upload(data)},reset(){pitch=-.9;yaw=0;zoom=.68;draw()},zoom(x){zoom=Math.min(2,Math.max(.12,zoom*x));draw()},dispose(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+}
+function display(d,v){
+ const $=s=>d.querySelector(s),{w,h,depth,min,max,labels}=v
+ const size=w*h,mask=new Uint8Array(size*depth),multi=depth>1,span=max-min||1
+ const range=(key,label,lo,hi,val,step=1)=>`<label>${label} <output></output><input type="range" name="${key}" min="${lo}" max="${hi}" step="${step}" value="${val}"></label>`
+ v.center=Number.isFinite(v.center)?v.center:(min+max)/2
+ v.width=v.width>0?v.width:span
+ v.clip=0;v.opacity=22;v.slice=Math.floor(depth/2)
+ $('.dc-body').innerHTML=`<div class="dc-info"><b>${v.mod} · ${w} × ${h} · ${depth} ${multi?'slices':'image'}</b> <span>${multi?'3D from source pixels':'2D projection or single slice'}</span></div>
+ <div class="dc-grid"><section><h3>Source image <span id="dc-z"></span></h3><canvas id="dc-plane"></canvas>${multi?range('slice','Slice',1,depth,v.slice+1):''}<p id="dc-probe">Tap the image for pixel coordinates.</p></section>
+ ${multi?`<section><h3>Volume · drag to rotate</h3><canvas id="dc-space"></canvas><div class="dc-tools"><button data-zoom=".8">+</button><button data-zoom="1.25">−</button><button id="dc-reset">Reset angle</button></div>${range('clip','Peel from first slice (%)',0,99,0)}${range('opacity','Density',1,100,22)}</section>`:''}
+ <section class="dc-controls"><h3>Regions</h3><div class="dc-regions"></div>
+ <p>${labels.length?'Orange shows the selected SEG mask, including points hidden behind tissue in 3D. Check the source slice. Labels come from the file and may be unverified.':v.supplied?'The supplied mask contains no marked pixels.':'No segmentation supplied. Intensity alone does not identify disease.'}</p>
+ <h3>Image contrast</h3>${range('center','Level',Math.min(min,v.center)-span/2,Math.max(max,v.center)+span/2,v.center,.1)}${range('width','Window',.1,Math.max(span*2,v.width),v.width,.1)}
+ <p>Source order follows the scan plane. This is a display preview with reduced 3D intensity precision. Do not use for diagnosis or surgical planning.</p></section></div>`
+ const c=$('#dc-plane'),ctx=c.getContext('2d')
+ c.width=w;c.height=h;c.style.aspectRatio=String(w*v.voxel[0]/(h*v.voxel[1]))
+ const img=ctx.createImageData(w,h)
+ let renderer,active=null
+ if(multi)try{renderer=volume($('#dc-space'),v);renderer.mask(mask)}catch{
+  renderer?.dispose();renderer=null
+  $('#dc-space').parentElement.textContent='3D unavailable on this device. Source slices remain available.'
+ }
+ function plane(){
+  const src=v.slices[v.slice]
+  for(let i=0;i<size;i++){
+   let gray=Math.max(0,Math.min(255,255*((src[i]-v.center)/v.width+.5)))
+   if(v.inverse)gray=255-gray
+   const hit=mask[v.slice*size+i]
+   img.data[4*i]=hit?255:gray;img.data[4*i+1]=hit?gray*.35+85:gray
+   img.data[4*i+2]=hit?gray*.25:gray;img.data[4*i+3]=255
+  }
+  ctx.putImageData(img,0,0)
+  $('#dc-z').textContent=`${v.slice+1} / ${depth}`
+  $('#dc-probe').textContent=active?`${active.name} · ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
+ }
+ c.onclick=e=>{
+  const r=c.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*w/r.width),y=Math.floor((e.clientY-r.top)*h/r.height)
+  $('#dc-probe').textContent=`Column ${x+1} · row ${y+1} · ${mask[size*v.slice+y*w+x]?active.name:'outside selected mask'}`
+ }
+ function update(){
+  for(const input of d.querySelectorAll('input[type=range]'))input.previousElementSibling.textContent=Number(input.value).toFixed(input.step==='1'?0:1)
+  plane();renderer?.draw()
+ }
+ for(const input of d.querySelectorAll('input[type=range]')){
+  input.oninput=()=>{
+   const k=input.name,x=+input.value
+   v[k]=k==='slice'?x-1:k==='clip'?x/100:x
+   input.previousElementSibling.textContent=input.value
+   if(k!=='clip'&&k!=='opacity')plane()
+   if(k!=='slice')renderer?.draw(true)
+  }
+  input.onchange=()=>renderer?.draw()
+ }
+ for(const label of [...labels,null]){
+  const button=document.createElement('button')
+  button.textContent=label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
+  button.onclick=()=>{
+   active=label;mask.fill(0)
+   for(const f of label?.planes||[])for(let j=0;j<size;j++)if(f.bits[j>>3]&(1<<(j&7)))mask[f.z*size+j]=255
+   for(const b of d.querySelectorAll('.dc-regions button'))b.setAttribute('aria-pressed',String(b===button))
+   if(label){
+    v.slice=label.planes.reduce((a,b)=>a.count>b.count?a:b).z
+    if($('[name=slice]'))$('[name=slice]').value=v.slice+1
+    if($('[name=clip]')){$('[name=clip]').value=0;v.clip=0}
+   }
+   renderer?.mask(mask);update()
+  }
+  if(labels.length)$('.dc-regions').append(button)
+ }
+ if(renderer){
+  for(const b of d.querySelectorAll('[data-zoom]'))b.onclick=()=>renderer.zoom(+b.dataset.zoom)
+  $('#dc-reset').onclick=()=>renderer.reset()
+ }
+ if(labels.length)$('.dc-regions button').click();else update()
+ return ()=>renderer?.dispose()
+}
+
+export function open(d){
+ d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
+ <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
+ <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
+ <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. This viewer cannot determine which tissue is diseased.</p></div>`
+ const body=d.querySelector('.dc-body')
+ let worker,dispose,timer,run=0
+ function clear(){clearTimeout(timer);worker?.terminate();dispose?.();dispose=null;run++}
+ d.querySelector('header button').onclick=()=>d.close()
+ d.addEventListener('close',clear,{once:true})
+ function load(files){
+  clear()
+  body.textContent='Reading scan geometry…'
+  worker=new Worker('dicom/worker.js')
+  function fail(){clear();body.textContent='Cannot open this study. Try a smaller supported series.'}
+  worker.onerror=fail
+  timer=setTimeout(fail,60000)
+  worker.onmessage=({data})=>{
+   worker.terminate();clearTimeout(timer)
+   if(data.error){body.textContent=data.error;return}
+   try{dispose=display(d,data)}catch{fail()}
+  }
+  worker.postMessage(files)
+ }
+ d.querySelector('input').onchange=e=>{
+  const files=Array.from(e.target.files);e.target.value=''
+  if(files.length)load(files)
+ }
+ d.querySelector('#dc-example').onclick=async()=>{
+  clear();const key=run
+  body.textContent='Loading synthetic phantom…'
+  try{
+   const response=await fetch('dicom/phantom.bin')
+   if(!response.ok)throw Error()
+   const b=await response.arrayBuffer(),files=[]
+   for(let p=0;p<b.byteLength;){
+    const size=new DataView(b).getUint32(p,true);p+=4
+    files.push(new Blob([b.slice(p,p+size)]));p+=size
+   }
+   if(run===key&&d.open)load(files)
+  }catch{if(run===key)body.textContent='Example unavailable.'}
+ }
+}

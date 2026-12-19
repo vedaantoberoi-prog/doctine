@@ -44,7 +44,7 @@ export const STATUS_TEXT = Object.freeze({
   DOCUMENTS_SUBMITTED: { label: "Submitted", doctor: "Your application is in the queue. A Doctine reviewer will check your registration against the official register." },
   UNDER_REVIEW: { label: "Under review", doctor: "A Doctine reviewer is checking your registration and documents." },
   INFO_REQUIRED: { label: "More information needed", doctor: "The reviewer needs something more from you. See their note below, update your details or documents, and submit again." },
-  VERIFIED: { label: "Verified", doctor: "Your identity, registration, qualification and contact details were checked. Consultations aren't open on Doctine yet; we'll write to you before they are." },
+  VERIFIED: { label: "Verified", doctor: "Your identity, registration, qualification and contact details were checked." },
   REJECTED: { label: "Not verified", doctor: "We couldn't verify your application. See the reason below, correct your details or documents, and submit again." },
   SUSPENDED: { label: "Suspended", doctor: "Your verification is suspended. See the reason below." },
   EXPIRED_REQUIRES_REVERIFICATION: { label: "Needs re-verification", doctor: "Verification lasts 12 months. Please check your details and submit again so we can re-check your registration." },

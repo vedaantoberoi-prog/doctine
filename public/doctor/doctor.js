@@ -4,7 +4,7 @@
  * This page holds no privileges. It signs in with the normal Doctine account (Supabase Auth, publishable key) and sends
  * the person's own token to /api/doctor, where the server and the database decide everything. Credential files go to
  * private storage that browsers can't read back; only Doctine reviewers open them, and each opening is logged.
- * Nothing here makes a doctor visible to patients, and there are no consultations yet.
+ * Verification, directory listing and accepting consultation requests are separate steps.
  */
 "use strict";
 (() => {
@@ -163,7 +163,7 @@ function listingSection() {
   const L = S.listing, p = L.preview || {};
   if (!L.can_list) return L.why_not === "checks" ? `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>You can't be listed yet: your qualification and contact details need to be checked by a Doctine reviewer first. Write to us from the app (Settings → Help and feedback).</p></div></div></section>` : "";
   return `<section class="card dsec" id="listing"><div class="card-h"><div><h3>Doctine's list of verified doctors</h3><p>${L.listed ? "You're listed. Signed-in Doctine users can find you and choose to share their records with you." : "You're not listed. Patients can share with you only if you give them your code."}</p></div>${L.listed ? `<span class="st good">Listed</span>` : `<span class="st none">Not listed</span>`}</div><div class="card-b">
-    <p class="hint">What patients see if you're listed (from your verified application; the list is alphabetical, with no ratings or ranking). Every card also tells patients that listed doctors aren't Doctine employees or recommendations, and that consultations and appointments aren't available through Doctine.</p>
+    <p class="hint">Patients see the details below in the alphabetical directory. Doctine does not rate, rank or endorse listed doctors. ${S.cfg.features?.consultations ? "To receive visit requests, also turn on availability under Consultations and availability." : "Booking is unavailable."}</p>
     ${cardView({ ...p, city: L.listed ? L.city : (S.listCity ?? L.city) })}
     ${L.listed ? `<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="unlist">Stop listing me</button><span class="muted">Listed since ${dt(L.listed_at)}. Patients already sharing with you aren't affected.</span></div>`
     : `<label class="f" for="lcity">City where you practise (optional)</label><input id="lcity" maxlength="60" value="${esc(S.listCity ?? L.city ?? "")}" placeholder="For example, Pune" style="max-width:260px">

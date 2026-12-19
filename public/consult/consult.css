@@ -334,3 +334,16 @@ summary {
     grid-template-columns: 1fr;
   }
 }
+/* Patient visit workspace */
+:root{--paper:#f4f5ef;--ink:#171c19;--wash:#e8f1d5;--green:#39582b}
+header{background:#171b19;border-bottom:1px solid #333b35}
+nav .brand,nav a:not(.brand){color:#eff7e9}
+#app h1{font-family:Manrope,system-ui,sans-serif;font-weight:500;letter-spacing:-.048em}
+.panel,.tile{border-radius:20px}
+#app .primary{background:#23321b;color:#efffd7;border-radius:14px}
+#app .primary:hover{background:#405532}
+.tile[aria-pressed=true]{background:#e1f6b6;color:#152119}
+#messages{scrollbar-gutter:stable}
+.mine{border-radius:18px 18px 5px 18px}
+@media(prefers-reduced-motion:no-preference){.panel,.tile{transition:background-color .25s,border-color .25s}main{animation:visitEnter .42s ease-out}@keyframes visitEnter{from{opacity:.3;translate:0 9px}}}
+.visit-search{display:grid;gap:.45rem;margin:1rem 0;font-size:.88rem;font-weight:600}.visit-search input{background:white;color:#171c19;width:100%;min-height:44px;border-radius:14px;padding:.65rem 1rem}.person[hidden]{display:none}

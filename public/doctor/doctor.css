@@ -67,3 +67,14 @@
 .factions{margin-top:4px;flex-wrap:wrap}
 .factions .btn.sm{padding:2px 8px;font-size:12px}
 .small{font-size:12px}
+/* Keep the status colors from the clinical console. */
+.dwrap{max-width:930px}
+.dwrap .dtop{padding:18px;border-radius:18px;background:linear-gradient(115deg,#131916,#374132);color:#f5f8ef;flex-wrap:wrap}
+.dtop .mark{background:#dcf6a5;color:#141c10;border-radius:10px}
+.dtop h1{font:550 clamp(18px,3vw,26px)/1.2 Manrope,system-ui,sans-serif;letter-spacing:-.035em;color:inherit}
+.dtop .btn,.dtop .btn.ghost{background:#dcf6a5;color:#161e12;border-color:transparent}
+.dwrap .card{border-radius:17px}
+.dwrap .card-h h3{font:600 17px/1.35 Manrope,system-ui,sans-serif}
+.dwrap .dsec:focus-within{border-color:var(--brand)}
+@media(prefers-reduced-motion:no-preference){.dwrap .dsec{transition:border-color .25s ease}.dwrap .dtop{animation:briefEnter .35s ease-out}@keyframes briefEnter{from{opacity:.5;translate:0 8px}}}
+.doctor-jumps{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem}.doctor-jumps .btn{min-height:38px;border-radius:12px}.dwrap .card-h h3:focus-visible{outline:2px solid var(--brand);outline-offset:4px}

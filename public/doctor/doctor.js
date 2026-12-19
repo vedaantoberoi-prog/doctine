@@ -138,6 +138,25 @@ function render() {
   </div>`;
   $("#so").onclick = async () => { await S.sb.auth.signOut({ scope: "local" }); gate(); };
   wireShared(); wireListing();
+  const chapters = [...document.querySelectorAll(".dwrap .card-h h3")];
+  if (chapters.length > 1) {
+    const nav = document.createElement("nav");
+    nav.setAttribute("aria-label", "Doctor workspace sections");
+    nav.className = "doctor-jumps";
+    for (const title of chapters) {
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "btn sm";
+      jump.textContent = title.textContent;
+      jump.onclick = () => {
+        title.tabIndex = -1;
+        title.focus({preventScroll:true});
+        title.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      };
+      nav.append(jump);
+    }
+    document.querySelector(".dtop").after(nav);
+  }
   if (!ed) return;
   const addq = $("#addq"); if (addq) addq.onclick = () => { const box = $("#quals"); const n = $$(".qrow", box).length; if (n >= 8) return toast("At most 8 qualifications.", true); addq.parentElement.insertAdjacentHTML("beforebegin", qrow({ degree: "", institution: "", year: "" }, n, true)); wireQ(); };
   wireQ();

@@ -101,10 +101,21 @@ function render() {
      ? ""
      : `<div class="tiles">${tiles}</div>
  <section><h2>${esc(specialty)}</h2><p>Registration and specialty verified by Doctine. Doctors are listed alphabetically.</p>
+ ${cards ? '<label class="visit-search">Find a doctor or language<input id="visit-filter" type="search" autocomplete="off" aria-describedby="matches"></label><p role="status" id="matches"></p>' : ""}
  ${cards || "<p>No doctors are accepting requests for this specialty right now.</p>"}</section>
  <section><h2>You choose what to share</h2><p>Book with just a reason for your visit, or select parts of your health record for this doctor to see.</p>${shareLink}</section>`
  }`;
 }
+app.addEventListener("input", (event) => {
+  if (event.target.id !== "visit-filter") return;
+  const query = event.target.value.trim().toLocaleLowerCase();
+  let count = 0;
+  for (const person of event.target.closest("section").querySelectorAll(".person")) {
+    person.hidden = !person.firstElementChild.textContent.toLocaleLowerCase().includes(query);
+    if (!person.hidden) count++;
+  }
+  document.getElementById("matches").textContent = count === 1 ? "1 match" : count + " matches";
+});
 function visitCard(v) {
   const { id, status, time, mode, payment } = v;
   const action = (key, text, main = false) => button(key, text, id, main);

@@ -103,7 +103,7 @@ check("export includes profile, reports, medicines and dose history", exp.report
 // the .zip download carries the data plus the record's original photo and cleaned page; a separate zip reader (Python's) must accept it
 const [dl] = await Promise.all([pg.waitForEvent("download"), pg.click("#expzip")]);
 const zipPath = await dl.path(); const { execFileSync } = await import("node:child_process");
-const zinfo = JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,json,sys;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps({'bad':z.testzip(),'names':z.namelist(),'data':json.loads(z.read('doctine-data.json'))}))", zipPath]).toString());
+const zinfo = JSON.parse(execFileSync(process.env.DOCTINE_PYTHON || "python3", ["-I", "-c", "import zipfile,json,sys;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps({'bad':z.testzip(),'names':z.namelist(),'data':json.loads(z.read('doctine-data.json'))}))", zipPath]).toString());
 check("the .zip download is a valid zip named by date, with the data, a README, and the record's original and cleaned images",
   /^doctine-export-\d{4}-\d{2}-\d{2}\.zip$/.test(dl.suggestedFilename()) && zinfo.bad === null && zinfo.names.includes("README.txt") && zinfo.data.reports.length === 1 &&
   zinfo.names.some((n) => /^files\/.+\/page-1-original-photo\.(jpg|png|webp)$/.test(n)) && zinfo.names.some((n) => /^files\/.+\/page-1-cleaned\.jpg$/.test(n)), zinfo.names.join(" "));

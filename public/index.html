@@ -518,6 +518,174 @@ h1,h2,h3,.serif{font-family:var(--serif);font-weight:500;letter-spacing:-.012em;
  #app .workspace-head{padding:1.2rem}
 }
 </style>
+<style>
+/* Doctine • patient workspace */
+#app {--signal:#ddf5a4;--night:#101212;--mist:#bfc4bf;--panel:#202322;--ink:#1c231a;--shadow:none;--serif:var(--sans)}
+:root[data-theme=dark] #app{--bg:#101111;--card:#1c1e1e;--text:#f2f3ee;--mute:#b5bbb7;--line:#363938;--tealbg:#303923;--tealtx:#def3aa;--hover:#282c29;--teal:#bddb84}
+#app #view{background:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--text) 5%,transparent) .8px,transparent 1px) 0 0/18px 18px,var(--bg);scroll-padding-top:20px}
+#app .btn{border-radius:14px;font-weight:600;min-height:40px}
+#app .btn.pri,#app #side .nav.on,#app #tabbar .on{background:var(--signal);color:var(--ink);border-color:transparent}
+#app .btn.pri:hover{background:#c4e27b}
+#app #side{background:#161818;color:#e9ece6;--text:#eff1eb;--mute:#b6bab5;--line:#303433;--hover:#262b29;--card:#202322}
+#app #side .nav{color:#d4d9d5;padding:.78rem;font-weight:500}
+#app #side .nav.on{color:#182114}
+#app #side .navg{color:#9fa7a1}
+@media(min-width:768px){#app #side{width:14.25rem}}
+#app .dh-wrap,#app #view>.max-w-4xl{max-width:92rem;padding:clamp(1rem,2.4cqw,2.5rem);padding-bottom:5rem}
+#app .dh-wrap{gap:1rem;grid-template-columns:minmax(0,1fr)}
+#app .dh-hello h1,#app .workspace-head h1{font-family:var(--sans);font-weight:500;letter-spacing:-.05em;font-size:clamp(1.8rem,3.5cqw,3.1rem)}
+#app .dh-date{font-size:.69rem;font-weight:600}
+#app .dh-card h2,#app .dh-ask h2,#app h2{font-family:var(--sans);font-weight:550;letter-spacing:-.038em}
+#app .dh-card h2,#app .dh-ask h2{font-size:1.25rem}
+#app .focus-panel{position:relative;grid-template-columns:30% 40% 30%;background:radial-gradient(circle at 50% 68%,#33322a42,transparent 44%),radial-gradient(#ffffff13 .75px,transparent .9px) 0 0/15px 15px,#0c0e0e;color:white;border:1px solid #303331;min-height:clamp(430px,47cqw,650px);border-radius:24px;padding:1.15rem;align-items:center}
+#app .focus-history,#app .focus-links{position:relative;z-index:2;border-radius:19px;border:1px solid #ffffff18;background:#1e2020eb;backdrop-filter:blur(14px);padding:1.15rem}
+#app .focus-history{background:radial-gradient(ellipse at 0 0,#4a5036,transparent 65%),#1e2020ed;color:#d1d5cc}
+#app .focus-links{display:grid;gap:.45rem;background:none;padding:0;border:0;backdrop-filter:none}
+#app .focus-links h2{margin:0 0 .4rem;color:#d8dcd5;font-size:.77rem;letter-spacing:.08em}
+#app .focus-links button{background:#202222e8;border:1px solid #ffffff12;border-radius:15px;padding:.92rem;color:#ebeeea;display:grid;grid-template-columns:1fr auto;gap:.3rem;align-items:baseline;text-align:left}
+#app .focus-links button span:last-child{margin:0;color:inherit;display:block;font-size:.92rem}
+#app .focus-links button[aria-pressed=true],#app .focus-links button:hover{background:#ddf5a4;color:#192113}
+#app .focus-links button small{grid-column:1/-1;font-size:.7rem;opacity:.79}
+#app .focus-number{font:450 clamp(2.2rem,4cqw,3.9rem)/1.15 var(--sans);letter-spacing:-.06em}
+#app .focus-number small{font-size:.76rem}
+#app .study-wrap{position:relative;min-height:370px;display:grid;place-items:center}
+.atlas-anatomy{position:absolute;width:min(118%,46cqw);aspect-ratio:4/5;max-height:100%;height:auto;top:47%;left:50%;transform:translate(-50%,-50%);isolation:isolate;mask-image:linear-gradient(black 80%,transparent)}
+.atlas-anatomy img,.atlas-anatomy svg{position:absolute;width:100%;height:100%;inset:0}
+.atlas-anatomy img{object-fit:contain;mix-blend-mode:screen}
+.atlas-anatomy svg{overflow:visible}
+.atlas-sweep{position:absolute;width:92%;height:18%;left:4%;top:0;background:linear-gradient(transparent,#ccff9b38);border-bottom:1px solid #dcffa5;mask-image:linear-gradient(90deg,transparent,#000 24% 76%,transparent);animation:atlasScan 5.8s ease-in-out infinite}
+.atlas-flow{stroke-dasharray:10 125;animation:atlasFlow 3s linear infinite}
+.atlas-beat{position:absolute;left:55%;top:55%;width:15%;aspect-ratio:1;transform:translate(-50%,-50%);border:1px solid #ffd7cb;border-radius:50%;box-shadow:0 0 24px #fa6c56,inset 0 0 22px #fd725c;animation:atlasPulse 2.3s ease-out infinite}
+#app .study-wrap>span{bottom:0;color:#b9bfbb;background:#0d1010c9;border-radius:9px;padding:.3rem;width:fit-content;margin:auto;max-width:82%;font-size:.69rem}
+#app .atlas-motion{width:36px;height:36px;background:#232723;color:#eaf2dc;border:1px solid #555b53;border-radius:50%;position:absolute;top:0;right:6%;z-index:3;cursor:pointer}
+#app .atlas-trail{display:flex;overflow-x:auto;gap:.5rem;align-items:stretch;padding:.3rem 0;scroll-snap-type:x proximity}
+.atlas-trail button{flex:1 0 150px;min-width:0;text-align:left;border-top:1px solid var(--line);padding:.65rem;position:relative;scroll-snap-align:start}
+.atlas-trail button:before{content:"";position:absolute;top:-4px;background:var(--tealtx);width:7px;height:7px;border-radius:50%}
+.atlas-trail button:hover{background:var(--tealbg)}
+.atlas-trail strong,.atlas-trail small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.84rem}
+.atlas-trail small{color:var(--mute);font-size:.74rem;margin-bottom:.2rem}
+#app .workspace-head{position:relative;isolation:isolate;overflow:hidden;padding:clamp(1.25rem,3cqw,3rem);padding-right:22%;align-items:center;color:#f6f7f1;background:radial-gradient(ellipse at 93% 5%,#424b34,transparent 53%),#151818;border:1px solid #373d35;min-height:11rem}
+#app .workspace-head p{color:#c6cdc8;line-height:1.55;max-width:58ch;margin-top:.75rem}
+.atlas-emblem{position:absolute;right:3%;width:16%;max-width:145px;color:#d8f5aa;pointer-events:none}
+.atlas-emblem svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;overflow:visible}
+.atlas-emblem circle{transform-origin:center;animation:atlasTurn 18s linear infinite}
+.atlas-emblem path{stroke-width:2;stroke-dasharray:390;animation:atlasDraw 1.2s ease-out}
+.atlas-doses{display:flex;gap:1.2rem;align-items:center;background:#202322;color:#f5f6f2;border:1px solid #393e39;border-radius:20px;padding:1.35rem;flex-wrap:wrap}
+.atlas-doses>div:nth-child(2){flex:1 1 10rem;min-width:0}
+.atlas-doses h2{font-size:1.3rem}
+.atlas-doses small{color:#c5cec6}
+.atlas-meter{width:82px;position:relative;color:#dbf6a3;display:grid;place-items:center}
+.atlas-meter b{position:absolute;font-size:1.1rem}
+.atlas-meter svg{width:100%}
+.atlas-meter circle+circle{animation:atlasMeter 1s ease-out}
+.atlas-times{display:flex;gap:.4rem;flex-wrap:wrap}
+.atlas-times span{background:#373b35;color:#f1f5dd;border-radius:9px;padding:.38rem .6rem;font-size:.77rem;margin-top:.4rem;overflow-wrap:anywhere}
+.atlas-jump,.atlas-tools,.atlas-prompts{display:flex;flex-wrap:wrap;gap:.55rem}
+.atlas-tools label{display:grid;gap:.35rem;font-size:.78rem;flex:1 1 140px;min-width:0}
+.atlas-jump button,.atlas-tools select,.atlas-prompts button,.atlas-upload{padding:.65rem .9rem;background:var(--card);border:1px solid var(--line);font-weight:550;font-size:.84rem;color:var(--text);border-radius:13px;max-width:100%;min-height:42px}
+.atlas-jump button[aria-pressed=true],.atlas-jump button:hover,.atlas-prompts button:hover{color:#192113;background:#ddf5a4}
+.atlas-prompts{margin:1rem auto;justify-content:center}
+.atlas-prompts button{text-align:left}
+.atlas-prompts span{margin-left:.8rem}
+.atlas-orb{width:clamp(80px,15cqw,152px);margin:0 auto 1rem;color:var(--tealtx);animation:atlasTurn 15s linear infinite}
+.atlas-orb ellipse{animation:atlasWhirl 5s ease-in-out infinite alternate}
+#app #cf{border-radius:22px;box-shadow:0 10px 35px #0001}
+#app #cf:focus-within{border-color:var(--tealtx)}
+#app #msgs h1{font:500 clamp(1.65rem,3.5cqw,2.7rem)/1.16 var(--sans);letter-spacing:-.045em;max-width:23ch;margin:auto}
+#app .atlas-safe{padding:1.5rem;border-radius:20px;background:linear-gradient(110deg,#191d1a,#394732);color:#e6f8c0;font:500 2rem var(--sans)}
+#app .hp-sec.open,#app .rx-list>.card:hover,#app .dh-vcard:hover{border-color:var(--tealtx)}
+#app .hp-sec,#app .rx-list>.card,#app .dh-vcard{transition:border-color .24s ease}
+#app .dh-spark path,.focus-graph polyline{stroke-dasharray:850;animation:atlasGraph 1.4s ease-out both}
+#app .ab-hero-art{animation:atlasGlow 4s ease-in-out infinite alternate}
+#app .atlas-arrive>:first-child{animation:atlasEnter .34s ease-out}
+#app .atlas-arrive>:first-child>.card{animation:atlasEnter .45s ease-out}
+#app .atlas-arrive>:first-child>.card:nth-child(odd){animation-duration:.6s}
+@keyframes atlasScan{0%{transform:translateY(-100%);opacity:0}22%,75%{opacity:1}100%{transform:translateY(455%);opacity:0}}
+@keyframes atlasFlow{to{stroke-dashoffset:-270}}
+@keyframes atlasPulse{0%{scale:.65;opacity:0}25%{opacity:1}100%{scale:1.75;opacity:0}}
+@keyframes atlasDraw{from{stroke-dashoffset:390}}
+@keyframes atlasTurn{to{transform:rotate(360deg)}}
+@keyframes atlasGraph{from{stroke-dashoffset:850}}
+@keyframes atlasWhirl{to{ry:54px;rx:26px}}
+@keyframes atlasMeter{from{stroke-dasharray:0 100}}
+@keyframes atlasGlow{from{opacity:.62}to{opacity:1}}
+@keyframes atlasEnter{from{opacity:.2;translate:0 12px}to{opacity:1;translate:0 0}}
+#app.atlas-still :is(.atlas-sweep,.atlas-flow,.atlas-beat,.atlas-orb,.atlas-orb ellipse,.ab-hero-art,.atlas-meter circle,.atlas-emblem circle,.atlas-emblem path,.focus-graph polyline,.dh-spark path,.atlas-arrive>:first-child,.atlas-arrive>:first-child>.card){animation:none}
+#app.atlas-still :is(.atlas-sweep,.atlas-flow,.atlas-beat){display:none}
+@container(max-width:790px){
+ #app .focus-panel{grid-template-columns:49% 51%;padding:.85rem;min-height:0}
+ #app .focus-links{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:1rem}
+ #app .focus-links button{padding:.7rem;min-width:0;font-size:.82rem}
+ #app .focus-links button span:last-child{font-size:.78rem}
+ #app .study-wrap{min-height:300px}
+ .atlas-anatomy{width:54cqw}
+ #app .focus-history{padding:.9rem}
+ .atlas-doses{padding:1rem}
+}
+@container(max-width:520px){
+ #app .focus-panel{grid-template-columns:1fr;padding:.7rem}
+ #app .study-wrap{grid-row:1;min-height:270px}
+ .atlas-anatomy{width:min(76cqw,235px)}
+ #app .focus-history{margin-top:.65rem;display:grid;grid-template-columns:51% 49%;align-items:center;padding:.85rem;gap:0}
+ #app .focus-number{margin:0;font-size:1.5rem}
+ #app .focus-history p{font-size:.67rem}
+ #app .focus-history .focus-row:first-child{grid-column:1/-1;margin-bottom:.7rem}
+ .focus-key{grid-column:1/-1;grid-row:3}
+ .focus-graph{grid-column:2;grid-row:2}
+ .focus-row:last-child{grid-column:1/-1;margin-top:.4rem}
+ #app .focus-links{margin-top:.5rem}
+ #app .focus-links button{display:block;text-align:left;font-size:.75rem}
+ #app .focus-links button span:last-child{display:block;font-size:.91rem}
+ #app .focus-links button small{display:none}
+ #app .workspace-head{padding:1.3rem;min-height:0}
+ #app .workspace-head h1{padding-right:48px}
+ #app .workspace-head p{font-size:.82rem}
+ .atlas-emblem{width:42px;top:14px;right:14px}
+ .atlas-meter{width:62px}
+ .atlas-doses .btn{width:100%}
+ #app .atlas-doses h2{font-size:1rem}
+ #app .atlas-trail button{flex-basis:145px}
+ #app .study-wrap span{font-size:.68rem}
+ #app .focus-new .focus-history{display:block}
+}
+@media(prefers-reduced-motion:reduce){#app:not(.atlas-play) *{animation:none!important;transition:none!important}}
+.atlas-anatomy{mix-blend-mode:screen}
+#app .atlas-trail{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));overflow:visible}
+#app .atlas-trail button{min-width:0}
+#app .atlas-trail strong{white-space:normal;overflow-wrap:anywhere}
+#app .focus-panel .atlas-beat{transform:translate(-50%,-50%);transform-origin:0 0}
+#app [data-screen=chat] .atlas-motion{position:static;background:var(--card);color:var(--text)}
+#app .focus-panel .focus-links button{overflow-wrap:anywhere}
+#app .focus-panel .focus-links button span:first-child{min-width:0}
+#app #view[data-screen=chat] .atlas-orb{width:clamp(66px,12vh,126px)}
+#app #view[data-screen=chat] .text-center.pt-8{padding-top:.7rem}
+#app .atlas-safe{display:flex;align-items:center;gap:1rem}
+#app .atlas-safe .navi svg{width:32px;height:32px}
+#app .atlas-safe+.atlas-jump{margin-block:.8rem}
+#app #view[data-screen=about] .ab-hero{background:radial-gradient(ellipse at 85% 16%,#52603950,transparent 65%),var(--card)}
+#app #view[data-screen=about] .ab-hero-art{animation-iteration-count:2}
+#app .atlas-emblem circle{animation-duration:5s;animation-iteration-count:1}
+#app [data-screen=health] .hp-sec.open{box-shadow:inset 3px 0 var(--tealtx)}
+#app .atlas-tools select{width:100%;cursor:pointer}
+#app .atlas-jump button:focus-visible,#app .atlas-prompts button:focus-visible{outline:2px solid var(--tealtx);outline-offset:3px}
+@container(max-width:520px){
+ #app .atlas-trail{grid-template-columns:minmax(0,1fr)}
+ #app .atlas-trail button{display:grid;grid-template-columns:6rem 1fr;gap:.25rem;align-items:center}
+ #app .atlas-trail small{margin:0}
+ #app .atlas-trail strong{font-size:.8rem}
+ #app .atlas-jump{gap:.38rem}
+ #app .atlas-jump button{font-size:.77rem;padding:.54rem .68rem}
+ #app .workspace-head .mx-hacts{width:100%}
+ #app .workspace-head .btn{font-size:.8rem;padding:.55rem .69rem}
+ #app .focus-links button span:first-child{white-space:normal}
+ #app .atlas-tools label{flex-basis:115px}
+}
+@media(max-width:767px){
+ #app #focusMetric,#app #atlas-order,#app #atlas-type,#app .focus-search input{font-size:16px}
+ #app .atlas-tools{flex-wrap:wrap}
+ #app .atlas-tools label{flex:1 1 150px}
+}
+</style>
 </head>
 <body>
 <div id="auth" class="hidden min-h-full overflow-y-auto"></div>
@@ -720,7 +888,7 @@ function samplePages(){if(IMG.urls['scan:3:0'])return;const draw=(bg,k)=>{try{co
  ['Dr. R. Sample, MBBS (sample)','Patient: Asha Verma (sample)','','Diagnosis: Prediabetes (sample)','','Rx','Tab Metformin 500 mg    1-0-1    after food','','Review after 3 months'].forEach((l,i)=>x.fillText(l,70,190+i*52));
  x.fillStyle='#b4232a';x.font='bold 28px sans-serif';x.fillText('SAMPLE — NOT A REAL PRESCRIPTION',70,1120);c.toBlob(b=>{if(b){IMG.urls[k]=URL.createObjectURL(b);hydrateImgs()}},'image/jpeg',.85)}catch{}};
  draw('#fbfaf6','scan:3:0');draw('#ddd5c4','orig:3:0')}
-const enter=(email,data,sample,guest)=>{focusKind='';focusRange=7;if(sample)setTimeout(samplePages,0);else for(const k of['scan:3:0','orig:3:0'])if(IMG.urls[k]){URL.revokeObjectURL(IMG.urls[k]);delete IMG.urls[k]}Object.assign(S,blank(''),data,{email,sample,guest:!!guest,cloud:!!(data&&data.cloud),view:guest?'chat':(()=>{const w=wantView||hashView();wantView='';return w||'home'})(),upload:null,exp:'',msgs:[],cstate:null,cerr:'',useRecords:false,focusRid:null,chatDoc:null,chatReading:'',attMenu:false,medScan:null,scanning:'',histOpen:false,histList:null,histErr:'',histStatus:''});if(!sample&&!guest&&!(data&&data.cloud)){DB.session=email;store.set(DB)}render();if(typeof applyAlarmActs==='function')applyAlarmActs()};
+const enter=(email,data,sample,guest)=>{focusKind='';focusRange=7;atlasCategory='';atlasOrder='original';atlasDose='all';if(sample)setTimeout(samplePages,0);else for(const k of['scan:3:0','orig:3:0'])if(IMG.urls[k]){URL.revokeObjectURL(IMG.urls[k]);delete IMG.urls[k]}Object.assign(S,blank(''),data,{email,sample,guest:!!guest,cloud:!!(data&&data.cloud),view:guest?'chat':(()=>{const w=wantView||hashView();wantView='';return w||'home'})(),upload:null,exp:'',msgs:[],cstate:null,cerr:'',useRecords:false,focusRid:null,chatDoc:null,chatReading:'',attMenu:false,medScan:null,scanning:'',histOpen:false,histList:null,histErr:'',histStatus:''});if(!sample&&!guest&&!(data&&data.cloud)){DB.session=email;store.set(DB)}render();if(typeof applyAlarmActs==='function')applyAlarmActs()};
 function persist(){if(S.cloud){cloudQueue();return}if(!S.email||S.sample||!DB.users[S.email])return;const{profile,reports,meds,doses,vitals,hist,consent}=S;DB.users[S.email].data={profile,reports,meds,doses,vitals,hist,consent};if(!store.set(DB)&&!persist.w){persist.w=1;toast('This browser would not save your data. Changes will be lost on refresh.')}}
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.add('hidden'),4000)};
 /* The open screen is kept in the address (#medicines, #vitals…) so a refresh or a shared bookmark opens it again.
@@ -1917,7 +2085,7 @@ function vitalsView(){const off=S.cloud&&CLOUD.noVitals,have=VORDER.filter(k=>vi
   <details class="dh-hist"${l.length<=3?' open':''}><summary>All readings</summary><table><tbody>${l.map(r=>`<tr><td>${esc(whenAt(r.at))}</td><td class="n">${vText(r)} ${K.u}</td><td>${esc([r.ctx?GCTX[r.ctx]:'',r.note].filter(Boolean).join(' · '))}</td><td><button class="mx-link dgt" data-vdel="${r.id}">Delete</button></td></tr>`).join('')}</tbody></table></details></section>`};
  return wrap(head('Vitals','Readings you add yourself, with the time you measured them. Doctine doesn’t judge them as good or bad; ask your doctor what your numbers mean for you.',S.vDraft||off?'':'<button class="btn pri" data-vadd="1">Add reading</button>')+
  (off?'<div class="warn">Saving readings to your account is switching on shortly. Your other records work as usual.</div>':'')+(S.vDraft?vForm():'')+
- (have.length?`<div class="dh-vgrid">${have.map(card).join('')}</div>`:'')+
+ (have.length&&!S.vDraft?focusPanel():'')+(have.length?`<div class="dh-vgrid">${have.map(card).join('')}</div>`:'')+
  (none.length?`<section class="card dh-none"><h2>${have.length?'Not recorded yet':'No readings yet'}</h2><p class="mx-sub">${have.length?'':'Add a reading from a home monitor, a clinic visit or a lab slip to start seeing changes over time. '}Trends appear after three readings.</p><div class="mx-seg">${none.map(k=>`<button class="mx-chip" data-vadd="${k}" ${off?'disabled':''}>+ ${esc(VK[k].l)}</button>`).join('')}</div></section>`:'')+
  `<p class="mx-hint">Sleep and activity aren’t available yet: Doctine doesn’t connect to watches or fitness apps.</p>`)}
 
@@ -1930,21 +2098,103 @@ function recLine(r){const ms=((r.scan&&r.scan.medicines)||[]).filter(m=>m.name).
  return F.slice(0,3).map(([k,v])=>`${k} ${String(v).split(' (')[0]}`).join(' · ')||(r.imgs?'Photo saved; details not added yet':'No details added')}
 /* Health overview. Illustration geometry is fixed and independent of patient data. */
 let focusKind='',focusRange=7;
-function bodyStudy(){
- const contours=[[0,0],[2,13],[8,24],[18,31],[34,34],[47,33],[50,36],[63,33],[66,30],[78,26],[90,18],[105,19],[114,28],[122,51],[132,92],[138,107],[149,120],[164,127],[202,133],[252,143],[300,149]];
- const radius=y=>{const i=contours.findIndex(p=>p[0]>=y);if(i<=0)return 0;const [a,b]=contours[i-1],[c,d]=contours[i];return b+(d-b)*(y-a)/(c-a)};
- const path=(d,a,w=.65)=>'<path d="'+d+'" opacity="'+a+'" stroke-width="'+w+'"/>';
- let mesh='';
- for(let y=2;y<=300;y+=3){const r=radius(y),h=r*.21;mesh+=path('M-'+r+' '+y+'q'+r+' '+h+' '+2*r+' 0q-'+r+' -'+h+' -'+2*r+' 0',.34)}
- for(let j=-17;j<=17;j++){const t=Math.sin(j*Math.PI/35);mesh+=path(contours.map(([y,r],i)=>(i?'L':'M')+(r*t).toFixed(1)+' '+(y+r*.11*(1-t*t)).toFixed(1)).join(' '),.35)}
- let ribs='';
- for(let i=0;i<9;i++)ribs+=path('M4 '+(159+i*11)+' C30 '+(153+i*9)+' 67 '+(126+i*12)+' 75 '+(174+i*11)+' Q65 '+(143+i*12)+' 4 '+(163+i*11),.48,1);
- const half=path('M9 94 Q9 132 49 148 M3 159 Q55 131 102 153 M94 163 Q71 198 86 293 M87 172 L120 291 M91 171 L109 290',.65,1.5)+ribs;
- return '<svg class="study" aria-hidden="true" viewBox="-160 -4 320 304" fill="none" stroke="currentColor"><defs><radialGradient id="chest"><stop stop-color="#e7ffbd"/><stop offset=".36" stop-color="#bcf895" stop-opacity=".45"/><stop offset="1" stop-color="#a8ff8d" stop-opacity="0"/></radialGradient></defs>'+mesh+half+'<g transform="scale(-1 1)">'+half+'</g><path d="M0 99V218" stroke-dasharray="3 2" stroke-width="6" opacity=".48"/><g class="pulse" stroke="none"><circle cx="21" cy="204" r="51" fill="url(#chest)"/><circle cx="21" cy="204" r="13" stroke="#edffdc"/><circle cx="21" cy="204" r="4" fill="white"/></g></svg>';
+/* Signed-in tools. No clinical interpretation, background requests or extra stored data. */
+let atlasMotion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let atlasCategory='',atlasOrder='original',atlasDose='all';
+function atlasOrb(){
+ return '<svg viewBox="-90 -90 180 180" aria-hidden="true" class="atlas-orb">'+Array.from({length:28},(_,i)=>
+ '<g transform="rotate('+i*6.43+')"><ellipse rx="'+(39+12*Math.sin(i*.45))+'" ry="72" fill="none" stroke="currentColor" stroke-width=".9" opacity=".63"/></g>').join('')+'</svg>';
 }
+function atlasMotionButton(){
+ return '<button type="button" class="atlas-motion" data-motion="yes" aria-label="'+(atlasMotion?'Pause animation':'Play animation')+'" title="'+(atlasMotion?'Pause animation':'Play animation')+'">'+(atlasMotion?'Ⅱ':'▶')+'</button>';
+}
+function bodyStudy(){
+ return `<div class="atlas-anatomy" aria-hidden="true">
+ <img alt="" src="img/anatomy.png" width="1120" height="1408">
+ <div class="atlas-sweep"></div><div class="atlas-beat"></div>
+ <svg viewBox="0 0 320 400" fill="none">${[0,1,2].map(i=>`<ellipse cx="160" cy="${150+i*52}" rx="154" ry="26" stroke="#dbffad" stroke-opacity=".27" stroke-dasharray="2 5" transform="rotate(-12 160 200)"/>`).join('')}
+ <path class="atlas-flow" d="M177 208Q143 185 162 150T148 60 M177 208Q212 139 247 174T289 305 M177 208Q144 245 162 302T130 378 M177 208Q118 110 75 175T38 325" stroke="#fdac96" stroke-width="2"/></svg></div>`;
+}
+function atlasTimeline(){
+ const r=S.reports.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,4);
+ if(!r.length)return '<button class="atlas-upload" data-add="1">Add your first record ↗</button>';
+ return '<div class="atlas-trail" aria-label="Recent records">'+r.map(x=>`<button data-rfocus="${esc(String(x.id))}"><small>${esc(x.date?dFmt(x.date):'Undated')}</small><strong>${esc(x.title||x.cat)}</strong></button>`).join('')+'</div>';
+}
+function atlasPrompt(){
+ const prompts=['Help me prepare for my next appointment','How can I keep a useful record of my symptoms?','Explain how to read the units in a lab report'];
+ return '<div class="atlas-prompts">'+prompts.map(q=>`<button data-compose="${esc(q)}">${esc(q)} <span>↗</span></button>`).join('')+'</div>';
+}
+function atlasDoses(){
+ const D=todayDoses(),taken=D.filter(x=>x.st==='taken').length;
+ const todo=D.filter(x=>!['taken','skipped'].includes(x.st));
+ return `<section class="atlas-doses"><div class="atlas-meter"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#ffffff26" stroke-width="7"/><circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="${D.length?100*taken/D.length:0} 100" fill="none" stroke="currentColor" stroke-width="7" transform="rotate(-90 50 50)"/></svg><b>${taken}/${D.length}</b></div><div><small>Recorded as taken today</small><h2>${todo.length?'Still on your schedule':D.length?'All doses logged':'No scheduled doses'}</h2>
+ <div class="atlas-times">${todo.slice(0,4).map(x=>`<span>${esc(t12(x.t))} · ${esc(x.m.name)}</span>`).join('')}</div></div>
+ <button class="btn" data-nav="${S.view==='reminders'?'medicines':'reminders'}">${S.view==='reminders'?'Medicines':'View schedule'} ↗</button></section>`;
+}
+function atlasRecordTools(){
+ const cats=[...new Set(S.reports.map(r=>r.cat).filter(Boolean))];
+ if(!cats.includes(atlasCategory))atlasCategory='';
+ if(!S.reports.length)return '';
+ return `<div class="atlas-tools"><label>Record type<select id="atlas-type"><option value="">All types</option>${cats.map(x=>`<option value="${esc(x)}" ${x===atlasCategory?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label>Order<select id="atlas-order">${[['original','As saved'],['new','Newest first'],['old','Oldest first']].map(([v,t])=>`<option value="${v}" ${atlasOrder===v?'selected':''}>${t}</option>`).join('')}</select></label></div>`;
+}
+function atlasJumps(items,label){
+ return '<nav class="atlas-jump" aria-label="'+label+'">'+items.map(([target,text])=>`<button data-jump="${esc(target)}">${esc(text)}</button>`).join('')+'</nav>';
+}
+function atlasEnhance(v){
+ const changed=v.dataset.screen!==S.view;
+ v.dataset.screen=S.view;
+ if(changed){v.scrollTop=0;v.classList.remove('atlas-arrive');void v.offsetWidth;v.classList.add('atlas-arrive')}
+ document.getElementById('app').classList.toggle('atlas-still',!atlasMotion);
+ const heads=v.querySelectorAll('.workspace-head');
+ for(const h of heads){
+   const visual=document.createElement('div');visual.className='atlas-emblem';visual.setAttribute('aria-hidden','true');
+   const paths={medicines:'M28 60a17 17 0 0 0 24 24l36-36a17 17 0 0 0-24-24zM46 42l24 24',reports:'M36 20h32l17 17v52H36zM68 20v18h17M48 52h23M48 63h23M48 74h14',settings:'M23 33h66M23 55h66M23 77h66M41 24v18M71 46v18M49 68v18',vitals:'M8 58h26l9-20 13 40 13-51 10 31h22',health:'M39 38a16 16 0 1 0 32 0 16 16 0 1 0-32 0M23 89a32 27 0 0 1 64 0',reminders:'M55 19a36 36 0 1 0 .1 0M55 32v24l18 10'};
+   visual.innerHTML='<svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="52" stroke-dasharray="1 4"/><path d="'+(paths[S.view]||paths.health)+'"/></svg>';
+   h.append(visual);
+ }
+ if(S.view==='settings'){
+  const sections=[...v.querySelectorAll('section')].filter(el=>el.querySelector(':scope > h2'));
+  const items=sections.map((el,i)=>{if(!el.id)el.id='prefs-'+i;return [el.id,el.querySelector('h2').textContent]});
+  if(items.length)heads[0]?.insertAdjacentHTML('afterend',atlasJumps(items,'Settings shortcuts'));
+ }
+ if(S.view==='sharing'||S.view==='guardian'){
+  const title=v.querySelector('h1');
+  if(title){
+   title.classList.add('atlas-safe');
+   title.insertAdjacentHTML('afterbegin','<span class="navi" aria-hidden="true">'+(NAVI[S.view==='guardian'?'shield':'share']||'')+'</span>');
+   const items=[...v.querySelectorAll('section h2')].filter(el=>el.closest('section')&&!el.closest('form')).map((el,i)=>{if(!el.id)el.id='care-anchor-'+i;return [el.id,el.textContent]});
+   if(items.length>1)title.insertAdjacentHTML('afterend',atlasJumps(items,'Go to section'));
+  }
+ }
+}
+document.addEventListener('change',e=>{
+ const id=e.target.id;
+ if(id==='atlas-type'||id==='atlas-order'){
+  if(id==='atlas-type')atlasCategory=e.target.value;else atlasOrder=e.target.value;
+  render();document.getElementById(id)?.focus({preventScroll:true});
+ }
+});
+function atlasAction(t){
+ if(t.dataset.motion){
+  atlasMotion=!atlasMotion;
+  document.getElementById('app').classList.toggle('atlas-still',!atlasMotion);document.getElementById('app').classList.toggle('atlas-play',atlasMotion);
+  t.outerHTML=atlasMotionButton();document.querySelector('.atlas-motion')?.focus({preventScroll:true});return true;
+ }
+ if(t.dataset.compose){const c=document.getElementById('ci');if(c){c.value=t.dataset.compose;c.dispatchEvent(new Event('input',{bubbles:true}));c.focus()}return true}
+ if(t.dataset.jump){
+  const target=document.getElementById(t.dataset.jump);
+  if(target){const tog=target.querySelector('.hp-tog');if(tog?.getAttribute('aria-expanded')==='false')tog.click();
+  const dest=document.getElementById(t.dataset.jump);if(dest){dest.tabIndex=-1;dest.focus({preventScroll:true});dest.scrollIntoView({block:'start',behavior:atlasMotion?'smooth':'instant'})}}
+  return true;
+ }
+ if(t.dataset.dosefilter){atlasDose=t.dataset.dosefilter;render();document.querySelector('[data-dosefilter][aria-pressed=true]')?.focus({preventScroll:true});return true}
+ if(t.dataset.metric){focusKind=t.dataset.metric;updateFocus('[aria-pressed=true][data-metric]');return true}
+ return false;
+}
+
 function focusPanel(){
  const kinds=VORDER.filter(k=>vitalsOf(k).length);
- if(!kinds.length)return `<section class="focus-panel focus-new"><div class="focus-history"><h2>Your first reading</h2><p>Record a measurement from home or a clinic. Your readings will appear here over time.</p><button class="btn" data-vadd="1">Add a reading</button></div><div class="study-wrap">${bodyStudy()}<span>Illustration · Not a scan</span></div></section>`;
+ if(!kinds.length)return `<section class="focus-panel focus-new"><div class="focus-history"><h2>Your first reading</h2><p>Record a measurement from home or a clinic. Your readings will appear here over time.</p><button class="btn" data-vadd="1">Add a reading</button></div><div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div></section>`;
  const k=kinds.includes(focusKind)?focusKind:kinds[0],K=VK[k],list=vitalsOf(k),pts=list.slice(0,focusRange).reverse(),latest=list[0];
  const values=pts.flatMap(p=>[p.v,p.v2].filter(v=>v!=null).map(Number)),min=Math.min(...values),span=Math.max(...values)-min||1;
  const date=p=>new Date(p.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
@@ -1957,8 +2207,8 @@ function focusPanel(){
  ${k==='blood_pressure'?'<div class="focus-key"><span>Systolic</span><span>Diastolic</span></div>':''}
  <svg viewBox="0 0 310 72" class="focus-graph" role="img" aria-label="${esc(K.l)} in recorded order, ${pts.map(vText).join(', ')} ${esc(K.u)}"><path d="M6 9H304M6 36H304M6 63H304" stroke="#ffffff30" stroke-dasharray="3 4"/>${series('v','#c8f6a8')}${k==='blood_pressure'?series('v2','#80dced'):''}</svg>
  <div class="focus-row"><span>${esc(date(pts[0]))}${pts.length>1?' – '+esc(date(latest)):''}</span>${list.length>7?'<button data-window="1">Last '+(focusRange===7?'30':'7')+' readings</button>':''}</div>
- </div><div class="study-wrap">${bodyStudy()}<span>Illustration · Not a scan</span></div>
- <div class="focus-links"><h2>My health</h2>${[['vitals','Vitals','health'],['reports','Medical records','reports'],['reminders','Reminders','clock'],['chat','Doctine AI','chat']].map(([v,l,i])=>`<button data-nav="${v}"><span class="navi">${NAVI[i]||''}</span>${l}<span aria-hidden="true">↗</span></button>`).join('')}</div></section>`;
+ </div><div class="study-wrap">${bodyStudy()}${atlasMotionButton()}<span>Illustration · Not a scan</span></div>
+ <div class="focus-links"><h2>Measurements</h2>${kinds.map(v=>{const value=vitalsOf(v)[0];return `<button data-metric="${v}" aria-pressed="${v===k}"><span>${esc(VK[v].s||VK[v].l)}</span><span>${esc(vText(value))} ${esc(VK[v].u)}</span><small>${esc(whenAt(value.at))}</small></button>`}).join('')}<button data-nav="vitals">All readings <span>↗</span></button></div></section>`;
 }
 function updateFocus(control){
  const panel=document.querySelector('.focus-panel');
@@ -1986,7 +2236,7 @@ function homeView(){const p=S.profile,nm=esc((p.name||'').replace(/\s*\(sample\)
  return`<div class="dh-wrap">`+(`<header class="dh-hello"><div><p class="dh-date">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet()}${nm?', '+nm:''}.</h1><p class="dh-sub">Here’s an overview of your health today.</p></div><div class="mx-hacts">${!NATIVE&&shShown()&&CLOUD.features.consultations?'<a class="btn pri" href="/consult/">Consult a doctor</a>':''}<button class="btn" data-vadd="1">Add reading</button><button class="btn pri" data-add="1">Add health record</button></div></header>`+
  
  (first?`<section class="card dh-start"><h2>Start your health record</h2><ol><li><button class="mx-link" data-add="1">Add a report or prescription</button> as a PDF or a photo.</li><li><button class="mx-link" data-nav="medicines">Add your medicines</button> with their doses and times, for reminders.</li><li><button class="mx-link" data-vadd="1">Add a reading</button> such as blood pressure or weight.</li></ol><p class="mx-sub">Your account starts empty. Nothing here is sample data.</p></section>`:'')+
- `${focusPanel()}${S.meds.length||vk.length?`<div class="dh-tiles">${tiles}</div>`:''}
+ `${focusPanel()}${S.reports.length?atlasTimeline():''}${S.meds.length||vk.length?`<div class="dh-tiles">${tiles}</div>`:''}
  <div class="dh-grid">
  <section class="card dh-card"><div class="dh-ch"><h2>Today’s medicines</h2><button class="mx-link" data-nav="medicines">View all medicines</button></div>${D.length?`<ul class="dh-doses">${D.map(doseRow).join('')}</ul>`:`<p class="mx-sub">${act.length?'Nothing scheduled for today.':'No medicines yet. Add each one with its dose and times to get reminders.'}</p>`}${act.some(m=>m.freq==='as_needed')?`<p class="mx-hint">Taken only when needed: ${esc(act.filter(m=>m.freq==='as_needed').map(m=>m.name).join(', '))}</p>`:''}</section>
  <section class="card dh-card"><div class="dh-ch"><h2>Vitals</h2><button class="mx-link" data-nav="vitals">View all vitals</button></div>${vk.length?`<ul class="dh-vl">${vk.map(k=>{const l=vitalsOf(k),v=l[0];return`<li><div class="min-w-0"><div class="dh-vn">${esc(VK[k].l)}</div><div class="mx-sub">${esc(whenAt(v.at))}${l.length>=3?'':' · '+esc(vSummary(l))}</div></div>${spark(l,96,30)}<div class="dh-vv">${vText(v)} <span>${VK[k].u}</span></div></li>`}).join('')}</ul>`:`<p class="mx-sub">No readings yet. Add one from a home monitor or a clinic visit to see it here.</p><button class="btn" data-vadd="1">Add a reading</button>`}</section>
@@ -2017,7 +2267,7 @@ function ansView(x,last){const p=x.p,em=p.urgency==='emergency',lv=x.live;if(p.a
 function chatView(){
  const ex=['Why do I get headaches every morning?','How can I improve my sleep?','When should I see a doctor for back pain?','What’s the difference between viral and bacterial infections?'];
  const msgs=S.msgs.map((x,i)=>x.r==='u'?`<div class="flex justify-end"><div class="rounded-2xl rounded-br-md px-4 py-3 text-white max-w-[85%] whitespace-pre-wrap" style="background:var(--navy)">${x.doc?`<div class="text-xs mb-1" style="opacity:.8">📄 ${esc(x.doc)}</div>`:''}${esc(x.t)}</div></div>`:ansView(x,i===S.msgs.length-1)).join('');
- const empty=!S.msgs.length?`<div class="text-center pt-8 pb-2"><h1 class="text-3xl md:text-4xl">What would you like help understanding about your health?</h1><p class="text-[var(--mute)] mt-3 max-w-md mx-auto">Describe a concern or ask a question in your own words. You don’t need any reports.</p>${aiOff()?`<div class="warn max-w-xl mx-auto mt-5 text-left" id="aioff">The AI assistant is switching on soon, once doctors have finished checking its answers. Until then it can’t answer questions. If you describe an emergency, it still shows what to do and to call 112. Your records, medicines and health profile already work and are saved to your account.</div>`:`<div class="flex flex-wrap gap-2 justify-center mt-6">${ex.map(p=>`<button class="chip" data-q="${esc(p)}">${esc(p)}</button>`).join('')}<button class="chip" id="attcam2"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg> Scan a prescription and ask about it</button></div>`}</div>`:'';
+ const empty=!S.msgs.length?`<div class="text-center pt-8 pb-2">${atlasOrb()}<h1 class="text-3xl md:text-4xl">What would you like help understanding about your health?</h1><p class="text-[var(--mute)] mt-3 max-w-md mx-auto">Describe a concern or ask a question in your own words. You don’t need any reports.</p>${aiOff()?'':atlasPrompt()}${aiOff()?`<div class="warn max-w-xl mx-auto mt-5 text-left" id="aioff">The AI assistant is switching on soon, once doctors have finished checking its answers. Until then it can’t answer questions. If you describe an emergency, it still shows what to do and to call 112. Your records, medicines and health profile already work and are saved to your account.</div>`:`<div class="flex flex-wrap gap-2 justify-center mt-6">${ex.map(p=>`<button class="chip" data-q="${esc(p)}">${esc(p)}</button>`).join('')}<button class="chip" id="attcam2"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg> Scan a prescription and ask about it</button></div>`}</div>`:'';
  const err=S.cerr?`<div class="${S.cerr==='cancelled'?'warn':'err'}" role="alert">${esc(errText(S.cerr,S.cinfo))}${S.lastQ&&['rate_limited','ai_rate_limited','ai_busy','ai_timeout','ai_error','ai_network','bad_output','network'].includes(S.cerr)?' <button class="underline" data-retry="1">Retry</button>':''}</div>`:'';
  const rec=(S.reports.length||(S.hist||[]).length||S.meds.length)&&!S.guest?`<label class="flex items-start gap-2 text-xs text-[var(--mute)] max-w-3xl mx-auto mb-2"><input type="checkbox" id="usrec" class="mt-0.5" ${S.useRecords?'checked':''}><span>Use my saved reports and profile in this chat. Sends your age, allergies, current conditions and current medicines, plus only the history, report values and passages of report text that match your question, together with your message, to the AI provider. Off by default.</span></label>`:'';
  const hist=S.cloud?`<button class="btn" id="histopen">Saved chats</button>`:'';
@@ -2025,7 +2275,7 @@ function chatView(){
  if(S.histOpen)return`<div class="h-full overflow-y-auto"><div class="max-w-3xl mx-auto px-5 py-6 space-y-4"><div class="flex justify-between items-center gap-3"><h1 class="text-2xl">Saved chats</h1><button class="btn" id="histclose">Back to chat</button></div>
   ${!S.consent.history?'<div class="warn">Saving is off, so new chats aren’t kept. Switch on “Save my chats” in Settings to keep them.</div>':''}
   ${S.histList==null?'<p class="text-sm text-[var(--mute)]"><span class="dot">●</span> Loading…</p>':S.histList.error?`<div class="err">Saved chats couldn’t be loaded: ${esc(S.histList.error)}</div>`:S.histList.length?`<ul class="card divide-y divide-[var(--line)]">${S.histList.map(c=>`<li class="p-4 flex justify-between items-center gap-3"><button class="text-left min-w-0" data-conv="${esc(c.id)}"><div class="font-medium truncate">${esc(c.title||'Chat')}</div><div class="text-xs text-[var(--mute)]">${esc(new Date(c.updated_at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</div></button><button class="btn dg" data-convdel="${esc(c.id)}">Delete</button></li>`).join('')}</ul>`:'<p class="text-sm text-[var(--mute)]">No saved chats yet.</p>'}</div></div>`;
- return`<div class="h-full flex flex-col"><div class="flex justify-end gap-2 px-5 pt-3 min-h-[3rem]">${hist}${S.msgs.length?'<button class="btn" id="newchat">New chat</button>':''}</div><div style="flex:1 1 0%;min-height:0;position:relative;display:flex;flex-direction:column"><button type="button" class="btn" id="jumplatest" hidden style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:.75rem;z-index:5;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.12);background:var(--card,#fff)">Jump to latest ↓</button><div class="flex-1 overflow-y-auto" id="msgs"><div class="max-w-3xl mx-auto px-5 py-2 space-y-5">${empty}${msgs}${ask}${S.typing&&!(S.msgs.length&&S.msgs[S.msgs.length-1].live)?'<div class="card inline-flex items-center gap-2 px-4 py-3 text-sm text-[var(--mute)]" aria-live="polite"><span class="dot">●</span><span class="dot" style="animation-delay:.2s">●</span><span class="dot" style="animation-delay:.4s">●</span> Thinking <button class="underline ml-2" id="stop">Stop</button></div>':''}${err}</div></div></div>
+ return`<div class="h-full flex flex-col"><div class="flex justify-end gap-2 px-5 pt-3 min-h-[3rem]">${!S.msgs.length?atlasMotionButton():''}${hist}${S.msgs.length?'<button class="btn" id="newchat">New chat</button>':''}</div><div style="flex:1 1 0%;min-height:0;position:relative;display:flex;flex-direction:column"><button type="button" class="btn" id="jumplatest" hidden style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:.75rem;z-index:5;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.12);background:var(--card,#fff)">Jump to latest ↓</button><div class="flex-1 overflow-y-auto" id="msgs"><div class="max-w-3xl mx-auto px-5 py-2 space-y-5">${empty}${msgs}${ask}${S.typing&&!(S.msgs.length&&S.msgs[S.msgs.length-1].live)?'<div class="card inline-flex items-center gap-2 px-4 py-3 text-sm text-[var(--mute)]" aria-live="polite"><span class="dot">●</span><span class="dot" style="animation-delay:.2s">●</span><span class="dot" style="animation-delay:.4s">●</span> Thinking <button class="underline ml-2" id="stop">Stop</button></div>':''}${err}</div></div></div>
  <div class="px-5 pb-4 pt-2">${rec}${S.chatReading||S.chatDoc?`<div class="max-w-3xl mx-auto mb-2">${S.chatReading?`<span class="docchip" aria-live="polite"><span><span class="dot">●</span> Reading ${esc(S.chatReading)}…</span></span>`:`<span class="docchip"><span>📄 ${esc(S.chatDoc.title)}</span><button type="button" class="btn" style="padding:.1rem .45rem;border-radius:999px" id="docx" aria-label="Remove document">✕</button></span>`}</div>`:''}<form id="cf" class="max-w-3xl mx-auto card flex gap-2 p-2 shadow-sm"><div style="position:relative"><button type="button" class="btn" id="catt" aria-label="Scan or upload a document" aria-expanded="${!!S.attMenu}" ${S.chatReading?'disabled':''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>${S.attMenu?`<div class="attmenu card shadow-lg"><button type="button" id="attcam"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg> Scan with camera</button><button type="button" id="attfile">🖼️ Photo or PDF</button></div>`:''}</div><input id="ci" class="flex-1 px-3 outline-none bg-transparent" style="min-width:0" placeholder="${S.chatDoc?'Ask about this document, or just tap Send':'Describe how you feel or ask a question'}" aria-label="Message" maxlength="2000" autocomplete="off"><button class="btn pri" ${S.typing||S.chatReading?'disabled':''}>Send</button></form>
  <p class="max-w-3xl mx-auto text-center text-xs text-[var(--mute)] mt-2">Doctine’s assistant is an AI. It can be wrong, and it is not a doctor, a diagnosis or a prescription. For emergencies call 112. ${historyOn()?(S.histStatus==='saving'?'Saving this chat to your Doctine account…':S.histStatus==='saved'?'This chat is saved in your Doctine account.':S.histStatus==='error'?'Some messages in this chat are not saved yet.':'New messages in this chat will be saved to your Doctine account.'):S.cloud?'This chat isn’t saved (switch on “Save my chats” in Settings).':'Chats are not saved after a refresh.'}</p>${S.histErr?`<p class="max-w-3xl mx-auto err mt-2" role="alert">${esc(S.histErr)}</p>`:''}</div></div>`}
 /* The latest date of birth the account database accepts: it checks against today's date in UTC, which is a day behind
@@ -2135,7 +2385,7 @@ function hpSecSummary(k){const p=S.profile,a=p.ans||{};
 function healthView(){S.hpOpen=S.hpOpen||{};const p=S.profile,secs=HP_SECS.filter(([k])=>k!=='women'||whShown(p));
  const done=secs.filter(([k])=>hpSecSummary(k)!=='Not started').length;
  return wrap(head('Health profile','Your health details, in one place. Every field is optional: add what you know, when you want.','<button class="btn tl" id="exp">Export my data</button>')+
- hpSevereBanner()+hpOverview()+dqCard()+
+ hpSevereBanner()+atlasJumps(secs.map(([k,t])=>['hps-'+k,t]),'Profile sections')+hpOverview()+dqCard()+
  `<p class="hp-prog">${done} of ${secs.length} sections started. Leaving something empty is fine; Doctine never reads an empty answer as “no”.</p>
  <div class="hp-secs">${secs.map(([k,t,s,ic])=>{const open=!!S.hpOpen[k];return`<section class="card hp-sec${open?' open':''}" id="hps-${k}">
   <h2 class="hp-sh"><button type="button" class="hp-tog" data-hpsec="${k}" aria-expanded="${open}" aria-controls="hpb-${k}"><span class="hp-ic hp-ic-${k}">${hpIcon(ic)}</span><span class="hp-tt"><span class="hp-t">${t}</span><span class="hp-s">${s}</span></span><span class="hp-sum">${esc(hpSecSummary(k))}</span><span class="hp-chev" aria-hidden="true"></span></button></h2>
@@ -2395,9 +2645,10 @@ function rxCard(r){const p=provOf(r),n=r.imgs||0,ms=((r.scan&&r.scan.medicines)|
  ${F.length?`<section class="rx-sec"><h3>${rd?'Details read from the photo':'Details'}</h3><dl class="rx-kv">${F.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`:''}
  ${r.scan?`<details class="rx-sec rx-read" ${rd&&ms.length?'open':''}><summary><h3>What Doctine read from the photo</h3></summary>${rxMeds(r)}${(r.scan.unreadable||[]).length?`<div class="warn mt-3">Couldn’t read: ${esc(r.scan.unreadable.join('; '))}</div>`:''}${r.scan.transcription?`<details class="rx-tx"><summary>Full text as read</summary><pre>${esc(r.scan.transcription)}</pre></details>`:''}<p class="rx-pd">Read by software from your photo and may be wrong. The paper and your doctor’s instructions come first.</p></details>`:''}
  <div class="rx-acts">${acts}<details class="mx-more"><summary class="btn" aria-label="More actions for ${esc(r.title)}">More</summary><div class="mx-menu"><button class="dgt" data-rdel="${r.id}">Delete record…</button></div></details></div></div></article>`}
-function reportsView(){const q=S.q.toLowerCase(),L=S.reports.filter(r=>(r.title+r.cat+(r.lab||'')+Object.keys(r.fields).join(' ')).toLowerCase().includes(q));
- return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+uploadBox()+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
- <div class="record-options"><span role="status">${L.length} of ${S.reports.length} records</span>${S.q?'<button class="mx-link" data-rep="1">Clear search</button>':''}</div>
+function reportsView(){const controls=atlasRecordTools(),q=S.q.toLowerCase().trim(),L=S.reports.filter(r=>(!atlasCategory||r.cat===atlasCategory)&&(r.title+r.cat+(r.lab||'')+Object.keys(r.fields).join(' ')).toLowerCase().includes(q));
+ if(atlasOrder!=='original')L.sort((a,b)=>!a.date?(!b.date?0:1):!b.date?-1:(atlasOrder==='new'?-1:1)*a.date.localeCompare(b.date));
+ return wrap(head('Medical records','Your reports, prescriptions and documents. Each one shows where its details came from.')+readAllBox()+uploadBox()+controls+`<input class="inp" id="sq" placeholder="Search by title, type, lab or test name" value="${esc(S.q)}" aria-label="Search records">
+ <div class="record-options"><span role="status">${L.length} of ${S.reports.length} records</span>${S.q||atlasCategory?'<button class="mx-link" data-rep="1">Clear search</button>':''}</div>
  <div class="rx-list">${L.map(rxCard).join('')||`<p class="text-[var(--mute)]">${S.reports.length?'No records match your search.':'No records yet. Scan a document or upload a PDF above to get started.'}</p>`}</div>`)}
 /* Full-screen page viewer: cleaned page or original photo, page by page, with download. */
 function openViewer(r,i){const n=r.imgs||1,back=document.activeElement;let k='scan';const ov=document.createElement('div');ov.className='scanov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label',r.title);
@@ -2531,7 +2782,7 @@ function medsView(){const e=S.meds.find(x=>x.id==S.medEdit),v=S.medDraft,tz=esc(
  const acts=`<div class="mx-hacts"><button class="btn tl" id="medscan" ${S.scanning?'disabled':''}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg> ${S.scanning?'Saving…':'Scan prescription'}</button>${v?'':'<button class="btn pri" id="medadd" data-medadd="1">Add medicine</button>'}</div>`;
  return wrap(head('Medicines','What you take, how much and when. Reminders follow this device’s clock and time zone ('+tz+').'+(aiOff()?' Scanned prescriptions are saved as photos for now, so add each medicine by hand.':''),acts)+
  (ms?`<section class="mx-grp"><div class="mx-scanhd"><h2>From “${esc(ms.title)}” <span>${ms.meds.length}</span></h2><button class="btn" id="msdone">Done</button></div>${ms.meds.length?`<ul class="card mx-list">${ms.meds.map((m,i)=>{const c=CONF[m.confidence]||CONF.low,done=ms.added&&ms.added[i];return`<li class="mx-item"><div class="mx-main"><div class="mx-title"><span class="mx-mname">${esc(m.name)}</span>${m.strength?`<span class="mx-str">${esc(m.strength)}</span>`:''}<span class="rx-cf ${c[1]}">${c[0]}</span></div><div class="mx-line">${esc([m.frequency,m.timing,m.duration].filter(Boolean).join(' · ')||'How to take it wasn’t read')}</div>${m.raw?`<div class="mx-sub">As written: ${esc(m.raw)}</div>`:''}${m.confidence!=='high'&&(m.alternatives||[]).length?`<div class="mx-sub">Could also be: ${esc(m.alternatives.join(', '))}</div>`:''}</div><div class="mx-acts"><button class="btn ${done?'':'tl'}" data-msadd="${i}">${done?'Added':m.confidence==='high'?'Add':'Check and add'}</button></div></li>`}).join('')}</ul><p class="mx-hint">Each one opens in the form for you to check against the prescription before it’s saved.</p>`:'<p class="mx-hint">No medicines were read from it. It’s saved in Medical records.</p>'}</section>`:'')+
- (v||ms?'':alarmPrompt())+(v?(v.step==='review'?medReview(e,v):medForm(e,v)):'')+medList())}
+ (v||ms?'':alarmPrompt()+atlasDoses())+(v?(v.step==='review'?medReview(e,v):medForm(e,v)):'')+medList())}
 /* In the phone app: ask for alarms where people add medicines, and say plainly when the phone is stopping them. */
 function alarmPrompt(){if(NATIVE!=='android'||!S.email||S.sample||S.guest||!S.meds.some(m=>(m.status||'active')==='active'&&(m.times||[]).length))return'';
  const st=(S.alarmStatus||{}).state;
@@ -2541,10 +2792,12 @@ function alarmPrompt(){if(NATIVE!=='android'||!S.email||S.sample||S.guest||!S.me
  return''}
 function remView(){const d=today(),act=S.meds.filter(m=>isOn(m,d));
  const rows=act.flatMap(m=>m.times.map(t=>({m,t,k:m.id+'@'+t+'@'+d}))).sort((a,b)=>a.t.localeCompare(b.t));
+ const visible=rows.filter(({k})=>{const logged=['Taken','Skipped'].includes(S.doses[k]);return atlasDose==='all'||(atlasDose==='logged'?logged:!logged)});
  return wrap(head('Reminders','Today’s schedule.',`<button class="btn tl" id="sim" ${S.meds.length?'':'disabled'}>Test a reminder</button>`)+
- (NATIVE==='android'?`<div class="warn">${alarmsOn()?'Dose alarms are set on this phone and ring even when Doctine is closed.':'Alarms are off on this phone. Turn them on in Settings → Alarms to be reminded when Doctine is closed.'} A reminder is a schedule you set, not proof a dose was taken.</div>`:`<div class="warn">Reminders show only while Doctine is open in your browser. The website can’t send phone notifications when it’s closed. A reminder is a schedule you set, not proof a dose was taken.</div>`)+`
- <div class="space-y-3">${rows.map(({m,t,k})=>{const st=S.doses[k];return`<div class="card p-4 flex items-center justify-between gap-3 flex-wrap"><div class="flex items-center gap-4"><div class="serif text-xl w-16">${esc(t)}</div><div><div class="font-medium">${esc(m.name)}</div><div class="text-sm text-[var(--mute)]">${esc(doseLine(m))}</div></div></div>
- ${st&&!st.startsWith('Snoozed')?`<div class="flex items-center gap-2"><span class="tag">${esc(st)}</span><button class="btn" data-d="${k}|Undo">Undo</button></div>`:`<div class="flex gap-2 items-center">${st?`<span class="tag">${esc(st)}</span>`:''}<button class="btn tl" data-d="${k}|Taken">Taken</button><button class="btn" data-d="${k}|Skipped">Skip</button><button class="btn" data-d="${k}|Snoozed">Snooze 10 min</button></div>`}</div>`}).join('')||'<p class="text-[var(--mute)]">Nothing scheduled today. Add a medicine to create reminders.</p>'}</div>`+histSection())}
+ atlasDoses()+(NATIVE==='android'?`<div class="warn">${alarmsOn()?'Dose alarms are set on this phone and ring even when Doctine is closed.':'Alarms are off on this phone. Turn them on in Settings → Alarms to be reminded when Doctine is closed.'} A reminder is a schedule you set, not proof a dose was taken.</div>`:`<div class="warn">Reminders show only while Doctine is open in your browser. The website can’t send phone notifications when it’s closed. A reminder is a schedule you set, not proof a dose was taken.</div>`)+`
+ <div class="atlas-jump">${[['all','All doses'],['open','Unlogged'],['logged','Logged']].map(([k,t])=>`<button data-dosefilter="${k}" aria-pressed="${k===atlasDose}">${t}</button>`).join('')}</div>
+ <div class="space-y-3">${visible.map(({m,t,k})=>{const st=S.doses[k];return`<div class="card p-4 flex items-center justify-between gap-3 flex-wrap"><div class="flex items-center gap-4"><div class="serif text-xl w-16">${esc(t)}</div><div><div class="font-medium">${esc(m.name)}</div><div class="text-sm text-[var(--mute)]">${esc(doseLine(m))}</div></div></div>
+ ${st&&!st.startsWith('Snoozed')?`<div class="flex items-center gap-2"><span class="tag">${esc(st)}</span><button class="btn" data-d="${k}|Undo">Undo</button></div>`:`<div class="flex gap-2 items-center">${st?`<span class="tag">${esc(st)}</span>`:''}<button class="btn tl" data-d="${k}|Taken">Taken</button><button class="btn" data-d="${k}|Skipped">Skip</button><button class="btn" data-d="${k}|Snoozed">Snooze 10 min</button></div>`}</div>`}).join('')||(rows.length?'<p>No doses in this view.</p>':'<p class="text-[var(--mute)]">Nothing scheduled today. Add a medicine to create reminders.</p>')}</div>`+histSection())}
 
 /* ---- About: the company, the product today, and the long-term ambition ---- */
 /* Small deterministic random, so the illustrations look the same on every visit */
@@ -2728,7 +2981,7 @@ function render(){
  $('#banner').innerHTML=bannerHTML();
  const V={home:homeView,chat:chatView,health:healthView,vitals:vitalsView,reports:reportsView,medicines:medsView,reminders:remView,guardian:guardianView,sharing:shareView,family:soon,about:aboutView,settings:setView}[S.view]||homeView;
  const v=$('#view'),ae=document.activeElement,fk=ae&&v.contains(ae)&&(ae.id?'#'+CSS.escape(ae.id):['p','uf','mt'].map(k=>ae.dataset&&ae.dataset[k]!==undefined?`[data-${k}="${CSS.escape(ae.dataset[k])}"]`:'').find(Boolean)),fsel=fk&&typeof ae.selectionStart==='number'?[ae.selectionStart,ae.selectionEnd]:null;
- const keep=S.view==='chat'&&$('#msgs')?$('#msgs').scrollTop:null;v.innerHTML=V();
+ const keep=S.view==='chat'&&$('#msgs')?$('#msgs').scrollTop:null;v.innerHTML=V();atlasEnhance(v);
  if(fk){const n=v.querySelector(fk);if(n){n.focus({preventScroll:true});if(fsel)try{n.setSelectionRange(fsel[0],fsel[1])}catch{}}}v.style.overflow=S.view==='chat'?'hidden':'';
  if(S.view==='chat'){const m=$('#msgs');if(m){if(S.follow===false&&keep!=null)m.scrollTop=keep;else m.scrollTop=S.msgs.length||S.typing?m.scrollHeight:0;lastTop=m.scrollTop}jumpShow()}persist();alarmSync();hydrateImgs();abObserve()}
 const exportData=()=>({exported_at:new Date().toISOString(),sample:S.sample,profile:S.profile,medical_history:S.hist||[],reports:S.reports,medicines:S.meds,dose_history:S.doses,health_readings:S.vitals||[],chat:S.msgs,consent:S.consent});
@@ -2769,12 +3022,13 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='erase'){if(confirm('Erase all demo accounts stored in this browser?')){DB={users:{}};store.set(DB);toast('Demo accounts erased.');S.auth='register';render()}return}
  if(await gClick(t))return;
  if(await shClick(t))return;
+ if(atlasAction(t))return;
  if(t.dataset.window){focusRange=focusRange===7?30:7;updateFocus('[data-window]');return}
  if(t.dataset.nav)return go(t.dataset.nav);
  if(t.id==='aiallow'){S.consent.ai=true;persist();const q=S.aiAsk;S.aiAsk=null;toast('AI assistant switched on. You can switch it off in Settings.');return send(q)}
  if(t.id==='ainot'){S.aiAsk=null;return render()}
  if(t.dataset.q)return send(t.dataset.q);
- if(t.dataset.rep){S.q='';return go('reports')}
+ if(t.dataset.rep){atlasCategory='';S.q='';return go('reports')}
  if(t.dataset.ask){const r=S.reports.find(x=>x.title===t.dataset.ask);if(r&&r.scan){S.view='chat';S.chatDoc={title:r.title,doc:r.scan};S.msgs=[];S.cerr='';render();return send(DOCQ)}S.view='chat';S.useRecords=true;S.focusRid=r?r.id:null;render();return send('Please explain the results in my report titled “'+t.dataset.ask+'”.')}
  if(t.dataset.retry){S.cerr='';const l=S.msgs[S.msgs.length-1];if(l&&l.p&&l.p.incomplete){S.msgs.pop();const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u')S.msgs.pop()}return send(S.lastQ)}
  if(t.id==='newchat'){if(S.abort)S.abort.abort();S.typing=false;S.follow=true;S.msgs=[];S.cstate=null;S.cerr='';S.focusRid=null;S.ctxMap=null;S.chatDoc=null;S.chatKey=Math.random().toString(36).slice(2);S.histStatus='';S.histErr='';S.histOpen=false;return render()}
@@ -2841,7 +3095,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.dataset.vadd){if(S.cloud&&CLOUD.noVitals)return toast('Saving readings is switching on shortly.');S.vDraft=newVDraft(VK[t.dataset.vadd]?t.dataset.vadd:'');S.vErr=null;if(S.view!=='vitals')go('vitals');else render();const f=$('#vf');if(f){f.scrollIntoView({block:'start'});const i=f.querySelector(S.vDraft.kind?'[name=v]':'input[name=kind]');if(i)i.focus({preventScroll:true})}return}
  if(t.id==='vcancel'){S.vDraft=null;S.vErr=null;return render()}
  if(t.dataset.vdel){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete';return}S.vitals=(S.vitals||[]).filter(v=>String(v.id)!==t.dataset.vdel);toast('Reading deleted');return render()}
- if(t.dataset.rfocus){S.q='';go('reports');const c=document.getElementById('rx-'+t.dataset.rfocus);if(c){c.scrollIntoView({block:'start'});c.classList.add('rx-hl');setTimeout(()=>c.classList.remove('rx-hl'),1600)}return}
+ if(t.dataset.rfocus){atlasCategory='';S.q='';go('reports');const c=document.getElementById('rx-'+t.dataset.rfocus);if(c){c.scrollIntoView({block:'start'});c.classList.add('rx-hl');setTimeout(()=>c.classList.remove('rx-hl'),1600)}return}
  if(t.dataset.hq){go('chat');const i=$('#ci');if(i){i.value=t.dataset.hq;i.focus()}if(/report|record|history|prescription|medicines am I/i.test(t.dataset.hq)&&S.reports.length&&!S.useRecords)toast('Tick “Use my saved reports” below the chat so Doctine AI can see your records.');return}
  if(t.id==='tbmore'){$('#burger').click();return}
  if(t.dataset.add){S.view='reports';render();setTimeout(()=>{const f=$('#file');if(f)f.click()},60);return}
@@ -2885,7 +3139,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const id=e.targe
  if(id==='shf')return shSubmit(F);
  if(id==='shfind')return shClick({id:'shlookup',dataset:{}});
  if(id==='shdir')return shDirSearch(F,false);
- if(id==='hs'){S.q=String(F.get('hq')).trim();if(S.q)track('search_performed',{scope:'home'},'search:'+today());return go('reports')}
+ if(id==='hs'){atlasCategory='';S.q=String(F.get('hq')).trim();if(S.q)track('search_performed',{scope:'home'},'search:'+today());return go('reports')}
  if(id==='cf'){const i=$('#ci'),v=i.value;i.value='';send(v)}
  if(id==='hask'){const v=String(F.get('haq')||'').trim();if(!v)return;go('chat');send(v);return}
  if(id==='vf'){captureV();const d=S.vDraft,pr=vProblems(d);if(Object.keys(pr).length){S.vErr=pr;render();const f=$('#vf [aria-invalid=true]');if(f)f.focus();return}

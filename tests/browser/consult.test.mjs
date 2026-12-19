@@ -58,6 +58,10 @@ try {
   await snap(p, "catalog");
   await p.setViewportSize({ width: 390, height: 850 });
   await snap(p, "mobile");
+  await p.fill("#visit-filter", "zz-no-doctor-match");
+  assert.equal(await p.locator(".person:visible").count(), 0);
+  await p.fill("#visit-filter", "");
+  assert.ok(await p.locator(".person:visible").count() > 0);
   await click(p, "Request visit");
   await p.locator("textarea").fill("Synthetic question about my medication");
   assert.equal(await p.locator("input:checked").count(), 0);

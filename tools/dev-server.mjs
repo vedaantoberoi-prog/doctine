@@ -9,7 +9,9 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname;
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
 const envFile = join(root, ".env.local");
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, "utf8").split("\n")) {
@@ -21,7 +23,7 @@ if (process.env.DOCTINE_ENV === "production") { console.error("Refusing to run t
 
 const routes = new Map();
 for (const f of readdirSync(join(root, "netlify/functions")).filter((f) => f.endsWith(".mjs"))) {
-  const m = await import(join(root, "netlify/functions", f));
+  const m = await import(pathToFileURL(join(root, "netlify/functions", f)));
   routes.set(m.config.path, m.default);
 }
 /* The same response headers Netlify adds (from netlify.toml), so local and test runs match the deployed site. */
@@ -58,7 +60,7 @@ export function startDevServer(port = Number(process.env.PORT) || 8888) {
       }
       if (url.pathname.startsWith("/api/")) { res.writeHead(404, { "content-type": "application/json" }); res.end('{"error":"not_found"}'); return; }
       let p = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
-      if (p.endsWith("/")) p += "index.html";
+      if (p.endsWith("/")||p.endsWith("\\")) p += "index.html";
       const file = join(root, "public", p);
       if (!file.startsWith(join(root, "public")) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); res.end("Not found"); return; }
       res.writeHead(200, { ...headersFor(url.pathname), "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
@@ -71,7 +73,7 @@ export function startDevServer(port = Number(process.env.PORT) || 8888) {
   return new Promise((ok) => server.listen(port, "127.0.0.1", () => ok(server)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const s = await startDevServer();
   console.log(`Doctine dev server: http://localhost:${s.address().port}  (functions: ${[...routes.keys()].join(", ")})`);
   if (!process.env.ANTHROPIC_API_KEY) console.log("Note: ANTHROPIC_API_KEY is not set, so the assistant will report that it isn't configured.");

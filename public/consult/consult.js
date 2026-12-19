@@ -128,7 +128,7 @@ function visitCard(v) {
     if (!doctor && status === "ACCEPTED") controls = action("agree", "Agree to time and mode", true);
     if (status === "SCHEDULED") {
       if (v.ended) label = "Visit window ended";
-      if (!doctor && !paid && !v.ended && (!payment || payment === "pending")) controls = action("checkout", "Pay " + money(v.fee), true);
+      if (!doctor && !paid && !v.ended && (!payment || payment === "pending")) controls = action("checkout", (data.simulation ? "Simulate payment of " : "Pay ") + money(v.fee), true);
       if (!doctor && v.hasCheckout && payment === "pending") controls += action("verify", "Check payment");
       if (v.open)
         controls +=
@@ -178,7 +178,7 @@ async function refresh() {
   const next = await api("list");
   data = next;
   specialty = Object.hasOwn(data.fees, specialty) ? specialty : Object.keys(data.fees)[0];
-  $("#test").textContent = data.test ? "Test mode · No real payments" : "";
+  $("#test").textContent = data.simulation ? "Staging · Simulated payments only. Use fictional records only." : data.test ? "Test mode · No real payments" : "";
   selected = thread = null;
   render();
 }
@@ -257,7 +257,9 @@ app.addEventListener("click", (e) => {
       )
     )
       return;
-    const r = await api(action, action === "availability" ? { enabled: !data.accepting } : { id });
+    const simulate = action === "checkout" && data.simulation;
+    if (simulate && !confirm("Simulate a successful payment for this test appointment? No money will be charged.")) return;
+    const r = await api(action, action === "availability" ? { enabled: !data.accepting } : { id, confirmSimulation: !!simulate });
     if (r.url) {
       location.assign(r.url);
       return;

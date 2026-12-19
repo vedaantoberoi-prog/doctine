@@ -35,3 +35,7 @@ where b.state='refund_due'
       (not private.visit_active(v) or v.scheduled_for+interval '30 minutes'<now()))))
 order by b.updated_at;
 ```
+
+### Isolated staging checkout
+
+Only the separate staging ZIP embeds a simulated payment provider. It requires the exact doctine-staging.pages.dev origin, staging environment, staging Supabase URL, all four consultation switches on, no Stripe credentials and no CONSULTATIONS_ENABLED override. The production bundle excludes the simulator and the build checks this. The patient must explicitly confirm a simulated payment. A separate simulated payment reference is recorded in the staging database. No external transaction or money movement occurs. Example fees are ₹450, ₹700, ₹600 and ₹800 for general practice, gynaecology, dermatology and psychiatry. Keep test data fictional. To disable, switch off consultation_requests. Set CONSULTATIONS_ENABLED=false to disable the simulator independently. Use the Stripe configuration above for an actual provider test. Calls require a separate Daily key.

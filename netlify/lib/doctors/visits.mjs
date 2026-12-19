@@ -15,7 +15,9 @@ export function pricing(env) {
   }
   return fees;
 }
-export function ready(env, st) {
+export function ready(env, st, testCheckout) {
+  if (testCheckout) return st.source === "database" && !st.maintenance.on &&
+    ["doctor_onboarding", "doctor_directory", "record_sharing", "consultation_requests"].every(k => st.flags[k] === true);
   if (
     env.DOCTINE_ENV === "staging" &&
     (env.VISIT_ORIGIN !== "https://doctine-staging.pages.dev" ||

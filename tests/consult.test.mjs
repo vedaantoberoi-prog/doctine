@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
+import { stagingCheckout } from "../tools/staging-checkout.mjs";
 import { ready } from "../netlify/lib/doctors/visits.mjs";
 import { act, db, people, patient, doctor, other, env, invoke, sessions, calls, pay } from "./visit-fixture.mjs";
 try {
@@ -18,6 +19,14 @@ try {
   assert.equal(ready({ ...staging, SUPABASE_URL: "https://another.invalid" }, st), false);
   assert.equal(ready({ ...staging, VISIT_ORIGIN: "https://app.doctine.com" }, st), false);
   assert.equal(ready({ ...staging, STRIPE_SECRET_KEY: "sk_live_" + "fixture", VISIT_LIVE_PAYMENTS: "true" }, st), false);
+  const demoEnv={DOCTINE_ENV:"staging", SUPABASE_URL:staging.SUPABASE_URL};
+  const demoUrl=new URL(staging.VISIT_ORIGIN);
+  const simulator=stagingCheckout(demoUrl,demoEnv);
+  assert.equal(ready(demoEnv,st,simulator),true);
+  assert.equal(stagingCheckout(new URL("https://app.doctine.com"),demoEnv),undefined);
+  for(const change of [{DOCTINE_ENV:"production"},{STRIPE_SECRET_KEY:"configured"},{CONSULTATIONS_ENABLED:"false"},{SUPABASE_URL:"https://another.invalid"}]){
+    assert.equal(stagingCheckout(demoUrl,{...demoEnv,...change}),undefined);
+  }
   const list = () => act(patient, "list");
   await act("anonymous", "list", {}, 401);
   const catalog = await list();

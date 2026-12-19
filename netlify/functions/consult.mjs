@@ -29,7 +29,8 @@ export default async function handler(req, context, { env = process.env, fetchIm
       return unavailable();
     } // Ask Stripe to retry, even when patient-facing switches are off.
   }
-  if (!ready(env, await getSettings(opts))) return unavailable();
+  const testCheckout = context?.testCheckout;
+  if (!ready(env, await getSettings(opts), testCheckout)) return unavailable();
   const actor = await verifiedUser((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""), opts);
   if (!actor) return json({ error: "unauthorized" }, 401);
   const parsed = await readJson(req, 12000);
@@ -39,7 +40,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
   const rate = await checkRate(req, context, ["list", "thread"].includes(action) ? "visitread" : "visit", opts);
   if (!rate.allowed) return refused(rate, { error: rate.error, retry_after: rate.retryAfter });
   const visit = (op, p) => rpc("visit_api", { actor, op, p });
-  const fees = pricing(env);
+  const fees = testCheckout?.fees || pricing(env);
   try {
     if (action === "list") {
       const data = await visit(action, {});
@@ -48,7 +49,7 @@ export default async function handler(req, context, { env = process.env, fetchIm
         d.specialties = d.specialties.filter((s) => Object.hasOwn(fees, s));
       }
       data.doctors = data.doctors.filter((d) => d.modes.length && d.specialties.length);
-      return json({ ...data, fees, scopes: SCOPES, test: env.STRIPE_SECRET_KEY.startsWith("sk_test_") });
+      return json({ ...data, fees, scopes: SCOPES, simulation: !!testCheckout, test: !!testCheckout || env.STRIPE_SECRET_KEY.startsWith("sk_test_") });
     }
     if (action === "availability" && typeof b.enabled === "boolean")
       return json(await visit(action, { enabled: b.enabled }));
@@ -74,7 +75,11 @@ export default async function handler(req, context, { env = process.env, fetchIm
       );
     }
     if (!isId(id)) return invalid();
-    if (action === "checkout") return json(await checkout(id, visit, env, fetchImpl));
+    if (action === "checkout") {
+      if (testCheckout) return b.confirmSimulation === true ? json(await testCheckout.pay(id, visit, rpc)) : invalid();
+      return json(await checkout(id, visit, env, fetchImpl));
+    }
+    if (action === "verify" && testCheckout) return invalid();
     if (action === "verify") return json(await reconcile((await visit(action, { id })).session, rpc, env, fetchImpl, id));
     if (action === "call") return json(await room(id, visit, env, fetchImpl));
     if (action === "offer" && typeof b.time === "string" && Number.isFinite(Date.parse(b.time)))

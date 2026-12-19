@@ -1,11 +1,11 @@
 
 'use strict'
 // Receives decoded grayscale samples only. Never accept a model URL or POST pixels.
-importScripts('ort.wasm.min.js')
-ort.env.wasm.numThreads=1
-ort.env.wasm.proxy=false
-ort.env.wasm.wasmPaths=new URL('./',self.location.href).href
 async function load(){
+ importScripts('ort.wasm.min.js')
+ ort.env.wasm.numThreads=1
+ ort.env.wasm.proxy=false
+ ort.env.wasm.wasmPaths=new URL('./',self.location.href).href
  const bytes=new Uint8Array(38817565)
  await Promise.all([0,1].map(async i=>{
   const response=await fetch(`cx${i}.bin`,{credentials:'omit',redirect:'error'})

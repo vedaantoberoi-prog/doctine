@@ -93,7 +93,7 @@ function profile(){
  <div class="bm-imaging">${['Tomography','Radiography'].map((l,i)=>{
  const re=i?/\b(x[- ]?ray|radiograph\w*)\b/i:/\b(ct|tomography)\b/i;
  const docs=S.reports.filter(r=>re.test(r.title));
- return `<button data-bm="scans" data-arg="${i}">${l}<span class="bm-stack">${[0,1,2].map(j=>`<i style="--j:${j}"></i>`).join('')}</span><small>${docs.length?docs.length+' records':'+ Add'}</small></button>`}).join('')}</div></aside>`;
+ return `<button data-bm="scans" data-arg="${i}">${l}<span class="bm-stack">${[0,1,2].map(j=>`<i style="--j:${j}"></i>`).join('')}</span><small>${docs.length?docs.length+(docs.length===1?' record':' records'):'+ Add'}</small></button>`}).join('')}</div></aside>`;
 }
 function timeline(){
  const reports=[...S.reports].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
@@ -198,7 +198,7 @@ function act(t){
   d.querySelector('button').onclick=()=>d.close();
   d.addEventListener('close',()=>d.remove(),{once:true});
   document.body.append(d);d.showModal();
-  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{source:t.dataset.source,readings,series,dots,result,motion:atlasMotion,record:id=>{
+  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{profile:profile().replace('<aside','<div').replace('</aside>','</div>'),navigate:key=>go(key),studio:t.dataset.studio==='1',source:t.dataset.source,readings,series,dots,result,motion:atlasMotion,record:id=>{
    atlasCategory='';S.q='';go('reports');const row=document.getElementById('rx-'+id);if(row){row.classList.add('rx-hl');row.scrollIntoView({block:'start'})}
   }})}).catch(()=>{d.close();toast('Unable to load the 3D viewer. Please retry.')});
   return;
@@ -212,6 +212,7 @@ function act(t){
  return show('Aortic valve',`<p>Flow, pressure and rhythm are copied from a report. The body illustration does not measure them.</p>${valve().replace('data-bm="valve"','data-bm="entry" data-arg="Aortic valve"')}<button class="bm-main" data-bm="entry" data-arg="Aortic valve">+ Enter echo findings</button>${reports.map(x=>`<button class="bm-record" data-rfocus="${esc(x.id)}">${stamp(x.date)} · ${esc(x.title)} ↗</button>`).join('')}`);
  }
  if(action==='scans'){
+  t.closest('#ax-dialog')?.close();
  const re=arg==='1'?/\b(x[- ]?ray|radiograph\w*)\b/i:/\b(ct|tomography)\b/i;
  const docs=S.reports.filter(r=>re.test(r.title));
  return show(arg==='1'?'Radiography':'Tomography',`<p>Records with ${arg==='1'?'X-ray or radiography':'CT or tomography'} in the title.</p>${docs.map(x=>`<button class="bm-record" data-rfocus="${esc(x.id)}">${stamp(x.date)} · ${esc(x.title)} ↗</button>`).join('')||'<p>No matching records yet.</p>'}<button class="bm-main" data-add="1">+ Upload report</button>`);

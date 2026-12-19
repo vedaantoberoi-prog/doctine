@@ -3242,13 +3242,17 @@ const openSampleLink=()=>{if(!SAMPLE_LINK)return;try{const q=new URLSearchParams
   const demo=sampleData();
   const showMap=new URLSearchParams(location.search).get('map')==='1';
   if(showMap)demo.reports.unshift(
+   ...(new URLSearchParams(location.search).get('studio')==='1'?[{id:714,title:'X-ray · Shoulder',cat:'Imaging',date:'2026-10-11',lab:'Sample Clinic',fields:{'3D · Right clavicle':'Follow-up after repair of the right clavicle.'}}]:[]),
    {id:710,title:'X-ray · Follow-up',cat:'Imaging',date:'2026-09-15',lab:'Sample Clinic',fields:{'3D · Left tibia':'Plate and screws along the left tibia.','Impression · p1':'No acute fracture of the left tibia.'}},
    {id:711,title:'CT · Abdomen',cat:'Imaging',date:'2026-08-05',lab:'Sample Clinic',fields:{'Findings · p1':'Right kidney cyst.','Impression · p1':'Liver normal in appearance.'}},
    {id:712,title:'MRI · Cardiac',cat:'Imaging',date:'2026-07-26',lab:'Sample Clinic',fields:{'Findings · p1':'Heart size within normal limits.'}},
    {id:713,title:'Liver panel',cat:'Lab report',date:'2026-07-11',lab:'Sample Labs',fields:{ALT:'61 U/L (ref 7–56) · marked high on the report'}})
   enter(null,demo,true)
   if(S.sample&&new URLSearchParams(location.search).get('scans')==='1')document.querySelector('[data-bm=dicom]')?.click()
-  else if(showMap&&S.sample)document.querySelector('.ax-launch')?.click()
+  else if(showMap&&S.sample){
+   const b=document.querySelector('.ax-launch')
+   if(b){if(new URLSearchParams(location.search).get('studio')==='1')b.dataset.studio='1';b.click()}
+  }
  }};
 initCloud().catch(()=>false).then(on=>{CLOUD_PENDING=false;if(!on&&NATIVE){S.email=null;S.sample=false;S.guest=false;S.auth='noserver';return render()}if(on&&S.email&&!S.cloud&&!S.sample&&!S.guest){DB.session=null;store.set(DB);S={...S,...blank(''),email:null,auth:'login'};render()}else if(!S.email&&!S.sample&&!S.guest)render();openSampleLink()});
 /* Buttons on a dose notification. When the phone opens Doctine fresh from one, the press arrives before the account has

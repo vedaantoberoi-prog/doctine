@@ -120,8 +120,26 @@ export function studio(scene,meshes){
   }
  }
 
+
+ // Batch atlas triangle edges in patient-space reference coordinates.
+ const lines=[]
+ for(const m of meshes.filter(m=>m.userData.layer===0&&m.position.y>850)){
+  const g=m.geometry,idx=g.index.array,pos=g.attributes.position
+  const stride=3*Math.max(1,Math.ceil(idx.length/3600))
+  for(let i=0;i<idx.length;i+=stride){
+   for(const j of [idx[i],idx[i+1],idx[i+1],idx[i+2]]){
+    lines.push(m.position.x+pos.getX(j),m.position.y+pos.getY(j),m.position.z+pos.getZ(j))
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(lines,3))
+ const wire=new T.LineSegments(g,new T.LineBasicMaterial({color:0xf7fffa,blending:T.AdditiveBlending,opacity:.062,transparent:true,depthWrite:false}))
+ scene.add(wire)
+
  function show(next){
-  branches.visible=['heart','pacemaker','flow','organ'].includes(next)
+  wire.visible=next==='mesh'
+  branches.visible=['heart','pacemaker','flow','organ','mesh'].includes(next)
 
   arteries.visible=next==='flow'||next==='arteries'
   veins.visible=next==='flow'||next==='veins'

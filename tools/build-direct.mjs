@@ -38,6 +38,7 @@ if (process.argv.includes("--staging")) {
     "--main-fields=module,main", "--external:node:*", "--define:DOCTINE_TEST_BUILD=true", "--outfile=" + st + "/_worker.js", "--log-level=warning"]);
   if (readFileSync(out + "/_worker.js","utf8").includes("simulation_payment_") ||
       !readFileSync(st + "/_worker.js","utf8").includes("simulation_payment_")) throw Error("Staging checkout isolation failed");
+  sh(process.execPath, ["tests/staging-providers.test.mjs"]);
   const h = readFileSync(st + "/_headers", "utf8").split(PROD_DB).join(STAGING_DB);
   if (h.includes("ggqctflfwpfkemgehizq") || !h.includes(STAGING_DB)) { console.error("build-direct: staging headers still name the production database"); process.exit(1); }
   writeFileSync(st + "/_headers", h);

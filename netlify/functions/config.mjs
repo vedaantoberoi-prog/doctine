@@ -32,9 +32,17 @@ export default async (_request, context) => {
   // Only whether an AI model is switched on, so the app can say so up front. Never the key itself.
   // Platform switches, maintenance and live announcements set in the admin console (safe defaults if unavailable).
   const st = await getSettings();
+  const visits = context?.visitSettings ? { ...process.env, ...context.visitSettings } : process.env;
+  const consultations = ready(visits, st, context?.testCheckout);
+  const stagingInfo = env === "staging" && context?.visitSettings ? {
+    stagingConsultations: {
+      checkout: !consultations ? "disabled" : context.testCheckout ? "simulation" : "stripe_test",
+      calls: consultations && visits.DAILY_API_KEY ? "daily" : "disabled",
+    },
+  } : {};
   const aiAvailable = Boolean(process.env.ANTHROPIC_API_KEY) && st.flags.ai_assistant === true;
   return json({ supabaseUrl: url.replace(/\/$/, ""), supabaseAnonKey: anon, accounts: "supabase", environment: env, googleSignIn, aiAvailable,
-    features: ready(process.env, st, context?.testCheckout) ? { ...st.flags, consultations:true } : st.flags, maintenance: st.maintenance, announcements: st.announcements, whatsNew: st.whatsNew || [], settingsSource: st.source });
+    ...stagingInfo, features: consultations ? { ...st.flags, consultations:true } : st.flags, maintenance: st.maintenance, announcements: st.announcements, whatsNew: st.whatsNew || [], settingsSource: st.source });
 };
 
 export const config = { path: "/api/config" };

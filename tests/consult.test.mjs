@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
-import { stagingCheckout } from "../tools/staging-checkout.mjs";
+import { stagingCheckout, stagingSettings } from "../tools/staging-checkout.mjs";
 import { ready } from "../netlify/lib/doctors/visits.mjs";
 import { act, db, people, patient, doctor, other, env, invoke, sessions, calls, pay } from "./visit-fixture.mjs";
 try {
@@ -27,6 +27,20 @@ try {
   for(const change of [{DOCTINE_ENV:"production"},{STRIPE_SECRET_KEY:"configured"},{CONSULTATIONS_ENABLED:"false"},{SUPABASE_URL:"https://another.invalid"}]){
     assert.equal(stagingCheckout(demoUrl,{...demoEnv,...change}),undefined);
   }
+  const configured = { ...demoEnv, STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: "whsec_" + "example", DAILY_API_KEY: env.DAILY_API_KEY };
+  const resolved = (input, url = demoUrl) => ({ ...input, ...stagingSettings(url, input) });
+  assert.equal(stagingCheckout(demoUrl, configured), undefined);
+  assert.equal(ready(resolved(configured), st), true);
+  assert.equal(resolved(configured).VISIT_INR_GP, "450");
+  assert.equal(resolved({ ...configured, VISIT_INR_GYN: "720" }).VISIT_INR_GYN, "720");
+  assert.equal(ready(resolved(configured, new URL("https://app.doctine.com")), st), false);
+  assert.equal(ready(resolved(configured), { ...st, maintenance: { on: true } }), false);
+  for (const patch of [{ CONSULTATIONS_ENABLED: "false" }, { STRIPE_SECRET_KEY: "sk_live_" + "example" },
+    { STRIPE_WEBHOOK_SECRET: undefined }, { VISIT_LIVE_PAYMENTS: "true" }, { SUPABASE_URL: "https://another.invalid" }]) {
+    assert.equal(ready(resolved({ ...configured, ...patch }), st), false);
+  }
+  assert.equal(resolved({ ...demoEnv, DAILY_API_KEY: "example" }).DAILY_API_KEY, "");
   const list = () => act(patient, "list");
   await act("anonymous", "list", {}, 401);
   const catalog = await list();
@@ -138,6 +152,12 @@ try {
   await act(doctor, "call", { id });
   assert.equal(calls.at(-1).properties.room_name, calls.at(-2).properties.room_name);
   assert.equal(calls[1].privacy, "private");
+  for (const { properties: props } of calls.slice(-2)) {
+    assert.equal(props.canAdmin, undefined);
+    assert.equal(props.permissions.canAdmin, false);
+    assert(props.start_video_off && props.start_audio_off && props.enable_prejoin_ui);
+    assert(!props.is_owner && !props.enable_recording_ui && !props.enable_live_captions_ui);
+  }
   await db.query("update private.record_shares set revoked_at=now() where id=$1", [share]);
   await act(doctor, "thread", { id, after: 0 }, 403);
   await act(patient, "call", { id }, 403);

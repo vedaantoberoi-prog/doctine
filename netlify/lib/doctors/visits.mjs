@@ -176,12 +176,14 @@ export async function room(id, visit, env, fetchImpl) {
   if (
     room.privacy !== "private" ||
     room.name !== name ||
-    url.protocol !== "https:" ||
+    url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
     !url.hostname.endsWith(".daily.co") ||
     url.pathname !== "/" + name ||
     room.config?.exp !== info.ends ||
     !room.config.eject_at_room_exp ||
-    room.config.max_participants !== 2
+    room.config.max_participants !== 2 ||
+    room.config.enable_knocking || room.config.enable_chat || room.config.enable_screenshare ||
+    room.config.enable_recording || room.config.enable_transcription_storage
   )
     throw Error("room mismatch");
   await visit("call", { id });
@@ -192,11 +194,18 @@ export async function room(id, visit, env, fetchImpl) {
       eject_at_token_exp: true,
       is_owner: false,
       user_name: info.doctor ? "Doctor" : "Patient",
-      permissions: { canSend: info.mode === "audio" ? ["audio"] : ["audio", "video"] },
+      start_audio_off: true,
+      start_video_off: true,
+      enable_prejoin_ui: true,
+      enable_recording_ui: false,
+      enable_live_captions_ui: false,
+      permissions: { canAdmin: false, canSend: info.mode === "audio" ? ["audio"] : ["audio", "video"] },
     },
   });
   const value = token.ok && (await token.json()).token;
-  if (!value) throw Error("call provider");
+  if (typeof value !== "string" || !value) throw Error("call provider");
+  // Consent, verification and payment may change during the token request.
+  await visit("call", { id });
   url.searchParams.set("t", value);
   return { url: url.href };
 }

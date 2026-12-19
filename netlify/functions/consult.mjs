@@ -13,6 +13,7 @@ const valid = (x, min, max) => typeof x === "string" && x.trim().length >= min &
 
 export default async function handler(req, context, { env = process.env, fetchImpl = fetch } = {}) {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (context?.visitSettings) env = { ...env, ...context.visitSettings };
   const opts = { env, fetchImpl },
     rpc = rpcClient(opts);
   if (!rpc) return unavailable();

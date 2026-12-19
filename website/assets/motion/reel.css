@@ -1,0 +1,36 @@
+.reel{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--subject,50%) 47%;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
+.reel.playing{opacity:1}
+.vista .reel,.world .reel{z-index:-2}
+#main .film-control{display:grid;place-items:center;position:absolute;z-index:5;right:clamp(1rem,4vw,4rem);top:1.6rem;width:44px;height:44px;border-radius:50%;border:1px solid #ffffffa8;background:#101c2b94;color:white;cursor:pointer;padding:0}
+#main .film-control:hover{background:#101c2b}
+#main .film-control:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#main .film-control:before{content:"";width:10px;height:14px;box-sizing:border-box;border-inline:3px solid}
+#main .film-control.stopped:before{border:7px solid transparent;border-left:11px solid white;width:0;translate:5px}
+#main .film-control[hidden],.reel[hidden]{display:none}
+#main .vista,#main .cinema .panorama{min-height:100svh}
+#main .interlude.wrap>div{height:100svh;position:relative}
+#main .interlude.wrap img{object-position:center;animation:none}
+#main .cinema #Everyday .photo{background-position:50% 50%;transform-origin:center}
+#main .cinema .panorama .inscription{max-width:65rem}
+@media(prefers-reduced-motion:no-preference){
+ @supports(animation-timeline:view()){
+  #main .interlude.wrap img{animation:film-pass linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+  @keyframes film-pass{from{transform:scale(1.22) translateY(-7%)}to{transform:scale(1.1) translateY(4%)}}
+ }
+}
+@media(prefers-reduced-motion:reduce){.reel{display:none}}
+.endpaper.interlude.wrap{width:100%;max-width:none;padding:0;margin:0}
+.endpaper.interlude.wrap>div{height:100svh;border-radius:0;max-width:none}
+.endpaper.interlude.wrap>div{width:100%;aspect-ratio:auto;overflow:clip}
+#main .horizon .story .crumbs,#main .vista .crumbs{max-width:calc(100% - 3.75rem)}
+/* Match the optical centre of the water to the WebGL camera at each aspect ratio. */
+.world[data-world]{overflow:hidden;background:#031725}
+.world[data-world]::before,.world[data-world] .reel{position:absolute;inset:0 auto auto 0;width:140%;height:100%;object-position:50% 50%}
+.world[data-world]::before{content:"";z-index:-3;background:center/cover no-repeat url(/assets/field/94.webp)}
+#main .cinema .vault:not(.live){background:center/cover url(/assets/field/50.webp)}
+@media(max-aspect-ratio:23/20){
+ .world[data-world]::before,.world[data-world] .reel{width:100%;height:62%;mask-image:linear-gradient(to bottom,#000,#000 68%,#000e 77%,#0009 86%,#0003 94%,transparent)}
+}
+@media(max-aspect-ratio:9/10){
+ .world[data-world]::before,.world[data-world] .reel{height:51%}
+}

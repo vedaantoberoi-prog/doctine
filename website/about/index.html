@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=44da16ba81">
+<link rel="stylesheet" href="/assets/site.css?v=51c7d37b30">
 <link rel="canonical" href="https://doctine.com/about/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
@@ -21,6 +21,9 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Doctine: your health information, brought together.">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/assets/field/film.css">
+<link rel="stylesheet" href="/assets/motion/reel.css">
+<script defer src="/assets/motion/reel.js"></script>
 <script type="application/ld+json" data-gen="crumbs">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://doctine.com/about/#page","url":"https://doctine.com/about/","name":"About · Doctine","description":"Why Doctine exists, what it does today, and the connected health information platform it is building towards.","inLanguage":"en-IN","isPartOf":{"@id":"https://doctine.com/#site"},"publisher":{"@id":"https://doctine.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://doctine.com/"},{"@type":"ListItem","position":2,"name":"About","item":"https://doctine.com/about/"}]}]}</script>
 </head>
 <body>
@@ -120,14 +123,16 @@
 
 <main id="main">
 
-  <section class="page-hero scene" aria-labelledby="page-title">
-    <div class="wrap">
-      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">About</span></li></ol></nav>
+  <section class="opening about" aria-labelledby="page-title"><div class="wrap stage horizon" style="--subject:53%"><div class="story"><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">About</span></li></ol></nav>
         <p class="eyebrow">About Doctine</p>
-        <h1 class="display" id="page-title">Healthcare should remember you.</h1>
-        <p class="lede">A person’s health history is scattered across hospitals, laboratories, prescriptions and memory. Doctine is building one record that stays with the person, and the connections that make it useful.</p>
-    </div>
-  </section>
+        <h1 class="display" id="page-title">Healthcare should remember you.</h1></div><div class="visual-story motif-river">
+        <div class="still-frame"><img src="/assets/field/113.webp" alt="" fetchpriority="high" ></div>
+        <div class="study" id="study" aria-hidden="true" inert><div class="archive-photo" aria-hidden="true"></div></div>
+        <button class="study-switch" type="button" aria-controls="study" aria-expanded="false" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>View archive</span></button>
+      </div><div class="story-tail">
+        <p class="lede">A person’s health history is scattered across hospitals, laboratories, prescriptions and memory. Doctine is building one record that stays with the person, and the connections that make it useful.</p></div></div></section>
+<nav class="branch wrap" aria-label="Explore further"><a href="/about/vision/">Our mission</a><a href="#team">Meet the founders</a></nav>
+
 
   <section class="section"><div class="wrap split">
     <div><h2>Why Doctine exists</h2></div>
@@ -138,18 +143,19 @@
     </div>
   </div></section>
 
+  <div class="interlude wrap" aria-hidden="true"><div><img src="/assets/field/77.webp" width="760" height="504" alt="" loading="lazy"></div></div>
   <section class="section" aria-labelledby="horizons-title">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Direction</p>
-        <h2 id="horizons-title">Today, next, and later.</h2>
+        <h2 id="horizons-title">Three parts of our work.</h2>
       </div>
       <div class="horizons">
-        <div class="horizon"><span class="when">Today</span><h3>Understand your health.</h3><p>Organise your history, understand your reports, and ask questions that use your own record.</p>
+        <div class="horizon"><span class="when">Records</span><h3>Understand your health.</h3><p>Organise your history, understand your reports, and ask questions that use your own record.</p>
           <ul><li>Personal health record</li><li>Doctine AI</li></ul><a class="more" href="/platform/">The platform</a></div>
-        <div class="horizon"><span class="when">Next</span><h3>Connect your care.</h3><p>Verified doctors who see what you share, consultations, and notes that return to your record.</p>
+        <div class="horizon"><span class="when">Care</span><h3>Connect your care.</h3><p>Verified doctors who see what you share, consultations, and notes that return to your record.</p>
           <ul><li>Verified doctors <span class="status dev" data-cap="doctor-network">In development</span></li><li>Consultations <span class="status later" data-cap="consultations">Planned</span></li></ul><a class="more" href="/connected-care/">Connected care</a></div>
-        <div class="horizon"><span class="when">Later</span><h3>Advance health intelligence.</h3><p>Research into longitudinal patterns, prevention and genomic information, held to a clinical standard.</p>
+        <div class="horizon"><span class="when">Research</span><h3>Advance health intelligence.</h3><p>Research into longitudinal patterns, prevention and genomic information, held to a clinical standard.</p>
           <ul><li>Preventive health <span class="status research" data-cap="longitudinal">Research direction</span></li><li>Genomic research <span class="status research" data-cap="genomics">Research direction</span></li></ul><a class="more" href="/research/">Research directions</a></div>
       </div>
     </div>
@@ -306,6 +312,6 @@
     m.querySelectorAll('.panel a').forEach((a) => a.addEventListener('click', () => { m.open = false; }));
   });
 </script>
-<script src="/assets/site.js?v=81c796cd83" defer></script>
+<script src="/assets/site.js?v=1d3a76ce58" defer></script>
 </body>
 </html>

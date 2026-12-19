@@ -1,0 +1,57 @@
+/* Large photographic openings. Content and controls stay in the document flow. */
+#main :is(.opening,.article-head):has(.horizon){padding:0;overflow:clip;background:var(--ivory);color:var(--navy)}
+#main .horizon.wrap{max-width:none;width:100%;padding:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:0;isolation:isolate}
+#main .horizon .visual-story{grid-area:1/1;align-self:stretch;min-height:calc(100svh - 4.25rem);width:100%;height:auto;margin:0;border-radius:0;background:#162831}
+#main .horizon .story{grid-area:1/1;display:flex;flex-direction:column;align-items:flex-start;justify-content:end;align-self:stretch;padding:clamp(1.5rem,4vw,4rem) 6vw max(8svh,5.7rem);pointer-events:none;z-index:2}
+#main .horizon .story .crumbs{margin:0 0 auto;padding-bottom:5.8rem;pointer-events:auto}
+#main .horizon .story :is(.crumbs,.crumbs *,h1,.eyebrow,p),#main .vista :is(.crumbs,.crumbs *,h1,.eyebrow,p){color:white;text-shadow:0 2px 22px #10243555}
+#main .horizon .story :is(.crumbs li+li):before,#main .vista .crumbs li+li:before{color:#e5eee7}
+#main .horizon .story h1,#main .vista h1{font:400 clamp(3.7rem,6.65vw,8.5rem)/1.01 var(--serif);letter-spacing:-.052em;max-width:min(16ch,83%);text-wrap:balance;margin:0}
+#main .horizon .story .eyebrow{margin:0 0 1.45rem;font:650 .79rem/1.5 var(--sans);letter-spacing:.14em;text-transform:uppercase}
+#main .horizon .story-tail{grid-area:2/1;max-width:var(--max);width:88%;margin:auto;padding:clamp(2rem,5vw,5rem) 0;color:var(--navy)}
+#main .horizon .story-tail :is(p,.lede,.page-q){color:var(--navy);max-width:52rem}
+#main .horizon .story-tail .lede{font:400 clamp(1.55rem,2.65vw,2.85rem)/1.19 var(--serif);letter-spacing:-.024em;margin-top:0}
+#main .horizon .story-tail a:not(.btn){color:var(--sage-deep)}
+#main .horizon .still-frame{animation:none}
+#main .horizon .still-frame img{object-position:var(--subject) 47%;filter:saturate(.84);scale:1}
+#main .horizon .still-frame:after,#main .vista:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#071924db,#081826ab 16%,#0b1f2970 35%,#112a321c 60%,#0d26342b 76%,#07182994 100%),linear-gradient(90deg,#08192386,#0e202b52 27%,#0b232623 55%,transparent 85%);pointer-events:none}
+#main .horizon .study-switch{right:5vw;bottom:6svh;background:var(--ivory);color:var(--navy);border:0;z-index:4}
+#main .horizon .study-switch:hover{background:#d1e6dd}
+#main .horizon .study{background:var(--ivory);overflow:clip}
+#main .horizon .study:has(.strand-art){background:var(--navy)}
+#main .horizon .study>*{max-width:min(80vw,78svh);width:100%;max-height:74svh}
+#main .horizon .study .product-orbit{width:min(80%,31rem)}
+#main .horizon:has(.show-study) .story{visibility:hidden;opacity:0}
+#main .interlude.wrap{width:100%;max-width:none;padding:0;margin:0}
+#main .interlude.wrap>div{border-radius:0;max-width:none;height:72svh;aspect-ratio:auto}
+#main .vista{position:relative;isolation:isolate;display:grid;align-items:end;min-height:70svh;background:#172934 var(--field) center/cover no-repeat;padding:4rem 0}
+#main .vista:before{z-index:-1}
+#main .vista .wrap{width:88%;padding:0;display:block}
+#main .vista h1{margin-bottom:1rem}
+@media(max-width:760px){
+ #main .horizon .story h1,#main .vista h1{max-width:100%;font-size:clamp(2.55rem,11.2vw,4.75rem)}
+ #main .horizon .story{padding:1.7rem 6vw 7.5rem}
+ #main .horizon .story .eyebrow{font-size:.72rem;margin-bottom:1.1rem}
+ #main .horizon .story .crumbs{padding-bottom:8rem}
+ #main .horizon .study-switch{left:6vw;right:auto;bottom:2.4rem}
+ #main .horizon .still-frame:after{background:linear-gradient(0deg,#071923ec,#071923c7 22%,#0719238a 45%,#07192327 66%,#0719231c 75%,#071923b8)}
+ #main .interlude.wrap>div{height:54svh}
+}
+@media(prefers-reduced-motion:no-preference){
+ #main .horizon .story{transition:opacity .38s,visibility .38s}
+ #main .horizon .still-frame{animation:focus-photo 1.7s cubic-bezier(.19,.7,.25,1) both}
+ @keyframes focus-photo{from{transform:scale(1.105);opacity:.4}to{transform:scale(1);opacity:1}}
+ #main .horizon .study>*{transition:scale 1.1s cubic-bezier(.22,.69,.2,1)}
+ #main .horizon .visual-story:not(.show-study) .study>*{scale:.8}
+ @supports(animation-timeline:view()){
+  #main .horizon .still-frame img{animation:passage linear both;animation-timeline:view();animation-range:exit 0% exit 100%}
+  @keyframes passage{from{transform:scale(1.04)}to{transform:translateY(12%) scale(1.27)}}
+ }
+}
+#main .horizon .story-tail .page-q strong{color:var(--navy)}
+#main .horizon .story-tail .actions .btn{background:var(--navy);color:var(--ivory)}
+#main .horizon .story-tail .actions .btn.ghost{background:transparent;color:var(--navy);border-color:var(--sage-deep)}
+#main .horizon .story-tail .actions .btn:hover{background:var(--sage-deep);color:white}
+@media(min-width:761px) and (max-width:1100px),(min-width:1101px) and (min-height:1150px){
+ #main .horizon .story{padding-bottom:calc(6svh + 4.5rem)}
+}

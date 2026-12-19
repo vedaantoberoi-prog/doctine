@@ -12,7 +12,7 @@
  *  - Sitemap: website/sitemap.xml lists every page except the 404 page and the sample-records redirect.
  *  - Asset fingerprints: pages link /assets/site.css?v=<first 10 hex of its SHA-256> (and fonts.css, site.js, the 3D
  *    bundle), so a changed file gets a new address at once and an unchanged one stays cached.
- * The zip leaves out dotfiles, README.md and the partials.
+ * The zip leaves out dotfiles (except .well-known/security.txt), README.md and the partials.
  */
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -104,4 +104,6 @@ if (check) {
 }
 mkdirSync(join(root, "dist"), { recursive: true }); rmSync(join(root, "dist/doctine-website.zip"), { force: true });
 execFileSync("zip", ["-qr", "../dist/doctine-website.zip", ".", "-x", ".*", "-x", "README.md", "-x", "_partials/*"], { cwd: site, stdio: "inherit" });
+// Dotfiles stay out, except the security contact, which must be served at /.well-known/security.txt.
+execFileSync("zip", ["-q", "../dist/doctine-website.zip", ".well-known/security.txt"], { cwd: site, stdio: "inherit" });
 console.log("build-website: built " + pages.length + " pages and the sitemap (" + ASSETS.map((a) => a.split("/").pop() + "=" + v[a]).join(", ") + "); wrote dist/doctine-website.zip");

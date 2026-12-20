@@ -122,10 +122,22 @@ function imagingHistory(){
  const rows=S.reports.filter(x=>x.cat==='Imaging').sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))
  return `<section class="cx-history" aria-label="Imaging history"><div><small>IMAGING · MEDICAL RECORDS</small><h3>${rows.length?rows.length+' imaging record'+(rows.length===1?'':'s'):'No imaging records yet'}</h3><span>Local previews stay separate from this history.</span></div><div>${rows.slice(0,3).map(x=>`<button data-rfocus="${esc(x.id)}">${esc(x.title||'Imaging record')} · ${esc(x.date||'Undated')} ↗</button>`).join('')}</div><button data-bm="dicom">Open scan viewer ↗</button></section>`
 }
+function toggleWorkspace(){
+ const app=document.getElementById('app'),view=document.getElementById('view')
+ const wide=app.classList.toggle('explorer-wide')
+ const control=view.querySelector('[data-bm="expand"]')
+ control.setAttribute('aria-pressed',String(wide))
+ if(wide){app.dataset.returnTop=String(view.scrollTop);view.scrollTop=0}
+ else view.scrollTop=Number(app.dataset.returnTop)||0
+ control.focus({preventScroll:true})
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!event.defaultPrevented&&document.querySelector('#app.explorer-wide [data-bm="expand"]')&&!document.querySelector('dialog[open], [aria-modal="true"]'))toggleWorkspace()
+})
 function board(){
  const identity=S.sample?'demo':S.email||'guest';
  if(session!==identity){reset();session=identity}
- return `<section class="bm" aria-label="Health explorer"><div class="bm-bar"><div class="bm-tabs">${['Biomarkers','Symptoms','Timeline'].map(k=>`<button data-bm="mode" data-arg="${k}" aria-pressed="${mode===k}">${k}</button>`).join('')}</div><button class="dc-launch" data-bm="dicom">My scans ↗</button><small>${S.sample?'Fictional data':'Your records'}</small></div>
+ return `<section class="bm" aria-label="Health explorer"><div class="bm-bar"><div class="bm-tabs">${['Biomarkers','Symptoms','Timeline'].map(k=>`<button data-bm="mode" data-arg="${k}" aria-pressed="${mode===k}">${k}</button>`).join('')}</div><button class="dc-launch" data-bm="dicom">My scans ↗</button><button class="bm-expand" data-bm="expand" aria-label="Expand health explorer" aria-pressed="${document.getElementById('app').classList.contains('explorer-wide')}" title="Toggle expanded view"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/></svg></button><small>${S.sample?'Fictional data':'Your records'}</small></div>
  ${mode==='Symptoms'?checkin():mode==='Timeline'?timeline():`<div class="bm-layout">${profile()}${anatomy()}<div class="bm-right"><div class="bm-tabs">${Object.keys(groups).map(k=>`<button data-bm="group" data-arg="${k}" aria-pressed="${k===group}">${k}</button>`).join('')}</div>
  <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>${imagingHistory()}`;
 }
@@ -190,6 +202,7 @@ function draft(text){
 function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
+ if(action==='expand')return toggleWorkspace();
  if(action==='dicom'){
   if(document.querySelector('#dc[open]'))return
   const d=document.createElement('dialog');d.id='dc';d.setAttribute('aria-label','DICOM scans');d.textContent='Opening viewer…'

@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Doctine – Your health records</title><meta name="description" content="Sign in to Doctine, your private record of health reports, prescriptions and medicines.">
-<meta name="theme-color" content="#101C2B"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Doctine"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#101111"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Doctine"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>/* Inside the Doctine Android app (Capacitor) or Mac app (Tauri), which inject these before the page runs: use the
    real server, and load the native bridge (native.js). On the website DOCTINE_NATIVE is '' and nothing changes. */
 window.DOCTINE_NATIVE=(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?'android':(window.__TAURI_INTERNALS__?'macos':'');
@@ -693,14 +693,14 @@ h1,h2,h3,.serif{font-family:var(--serif);font-weight:500;letter-spacing:-.012em;
  <div id="scrim" class="fixed inset-0 bg-black/30 z-30 hidden md:hidden"></div>
  <aside id="side" class="fixed md:static z-40 inset-y-0 left-0 w-72 -translate-x-full md:translate-x-0 transition-transform bg-[var(--card)] border-r border-[var(--line)] flex flex-col p-4">
   <div class="flex items-center gap-2 px-2 py-3"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101C2B"/><path d="M11.5 8.5v15h4.2c4.2 0 6.8-3 6.8-7.5s-2.6-7.5-6.8-7.5z" fill="none" stroke="#F3F1EB" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="7.6" r="2.3" fill="#8DB5AE"/></svg><span class="serif text-xl">Doctine</span></div>
-  <nav id="nav" class="mt-3 space-y-1 flex-1"></nav>
+  <nav id="nav" aria-label="Workspace" class="mt-3 space-y-1 flex-1"></nav>
   <div id="who" class="text-sm text-[var(--mute)] px-2 truncate"></div>
   <button class="nav" id="out">↩ Sign out</button>
  </aside>
  <main class="flex-1 flex flex-col min-w-0">
-  <header class="md:hidden flex items-center gap-3 px-4 py-3 bg-[var(--card)] border-b border-[var(--line)]"><button id="burger" class="btn" aria-label="Open menu">☰</button><span id="ttl" class="serif text-lg"></span></header>
+  <header class="md:hidden flex items-center gap-3 px-4 py-3 bg-[var(--card)] border-b border-[var(--line)]"><button id="burger" class="btn" aria-label="Open menu">☰</button><span id="ttl" class="serif text-lg"></span><select class="page-jump" id="page-jump" aria-label="Jump to dashboard section" hidden></select></header>
   <div id="banner"></div>
-  <div id="view" class="flex-1 overflow-y-auto"></div>
+  <div id="view" tabindex="0" role="region" aria-label="Current page" class="flex-1 overflow-y-auto"></div>
   <nav id="tabbar" class="md:hidden" aria-label="Main"></nav>
  </main>
 </div>
@@ -824,6 +824,7 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <link rel="stylesheet" href="explorer.css">
+<link rel="stylesheet" href="workspace.css">
 <link rel="stylesheet" href="dicom/view.css"><link rel="stylesheet" href="dicom/study.css"><script src="findings.js"></script>
 <script src="explorer.js"></script>
 <script>
@@ -1113,7 +1114,7 @@ const closeNav=()=>{$('#side').classList.add('-translate-x-full');$('#scrim').cl
 $('#burger').onclick=()=>{$('#side').classList.remove('-translate-x-full');$('#scrim').classList.remove('hidden')};$('#scrim').onclick=closeNav;
 $('#out').onclick=async()=>{if(S.cloud){const n=unsavedCount();if(n&&!confirm('Some of your changes or chat messages haven’t been saved to your account yet. If you sign out now, they will be lost. Sign out anyway?'))return;closeNav();leaveCloud();await CLOUD.sb.auth.signOut().catch(()=>{});return}DB.session=null;store.set(DB);S={...S,...blank(''),email:null,sample:false,guest:false,auth:'login',cstate:null,cerr:'',useRecords:false};closeNav();render()};
 const themePref=()=>{try{return localStorage.getItem('doctine:theme')||'auto'}catch{return'auto'}};
-function applyTheme(){const t=themePref(),d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';const m=document.querySelector('meta[name=theme-color]');if(m)m.content=d?'#0C1520':'#101C2B'}
+function applyTheme(){const t=themePref(),d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';const m=document.querySelector('meta[name=theme-color]');if(m)m.content=d?'#101111':'#F3F1EB'}
 try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme)}catch{}
 const hashPw=async(pw,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pw)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 
@@ -2116,7 +2117,7 @@ function atlasMotionButton(){
 }
 function bodyStudy(){
  return `<div class="atlas-anatomy" aria-hidden="true">
- <img alt="" src="img/anatomy.png" width="1120" height="1408">
+ <img alt="" fetchpriority="high" src="img/anatomy.png" width="1120" height="1408">
  <div class="atlas-sweep"></div><div class="atlas-beat"></div>
  <svg viewBox="0 0 320 400" fill="none">${[0,1,2].map(i=>`<ellipse cx="160" cy="${150+i*52}" rx="154" ry="26" stroke="#dbffad" stroke-opacity=".27" stroke-dasharray="2 5" transform="rotate(-12 160 200)"/>`).join('')}
  <path class="atlas-flow" d="M177 208Q143 185 162 150T148 60 M177 208Q212 139 247 174T289 305 M177 208Q144 245 162 302T130 378 M177 208Q118 110 75 175T38 325" stroke="#fdac96" stroke-width="2"/></svg></div>`;
@@ -2146,7 +2147,27 @@ function atlasRecordTools(){
 function atlasJumps(items,label){
  return '<nav class="atlas-jump" aria-label="'+label+'">'+items.map(([target,text])=>`<button data-jump="${esc(target)}">${esc(text)}</button>`).join('')+'</nav>';
 }
+function dashboardJump(view){
+ const jump=document.getElementById('page-jump')
+ jump.hidden=S.view!=='home'
+ if(jump.hidden){jump.onchange=null;jump.replaceChildren();return}
+ const targets=[...view.querySelectorAll('.dh-wrap>.bm,.cx-history,.dh-wrap>.focus-panel,.dh-card,.dh-ask')]
+ jump.replaceChildren(new Option('Jump to…',''))
+ targets.forEach((target,i)=>{
+   const title=target.getAttribute('aria-label')||target.querySelector('h2')?.textContent
+   if(title)jump.add(new Option(title,String(i)))
+ })
+ jump.onchange=()=>{
+   if(!jump.value)return
+   const target=targets[Number(jump.value)]
+   jump.value=''
+   target.tabIndex=-1
+   target.focus({preventScroll:true})
+   target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ }
+}
 function atlasEnhance(v){
+ dashboardJump(v)
  const changed=v.dataset.screen!==S.view;
  v.dataset.screen=S.view;
  if(changed){v.scrollTop=0;v.classList.remove('atlas-arrive');void v.offsetWidth;v.classList.add('atlas-arrive')}
@@ -2612,7 +2633,7 @@ async function hpSaveRec(form){const E=S.hpEdit;if(!E)return;hpCapture(form,E.v)
 
 function uploadBox(){const u=S.upload;
  if(S.scanning)return`<div class="card p-5 text-sm" aria-live="polite"><span class="dot">●</span> ${esc(S.scanning)}</div>`;
- if(!u)return(S.cloud&&!uploadsOn()?'<div class="warn">Storing original files is paused for now. Details you confirm are saved to your account; the files stay on this device and are stored when uploads resume.</div>':'')+`<div class="grid sm:grid-cols-2 gap-3"><button class="card p-6 text-center block hover:bg-[var(--hover)]" id="scancam"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></div><div class="font-medium mt-1">Scan document</div><div class="text-sm text-[var(--mute)]">${aiOff()?'Saved as a photo. Automatic reading switches on soon.':'Prescription, report or bill'}</div></button><label class="card border-dashed p-6 text-center block cursor-pointer hover:bg-[var(--hover)]"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></div><div class="font-medium mt-1">Upload a file</div><div class="text-sm text-[var(--mute)]">PDF or photo</div><div class="text-sm">For CT, MRI and X-ray, include the written report. Scan images alone require manual linking.</div><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="sr-only"></label><label class="btn">Read report photo on this device<input id="report-photo" type="file" accept="image/jpeg,image/png" class="sr-only"></label></div>`;
+ if(!u)return(S.cloud&&!uploadsOn()?'<div class="warn">Storing original files is paused for now. Details you confirm are saved to your account; the files stay on this device and are stored when uploads resume.</div>':'')+`<div class="record-actions grid sm:grid-cols-2 gap-3"><button class="card p-6 text-center block hover:bg-[var(--hover)]" id="scancam"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></div><div class="font-medium mt-1">Scan document</div><div class="text-sm text-[var(--mute)]">${aiOff()?'Saved as a photo. Automatic reading switches on soon.':'Prescription, report or bill'}</div></button><label class="card border-dashed p-6 text-center block cursor-pointer hover:bg-[var(--hover)]"><div class="text-2xl flex justify-center" style="color:var(--tealtx)"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></div><div class="font-medium mt-1">Upload a file</div><div class="text-sm text-[var(--mute)]">PDF or photo</div><div class="text-sm">For CT, MRI and X-ray, include the written report. Scan images alone require manual linking.</div><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="sr-only"></label><label class="btn">Read report photo on this device<input id="report-photo" type="file" accept="image/jpeg,image/png" class="sr-only"></label></div>`;
  if(u.status==='reading')return`<div class="card p-5"><div class="font-medium">${esc(u.name)}</div><div class="text-sm text-[var(--mute)] mt-1" aria-live="polite"><span id="ocrp">${esc(u.progress||'Reading the document…')}</span></div></div>`;
  if(u.status==='error')return`<div class="card p-5 space-y-3"><div class="err">${esc(u.err)}</div><button class="btn" id="ucx">Try another file</button></div>`;
  const i=(k,l,t='text')=>`<label class="text-sm"><span class="text-[var(--mute)]">${l}</span><input class="inp mt-1 ${u[k]?'':'border-amber-400'}" type="${t}" data-uf="${k}" value="${esc(u[k])}"></label>`;
@@ -2981,6 +3002,7 @@ setInterval(()=>{if($('#app').classList.contains('hidden'))return;S.alerted=S.al
 async function notify(title,body){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg&&reg.showNotification)reg.showNotification(title,{body,icon:'icons/icon-192.png',tag:title});else new Notification(title,{body})}catch{}}
 function render(){
  const authed=S.email||S.sample||S.guest;$('#auth').classList.toggle('hidden',!!authed);$('#app').classList.toggle('hidden',!authed);
+ if(!authed||S.view!=='home')$('#app').classList.remove('explorer-wide');
  if(!authed){Bio.reset();const hv=hashView();if(hv&&hv!=='about')setHash(false);$('#auth').innerHTML=authView();abObserve();return}
  const NV=NAV.filter(n=>(n[0]!=='guardian'||gShown())&&(n[0]!=='sharing'||shShown()));$('#nav').innerHTML=NV.map(([k,l,i,g],n)=>`${!n||NV[n-1][3]!==g?`<div class="navg">${g}</div>`:''}<button class="nav ${S.view===k?'on':''}" data-nav="${k}" ${S.view===k?'aria-current="page"':''}><span class="navi">${NAVI[i]||''}</span>${l}</button>`).join('');
  const tb=$('#tabbar');if(tb)tb.innerHTML=[['home','My Health','home'],['medicines','Medicines','meds'],['reports','Records','reports'],['chat','Doctine AI','chat']].map(([k,l,i])=>`<button data-nav="${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}><span class="navi">${NAVI[i]||''}</span>${l}</button>`).join('')+`<button id="tbmore" class="${['home','medicines','reports','chat'].includes(S.view)?'':'on'}" aria-label="More: vitals, reminders, profile, settings"><span class="navi"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg></span>More</button>`;

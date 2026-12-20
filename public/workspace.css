@@ -1,0 +1,149 @@
+/* The document, fixed shell and scroll surface share one canvas, including
+   rubber-band overscroll and the safe areas outside the installed app. */
+html:has(#app:not(.hidden)),body:has(#app:not(.hidden)){
+  overflow:hidden;overscroll-behavior:none;background:var(--bg)
+}
+html[data-theme=dark]:has(#app:not(.hidden)){--bg:#101111}
+#app,#app main,#app #banner{background:var(--bg);min-height:0}
+#app main{overflow:hidden}
+#app #view,#app #banner,#app #nav,#app #msgs{
+  overscroll-behavior-y:contain;scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--mute) 48%,transparent) transparent
+}
+#app #view{min-height:0;scroll-padding:12px;background:var(--bg)}
+#app #view:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+#app :is(a,button,input,select,summary,textarea):focus-visible{outline:2px solid var(--tealtx);outline-offset:2px}
+#app ::selection{background:#d9f49d;color:#161c12}
+#app #banner .bm-demo{
+  margin:0;border:0;border-radius:0;padding:7px 14px;text-align:center;
+  font-size:12px;line-height:1.45;color:var(--text);background:var(--card);
+  border-bottom:1px solid var(--line);font-weight:550
+}
+#app #banner .bm-demo:before{
+  content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:var(--teal);margin-right:8px;vertical-align:2px
+}
+#app #side{flex-shrink:0;padding:12px;background:#151716;--tealtx:#ddf5a4}
+#app #side>div:first-child{padding:9px 10px}
+#app #side>div:first-child svg rect{fill:#282e24;stroke:#46513a}
+#app #nav{min-height:0;overflow-y:auto;margin:10px 0;padding:3px}
+#app #side .nav{min-height:42px;font-size:14px;padding:10px 12px;border-radius:12px;gap:12px}
+#app #side .navg{font-size:10px;letter-spacing:.12em;padding:14px 12px 5px}
+#app #side .navg:first-child{padding-top:2px}
+#app #side #who{padding:14px 12px 4px;border-top:1px solid var(--line)}
+#app #side .nav.on,#app #tabbar .on{background:#ddf5a4;color:#192113}
+#app :is(#tabbar,#side) .on .navi{color:inherit}
+#app #tabbar button{min-width:0;min-height:48px;gap:3px;font-size:clamp(10px,2.8vw,12px)}
+#app #tabbar{flex-shrink:0;gap:3px}
+#app main>header{min-height:52px;padding:4px 14px;gap:10px;flex-shrink:0}
+#app #burger{padding:0;width:42px;height:42px;border:0;background:transparent;font-size:19px}
+#app #ttl{font-weight:600;font-size:17px;letter-spacing:-.025em}
+#app .dh-wrap,#app #view>.max-w-4xl{
+  padding:clamp(14px,2cqw,32px);padding-bottom:36px;max-width:102rem
+}
+#app .dh-hello h1,#app .workspace-head h1{
+  font-size:clamp(26px,3cqw,40px);line-height:1.14;letter-spacing:-.035em
+}
+#app .workspace-head{
+  min-height:0;padding:clamp(16px,2cqw,26px);padding-right:clamp(105px,13cqw,175px);
+  border-radius:18px;background:radial-gradient(ellipse at 94% 10%,#343c29,transparent 55%),#181b19
+}
+#app .workspace-head .atlas-emblem{width:clamp(58px,8cqw,96px);right:2.2%;top:50%;translate:0 -50%}
+#app .workspace-head p{margin-top:6px;font-size:14px;line-height:1.5;max-width:64ch}
+#app .workspace-head>div:first-child{flex:1 1 260px}
+#app #view>.max-w-4xl>*+*{margin-top:clamp(14px,1.5cqw,22px)}
+#app .record-actions>.card{
+  display:grid;align-items:center;grid-template-columns:36px 1fr;gap:2px 12px;
+  text-align:left;padding:16px 18px;align-content:center
+}
+#app .record-actions>.card>div:first-child{grid-row:1/3}
+#app .record-actions>.card>div:not(:first-child){grid-column:2}
+#app .record-actions>.btn{grid-column:1/-1;justify-self:start;font-size:14px}
+#app .record-actions>.card:focus-within{outline:2px solid var(--teal)}
+#app .bm-caption{max-width:max-content;left:50%;transform:translateX(-50%);white-space:nowrap}
+#app .page-jump{margin-left:auto;min-height:42px;padding:0 8px;background:var(--hover);color:var(--text);border:1px solid var(--line);font-size:13px;max-width:120px;border-radius:12px}
+#app .page-jump[hidden]{display:none}
+#app .record-actions>*>div{margin:0}
+#app .record-actions .text-sm{font-size:13px;line-height:1.5}
+#app .dc-launch{border-radius:12px;font-size:14px;background:var(--tealbg);color:var(--tealtx);min-height:42px;padding:9px 15px}
+#app .dh-ask .dh-ch{align-items:baseline;flex-wrap:wrap}
+#app .dh-ask .dh-ch>div{flex:1 1 260px}
+#app .dh-ask .dh-ch button{white-space:nowrap}
+#app .dh-askf .inp{min-width:0}
+#app .dh-tiles{gap:8px}
+#app .dh-tile{padding:14px 16px}
+#app .bm{border-radius:22px}
+#app .bm-bar{
+  background:#161817;padding:10px 14px;gap:8px;justify-content:flex-start;
+  color:#f4f6ed
+}
+#app .bm-bar>small{order:1;margin-left:auto}
+#app .bm-bar .dc-launch,#app .bm-expand{
+  order:2;flex:none;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid #393e38;color:#e3f4bf;background:#232821;margin:0;min-height:42px
+}
+#app .bm-expand{width:42px;border-radius:12px}
+#app .bm-expand:hover,#app .bm-bar .dc-launch:hover{background:#343c2a}
+.bm-expand[aria-pressed=false] path:last-child,.bm-expand[aria-pressed=true] path:first-child{display:none}
+#app .bm-bar .bm-tabs{flex:0 1 auto}
+#app .bm-bar .bm-tabs button{min-height:42px}
+#app .bm-card .bm-val{letter-spacing:-.038em;font-variant-numeric:tabular-nums}
+#app .bm-caption{color:#e6e9e5;background:#101210cd;padding:3px 8px;border-radius:7px;font-size:11px}
+#app .bm-right .bm-tabs{flex-wrap:wrap}
+#app .bm-right .bm-tabs button{min-height:40px;font-size:13px}
+#app .bm-zoom button{min-width:40px;min-height:40px}
+#app .bm-glass small{font-size:12px}
+#app .bm-cards{gap:9px}
+#app .bm .bm-card{border-radius:16px;background-color:#1c1f1e}
+#app .bm .bm-card:hover{background-color:#282c28}
+#app .bm .bm-card .bm-dots{max-height:74px}
+#app .bm-bar .bm-tabs button:not([aria-pressed=true]),#app .bm-right .bm-tabs button:not([aria-pressed=true]){background:#242725}
+#app.explorer-wide :is(#side,#tabbar,main>header,.dh-wrap>:not(.bm)){display:none}
+#app.explorer-wide #view .dh-wrap{max-width:none;margin:0;padding:0}
+#app.explorer-wide .bm{border-radius:0;border:0;min-height:100%}
+#app.explorer-wide .bm-bar{position:sticky;top:0;z-index:6}
+#app.explorer-wide .bm-layout{min-height:calc(100dvh - 96px);align-items:center}
+#app.explorer-wide .bm-anat{align-self:stretch}
+@container(max-width:730px){
+  #app .dh-wrap,#app #view>.max-w-4xl{padding:12px 12px 24px}
+  #app .dh-wrap{gap:12px}
+  #app .workspace-head{padding:16px;gap:12px}
+  #app .workspace-head>div:first-child{flex-basis:100%}
+  #app .workspace-head .atlas-emblem{width:38px;top:11px;right:14px;translate:none}
+  #app .workspace-head p{font-size:13px;margin-top:9px}
+  #app .workspace-head .btn{min-height:42px}
+  #app .record-actions{grid-template-columns:1fr;gap:8px}
+  #app .record-actions>.card{padding:12px 14px}
+  #app .dh-ask,#app .dh-card{padding:16px}
+  #app .dh-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #app .dh-tile{padding:12px;overflow-wrap:anywhere}
+  #app .dh-tv{font-size:22px}
+  #app .bm{border-radius:16px}
+  #app .bm-bar{padding:7px;gap:5px;display:grid;grid-template-columns:1fr 42px}
+  #app .bm-bar .bm-tabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #app .bm-bar .bm-tabs button{padding:6px 2px;font-size:13px}
+  #app .bm-bar .dc-launch{min-width:0;font-size:13px}
+  #app .bm-right .bm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #app .bm-right .bm-tabs button{padding:4px 1px;min-width:0;font-size:clamp(11px,3.4cqw,14px)}
+  #app .bm-cards{gap:7px}
+  #app .bm .bm-card{padding:12px}
+  #app .bm .bm-card .bm-dots{margin:10px 0 6px;max-height:54px}
+  #app .bm .bm-card .bm-val{font-size:clamp(26px,8.5cqw,35px);margin:10px 0 6px}
+  #app .bm .bm-card small{font-size:12px}
+  #app .bm-anat .bm-glass{bottom:12%;padding:10px}
+  #app .bm-glass span{font-size:12px}
+  #app .bm-footer{gap:10px;flex-wrap:wrap}
+  #app.explorer-wide .bm-anat{height:clamp(340px,55dvh,630px)}
+  #app.explorer-wide .bm-layout{align-items:stretch}
+}
+@media(max-width:767px){
+  #app #banner .bm-demo{font-size:12px;padding:5px 8px}
+  #app #side{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  #app #view[data-screen=chat] .atlas-orb{width:68px}
+  #app #view[data-screen=chat] h1{font-size:25px;line-height:1.16}
+  #app #view[data-screen=chat] .text-center.pt-8{padding-top:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  #app .bm-expand:hover svg{scale:1.1}
+  #app .bm-expand svg{transition:scale .18s ease}
+}

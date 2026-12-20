@@ -1,5 +1,5 @@
 // Deliberately separate from the account's document-reading and chat pipelines.
-const version='CXR research v2 · U-Net / EfficientNet-B4'
+const version='CXR research v3 · dual orientation · U-Net / EfficientNet-B4'
 const hash='ddbc6e5afc3216b41c872d994d04eb08540de42cb51e261d4fbe2fa97bb6c996'
 export const states={
  idle:'No analysis requested.',loading:'Analysis in progress. No result yet.',
@@ -54,12 +54,12 @@ export function report(panel,v,other){
    ['Supplied annotation',v.supplied?'Source SEG included. Its content and origin have not been verified.':'None supplied'],
    ['Indication · user',v.note.trim()||'Not supplied'],
    ['Image quality',limitations(v)],
-   ['Findings · AI',states[v.state]],
+   ['Findings · AI',states[v.state]+(v.additional?' Only the combined analysis triggered this mark. The original pass alone did not qualify.':'')],
    ['Impression','No clinician interpretation. No diagnosis established.'],
    ['Comparison',other?'Displayed alongside '+other.name+' · '+studyDate(other)+'. No interval interpretation.':'No comparison selected.'],
    ['Review','Awaiting professional review. Reviewer and review time unavailable. No referral sent.'],
    ['Analysis',model?version+' · '+v.resultAt+' · Model SHA-256 '+hash:'No completed inference'],
-   ['Limitations','Single-view pneumothorax research only. False marks and missed disease are possible. The model does not assess other conditions.'],
+   ['Limitations','Single-view pneumothorax research only. False marks and missed disease are possible. This method missed 12 of 24 affected images in a small external test. The model does not assess other conditions.'],
    ['Generated',when]
   ]
   rows.replaceChildren()

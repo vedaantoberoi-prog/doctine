@@ -1,0 +1,29 @@
+// Synthetic runtime contract. Independent from the clinical image experiments.
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+const source=readFileSync(new URL('../public/dicom/ai/localize.js',import.meta.url),'utf8')
+async function predict(scores,pixel=.9){
+ let calls=0,result
+ const session={
+  run:async()=>{
+   const data=new Float32Array(512*512)
+   data[calls===0?123:123^511]=pixel
+   return {map:{data},cls:{data:[scores[calls++]]}}
+  },release:async()=>{}
+ }
+ const ctx=vm.createContext({self:{},ort:{Tensor:class {constructor(type,data){this.data=data}}},postMessage:m=>{if(!m.progress)result=m},session})
+ vm.runInContext(source+'\nload=async()=>session',ctx)
+ await ctx.self.onmessage({data:{src:new Uint8Array(512*512),w:512,h:512,min:0,max:255}})
+ assert.equal(calls,2)
+ return result
+}
+for(const [a,b,marked,additional] of [[.68,.01,1,false],[.1,.8,1,true],[.6,.51,1,true],[.01,.79,0,false],[.1,.1,0,false]]){
+ const r=await predict([a,b])
+ assert.equal(r.count,marked)
+ assert.equal(r.additional,additional)
+ assert.equal(Boolean(r.bits[15]&8),!!marked)
+}
+assert.equal((await predict([.9,.9],.5)).count,0)
+assert.ok((await predict([.9,NaN])).failed)
+console.log('PASS native gate, reverse mapping, combined and below-threshold inputs, strict mask cutoff and invalid second score')

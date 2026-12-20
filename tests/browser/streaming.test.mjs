@@ -107,7 +107,7 @@ await ctx.close();
   for (let i = 0; i < 20; i++) { await p3.waitForTimeout(80); if ((await liveText(p3)).length > 0) { const g = await gap(); maxGap = Math.max(maxGap, g); if (g > 120) follow = false; } }
   check("while the answer is written, the chat follows the newest words", follow && (await liveText(p3)).length > 0, "largest distance from the bottom " + maxGap + " px");
   const dims = await p3.evaluate("(()=>{const b=document.getElementById('msgs');return b.scrollHeight+'/'+b.clientHeight})()");
-  await p3.mouse.move(500, 200); await p3.mouse.wheel(0, -5000); await p3.waitForTimeout(400);
+  await p3.locator("#msgs").hover(); await p3.mouse.wheel(0, -5000); await p3.waitForTimeout(400);
   const top1 = await p3.evaluate("document.getElementById('msgs').scrollTop");
   await p3.waitForTimeout(600);
   const top2 = await p3.evaluate("document.getElementById('msgs').scrollTop");

@@ -54,8 +54,8 @@ export function chest(d,initial,read){
    <section id="cx-review"><small>RESEARCH ONLY</small><h3>AI observations</h3>
    <div class="dc-research"></div><div class="dc-regions"></div>
    <p class="cx-urgent" role="status"></p><h4>What this means</h4>
-   <p>This model looks for possible air between the lung and chest wall on a single frontal image. It can miss disease or mark healthy tissue. It cannot diagnose you.</p>
-   <details><summary>Model and limitations</summary><p>U-Net / EfficientNet-B4 · 512 × 512 input. This research build missed 8 of 24 positive images and marked 2 of 24 negative images. The outlines had poor overlap with reference labels. No calibrated confidence or multi-view interpretation.</p><a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Research notes ↗</a></details></section>
+   <p>This model looks for possible air between the lung and chest wall on a single frontal image. It missed 12 of 24 affected images in a small external test and can also mark healthy tissue. It cannot diagnose you.</p>
+   <details><summary>Model and limitations</summary><p>U-Net / EfficientNet-B4 · 512 × 512 input. In a small external test this method missed 12 of 24 pneumothorax images. It marked none of 24 normal images from a different source. This does not establish clinical accuracy. Location and extent may be inaccurate. No calibrated confidence or multi-view interpretation.</p><a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Research notes ↗</a></details></section>
    <section id="cx-details" hidden><h3>Image details</h3><dl></dl><p></p><details><summary>Session activity</summary><ol></ol></details></section>
    <section id="cx-report" hidden></section></aside></div>`
   const label=x=>x.name+' · '+(x.teaching?'Teaching JPEG':studyDate(x))
@@ -197,7 +197,7 @@ export function chest(d,initial,read){
    }
   }
   if(v.ai||v.state==='empty'){
-   $('.dc-research').textContent=states[v.state];$('.dc-research').dataset.state=v.state
+   $('.dc-research').textContent=states[v.state]+(v.additional?' The original pass alone did not qualify.':'');$('.dc-research').dataset.state=v.state
    if(v.ai){$('.cx-jump button').textContent='Review mark ↓';addMask(v.ai);$('.cx-urgent').textContent='Potentially urgent. Request prompt clinical review. No clinician has been notified.'}
   }else{
    v.state='idle';stop=research(d,v,addMask,observe)

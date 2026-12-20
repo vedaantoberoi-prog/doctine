@@ -39,17 +39,20 @@ self.onmessage=async({data})=>{
   if(map.length!==512*512||!Number.isFinite(score)||!map.every(Number.isFinite))throw Error()
   const bits=new Uint8Array(Math.ceil(w*h/8))
   let count=0
-  if(score>=.68){
-   for(let i=0;i<image.data.length;i+=512)image.data.subarray(i,i+512).reverse()
-   const mirror=(await session.run({image})).map.data
-   if(!mirror.every(Number.isFinite))throw Error()
-   for(let i=0;i<map.length;i++)map[i]=(map[i]+mirror[i^511])/2
-  }
-  if(score>=.68)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  // Reorient the reflected prediction into source coordinates before averaging.
+  // Scores are uncalibrated. Never send them to the display as probabilities.
+  for(let i=0;i<image.data.length;i+=512)image.data.subarray(i,i+512).reverse()
+  const reflected=await session.run({image})
+  const mirror=reflected.map.data,second=reflected.cls.data[0]
+  if(mirror.length!==map.length||!mirror.every(Number.isFinite)||!Number.isFinite(second))throw Error()
+  const accepted=score>=.68||second>=.80||(score+second)/2>=.55
+  const additional=accepted&&score<.68
+  if(accepted)for(let i=0;i<map.length;i++)map[i]=(map[i]+mirror[i^511])/2
+  if(accepted)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const p=Math.floor((y+.5)*512/h)*512+Math.floor((x+.5)*512/w)
    if(map[p]>.5){const k=y*w+x;bits[k>>3]|=1<<(k&7);count++}
   }
   await session.release()
-  postMessage({count,bits},[bits.buffer])
+  postMessage({count,bits,additional:additional&&count>0},[bits.buffer])
  }catch{postMessage({failed:true})}
 }

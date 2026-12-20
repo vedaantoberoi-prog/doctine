@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /**
  * Doctine · the app as it runs inside the Android app: window.Capacitor and its plugins are simulated here (the real
  * native code is built and run on an emulator by .github/workflows/apps.yml). Checks the web side of the integration:
@@ -15,7 +16,7 @@ const BASE = process.env.DOCTINE_BASE || "http://localhost:8766";
 const fake = readFileSync(new URL("./fake-supabase-strict.js", import.meta.url), "utf8");
 // Serve exactly what the apps package (tools/build-app-web.mjs), with its own <meta> security policy and no website headers.
 const WWW = mkdtempSync(join(tmpdir(), "doctine-www-"));
-execFileSync(process.execPath, [new URL("../../tools/build-app-web.mjs", import.meta.url).pathname, WWW], { stdio: "pipe" });
+execFileSync(process.execPath, [fileURLToPath(new URL("../../tools/build-app-web.mjs", import.meta.url)), WWW], { stdio: "pipe" });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json", ".mjs": "text/javascript" };
 const out = []; const check = (n, ok, d = "") => { out.push((ok ? "PASS " : "FAIL ") + n + (d ? "  — " + d : "")); console.log(out[out.length - 1]); };
 // Capacitor as the Android app provides it (before any page script runs)

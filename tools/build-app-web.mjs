@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const out = process.argv[2]; if (!out) { console.error("usage: build-app-web.mjs <output dir>"); process.exit(2); }
 const pub = join(root, "public");
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-const KEEP = ["index.html", "native.js", "manifest.webmanifest", "sw.js", "vendor", "fonts", "icons", "img"];
+const KEEP = ["index.html", "native.js", "explorer.js", "explorer.css", "findings.js", "anatomy", "dicom", "manifest.webmanifest", "sw.js", "vendor", "fonts", "icons", "img"];
 for (const k of KEEP) if (existsSync(join(pub, k))) cpSync(join(pub, k), join(out, k), { recursive: true });
 
 // The app page's CSP from netlify.toml (the source public/_headers is generated from), "/*" block, adapted for an app.
@@ -48,7 +48,11 @@ writeFileSync(join(out, "version.json"), JSON.stringify({ commit: process.env.GI
 
 // Checks: nothing from the admin console, no server code, no secret-looking values.
 const files = []; const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); } }; walk(out);
-const bad = files.filter((f) => /\/admin\/|_worker|_headers|\.mjs$/.test(f));
+const runtimes = new Set(["dicom/ai/ort-wasm-simd-threaded.mjs", "dicom/ai/rt22/ort-wasm-simd-threaded.mjs"]);
+const bad = files.filter((f) => {
+  const path = relative(out, f).replaceAll("\\", "/");
+  return /(^|\/)admin\/|_worker|_headers/.test(path) || (path.endsWith(".mjs") && !runtimes.has(path));
+});
 if (bad.length) { console.error("build-app-web: must not package " + bad.map((f) => relative(out, f)).join(", ")); process.exit(1); }
 for (const f of files.filter((f) => /\.(html|js|json)$/.test(f))) {
   const t = readFileSync(f, "utf8");

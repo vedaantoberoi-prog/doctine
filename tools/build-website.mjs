@@ -23,11 +23,17 @@ import { join, relative, sep } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url)), site = join(root, "website");
 const ORIGIN = "https://doctine.com";
 const ASSETS = ["/assets/site.css", "/assets/fonts/fonts.css", "/assets/hero3d/hero3d.js", "/assets/site.js", "/assets/demos.js", "/assets/interest.js"];
-const hash = (p) => createHash("sha256").update(readFileSync(join(site, p))).digest("hex").slice(0, 10);
+// Compare the LF bytes served from Git when checking a Windows CRLF checkout.
+const check = process.argv.includes("--check");
+const textFile = p => {
+  const value = readFileSync(p, "utf8");
+  return check && process.platform === "win32" ? value.replaceAll("\r\n", "\n") : value;
+};
+const hash = (p) => createHash("sha256").update(textFile(join(site, p))).digest("hex").slice(0, 10);
 const v = Object.fromEntries(ASSETS.map((a) => [a, hash(a)]));
 const status = JSON.parse(readFileSync(join(site, "status.json"), "utf8"));
-const header = readFileSync(join(site, "_partials/header.html"), "utf8").trim();
-const footer = readFileSync(join(site, "_partials/footer.html"), "utf8").trim();
+const header = textFile(join(site, "_partials/header.html")).trim();
+const footer = textFile(join(site, "_partials/footer.html")).trim();
 
 const pages = [];
 const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (n === "app-preview" || n === "_partials" || n.startsWith(".")) continue; if (statSync(p).isDirectory()) walk(p); else if (n.endsWith(".html")) pages.push(p); } };
@@ -87,16 +93,16 @@ function build(p, src) {
   return out;
 }
 
-const check = process.argv.includes("--check");
+
 const stale = [];
 for (const p of pages) {
-  const src = readFileSync(p, "utf8"), out = build(p, src);
+  const src = textFile(p), out = build(p, src);
   if (out !== src) { if (check) stale.push(relative(root, p)); else writeFileSync(p, out); }
 }
 const listed = pages.map(urlOf).filter((u) => u !== "/404.html").sort((a, b) => (a === "/" ? -1 : b === "/" ? 1 : a.localeCompare(b)));
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map((u) => `  <url><loc>${ORIGIN}${u}</loc></url>`).join("\n")}\n</urlset>\n`;
 const smPath = join(site, "sitemap.xml");
-if (readFileSync(smPath, "utf8") !== sitemap) { if (check) stale.push("website/sitemap.xml"); else writeFileSync(smPath, sitemap); }
+if (textFile(smPath) !== sitemap) { if (check) stale.push("website/sitemap.xml"); else writeFileSync(smPath, sitemap); }
 if (problems.length) { console.error("build-website: " + problems.join("; ")); process.exit(1); }
 if (check) {
   if (stale.length) { console.error("build-website: out of step: " + stale.join(", ") + " (run node tools/build-website.mjs)"); process.exit(1); }

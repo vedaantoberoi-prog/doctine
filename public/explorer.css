@@ -299,3 +299,9 @@
 #ax-dialog nav{flex-wrap:nowrap;padding:4px 10px}
 .ax-main{grid-template-columns:minmax(0,1fr) 240px;grid-template-rows:100%}
 }
+
+@media(max-width:520px){
+ .bm .bm-tabs{flex-wrap:wrap;max-width:100%;min-width:0}
+ .bm .bm-tabs button{white-space:normal;min-width:0;flex:1 1 auto;padding:8px 10px}
+ .bm .bm-bar{flex-wrap:wrap}
+}

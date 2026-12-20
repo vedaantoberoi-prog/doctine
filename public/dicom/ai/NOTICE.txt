@@ -22,7 +22,7 @@ Change: converted weights to ONNX via reconstructed PyTorch U-Net. 224 square bi
 Limb X-ray
 Local optional, original best.onnx only, SHA-256 pinned in series.js. No third-party YOLO weights distributed. Optional detector uses both orientations. On 257 wrist images, the number of positive images with a box overlapping a labelled region increased from 158 to 165 of 182. False marks increased from 7 to 11 of 75. The original model training overlap is unknown. Model card https://huggingface.co/Jesteban247/yolo11-fracture-onnx lists MIT while embedded metadata says AGPL-3.0. Resolve with the author before any product use. Grayscale replicated to 640 square with padding. Box threshold 0.5, NMS 0.45. In the original single-view check only four of the first 24 labelled FracAtlas test images produced any box. Box correctness unverified. Source https://huggingface.co/datasets/PGA-UNet/FracAtlas
 ONNX Runtime Web 1.22.0 from Microsoft for series.js, MIT, see ORT-LICENSE.txt. No clinical or production release.
-Chest update: average original and horizontal mirror maps after reversing the mirror. Keep original classification gate.
+Chest update: average original and horizontal mirror maps after reversing the mirror. Version 3 checks both orientations before deciding whether to display a region.
 
 
 Doctine | Research preview | Chest radiography
@@ -35,7 +35,7 @@ https://huggingface.co/vasandesh/pneumothorax-unet-efficientnet-b4/tree/d9a9fb73
 
 The author lists an MIT license and SIIM-ACR training data. The model card reports a lesion-positive segmentation Dice of approximately 0.51. That is the author's original model result. This converted build has no clinical validation.
 
-We reconstructed the inference graph from the published weights. The conversion uses a 512 x 512 bilinear resample, grayscale replicated into three channels, image min/max scaling, MONOCHROME1 inversion as applicable, and ImageNet channel normalization. These implementation choices are not confirmed equivalent to the training pipeline. The model scores are uncalibrated. The overlay requires a classifier score of at least 0.68 and a pixel score above 0.5. Masks are resampled to the original pixel grid. Small regions may be lost. Window adjustment affects display only.
+We reconstructed the inference graph from the published weights. The conversion uses a 512 x 512 bilinear resample, grayscale replicated into three channels, image min/max scaling, MONOCHROME1 inversion as applicable, and ImageNet channel normalization. These implementation choices are not confirmed equivalent to the training pipeline. The model scores are uncalibrated. The overlay requires a pixel score above 0.5 and one classifier gate (native >=0.68, reflected >=0.80 or mean >=0.55). Masks are resampled to the original pixel grid. Small regions may be lost. Window adjustment affects display only.
 
 Known limits include missed findings, incorrect localization, spurious highlights, markers or implants, unusual positioning, acquisition and population differences, and missing or incorrect DICOM metadata. The viewer cannot verify image content from DICOM tags. No output is written to the medical record. The research switch lasts until the viewer closes.
 
@@ -72,3 +72,10 @@ Teaching images only · public domain under CC0 · Mikael Häggström, Wikimedia
 https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg
 https://commons.wikimedia.org/wiki/File:Normal_lateral_chest_radiograph_(X-ray).jpg
 These published JPEGs have no DICOM study or patient association in Doctine. No inference runs on them.
+
+CXR v3 external engineering comparison
+The fixed final comparison used 24 previously unused PTX-498 Site A PNGs and 24 previously unused normal NLM Montgomery PNGs.
+In the browser worker version 2 marked 8 affected images and version 3 marked 12. Normal marks were 0 and 0. Mean positive Dice including misses was 0.264 and 0.392 respectively.
+The classifier and map weights did not change. Any mark counts even when misplaced. Different sites supplied positives and controls. These results cannot support diagnostic use. No independent clinician adjudication, training overlap check or prospective validation.
+https://zenodo.org/records/8266529
+https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/Montgomery-County-CXR-Set/MontgomerySet/NLM-MontgomeryCXRSet-ReadMe.pdf

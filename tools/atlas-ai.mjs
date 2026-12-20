@@ -8,6 +8,12 @@ const atlasQuestions = [
   'Which parts or layers make up this structure, and how do they differ?'
 ]
 const atlasNames = new Set(['Heart','Lungs','brain','Blood flow','Arteries','Veins',/*ATLAS_NAMES*/])
+function referenceNotes(topic) {
+  if (/^heart( wall)?$/i.test(topic)) return 'Explain that only the middle layer, the myocardium, is the pumping muscle. Mention the inner lining (endocardium) and outer covering (epicardium). Distinguish contraction and relaxation.'
+  if (/kidney/i.test(topic)) return 'Nephrons filter blood in the glomerulus. Tubules return needed water and substances to blood. Urine leaves via the ureter to the bladder. Each kidney sits below the rib cage on its own side of the spine.'
+  if (/lung/i.test(topic)) return 'The left lung has upper and lower lobes. The right has upper, middle and lower lobes. Fissures separate lobes. The heart fits against the notch in the upper left lobe. Air sacs exchange gases with blood.'
+  return ''
+}
 const pendingAtlas = new Map()
 async function answerAtlas(request,env,ctx) {
   const url=new URL(request.url)
@@ -26,7 +32,7 @@ async function answerAtlas(request,env,ctx) {
   if(!env.DOCTINE_ATLAS_AI)return fail('unavailable',503)
   const {topic,question}=body
   // Shared cache keys depend only on public atlas entries and fixed prompts.
-  const key=url.origin+'/__atlas/v1/'+encodeURIComponent(topic)+'/'+question
+  const key=url.origin+'/__atlas/v2/'+encodeURIComponent(topic)+'/'+question
   const cache=caches.default
   const hit=await cache.match(key).catch(()=>null)
   if(hit)return json({...await hit.json(),cached:true})
@@ -34,8 +40,8 @@ async function answerAtlas(request,env,ctx) {
     if(!pendingAtlas.has(key)){
       const work=env.DOCTINE_ATLAS_AI.run(atlasModel,{
         messages:[
-          {role:'system',content:'You teach introductory human anatomy. Give a precise, plain English explanation in 45 to 80 words, starting with the named structure. Use short sentences and plain text. Explain general anatomy only. Never refer to a patient, a scan, symptoms, diagnoses, treatment, medications or medical advice. If uncertain, reply only UNKNOWN.'},
-          {role:'user',content:'Anatomy topic: '+topic+'. '+atlasQuestions[question]}
+          {role:'system',content:'You teach introductory human anatomy. Give a precise, plain English explanation in one paragraph of 50 to 75 words. Begin with the name in a grammatical sentence using the appropriate article. Explain the mechanism, not just a definition. Answer the question directly using relevant reference notes when provided. Use plain text. Explain general anatomy only. Never refer to a patient, a scan, symptoms, diagnoses, treatment, medications or medical advice. If uncertain, reply only UNKNOWN.'},
+          {role:'user',content:'Anatomy topic: '+topic+'. '+atlasQuestions[question]+' '+referenceNotes(topic)}
         ],max_tokens:180,temperature:0.15
       }).then(result=>{
         const answer=result?.response?.trim()

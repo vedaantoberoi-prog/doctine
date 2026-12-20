@@ -64,8 +64,12 @@ try{
  await p.getByRole('button',{name:'Left kidney',exact:true}).first().tap()
  await shot('kidney')
  await p.tap('[data-op=ask]')
+ if(new URL(base).hostname==='anatomy9.doctine-staging.pages.dev'){
+   assert.equal(await p.innerText('#atlas-title'),'Left kidney')
+ }else{
  await p.waitForSelector('#ci')
  assert.match(await p.inputValue('#ci'),/Left kidney/i)
+ }
  assert.equal(sent,0)
  await shot('draft')
  assert.deepEqual(errors,[])

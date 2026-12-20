@@ -7,12 +7,21 @@ export function openGuide(topic) {
   <h2 id="atlas-title"></h2>
   <p class="ag-note">Choose a question. Only the atlas name and question go to Cloudflare Workers AI.</p>
   <div class="ag-options" role="group" aria-label="Anatomy questions"></div>
-  <section aria-live="polite" aria-atomic="true" hidden><p></p><small></small></section>
+  <section aria-live="polite" aria-atomic="true" hidden><p></p><small></small><a hidden target="_blank" rel="noopener noreferrer"></a></section>
   <footer>Built with Llama 3.3 · For learning only. AI can make mistakes. This does not interpret your scans or records.</footer>
   <button type="button" class="ag-back">Back to the 3D model</button>`
   const $=s=>panel.querySelector(s)
   $('h2').textContent=topic
   const output=$('section'),text=$('section p'),meta=$('small')
+  const link=$('section a')
+  const reference=/kidney/i.test(topic)?['NIDDK','https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work']:
+    /^heart( wall)?$/i.test(topic)?['Cleveland Clinic','https://my.clevelandclinic.org/health/body/21704-heart']:
+    /lung/i.test(topic)?['Cleveland Clinic','https://my.clevelandclinic.org/health/body/8960-lungs']:null
+  if(reference){
+    link.textContent='Read more at '+reference[0]+' ↗'
+    link.href=reference[1]
+    link.hidden=false
+  }
   let active
   const answers=new Map()
   async function ask(question,button){

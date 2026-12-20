@@ -99,7 +99,7 @@ export function research(d,v,show,observe=()=>{}){
      if(kind==='cx')v.additional=!!data.additional
      state(planes.length?'marked':'empty')
      if(planes.length){
-      status.textContent=(kind==='cx'&&v.additional?'Additional mark from reflected analysis. The original pass alone did not qualify. ':'')+name+' · '+planes.length+' of '+depth+' images marked. Select the region to review it in cyan.'
+      status.textContent=(kind==='cx'&&v.additional?'Additional mark from dual-orientation analysis. The original pass alone did not qualify. ':'')+name+' · '+planes.length+' of '+depth+' images marked. Select the region to review it in cyan.'
       show({ai:true,filter:kind==='dense',name,planes})
      }else status.textContent='No region met the threshold. This does not rule out injury, disease or an implant.'
     }

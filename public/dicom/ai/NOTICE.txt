@@ -85,3 +85,11 @@ On 40 previously unused PTX-498 Site A images with pneumothorax, v3 marked 16 an
 Different sites supplied cases and controls. No confirmation of patient-level or training independence, no clinician adjudication and no assessment of confounding disease. A blank overlay cannot rule out disease.
 https://zenodo.org/records/8266529
 https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/Shenzhen-Hospital-CXR-Set/CXR_png/index.html
+
+CXR v5 · research only
+A regularized logistic decision layer fitted on 52 earlier PTX-498 Site A images and 52 NLM Montgomery controls supplements the frozen v4 pipeline. New marks require at least 128 common foreground pixels across orientations and a learned logit above the maximum training control by at least 0.01. No removal of v4 marks. The model cannot recover an absent segmentation. Scores do not represent clinical probabilities.
+
+Paired engineering evaluation on 128 new images. Site B marks 24 to 32 of 32, Site C marks 29 to 32 of 32. Mean positive Dice including misses 0.628 to 0.720. Only 54 of 64 v5 marks reached Dice 0.5. Both versions marked 0 of 64 Shenzhen normal controls. All cases and controls came from different sources by class. No confirmed patient separation or clinician adjudication. No validation against other diseases. These counts cannot establish diagnostic accuracy.
+On the earlier 40 Site A positives, v4 marked 20 and v5 marked 37, leaving three misses. Mean Dice rose from 0.388 to 0.662. The count with Dice at least 0.5 rose from 19 to 32. This is a retrospective retest, separate from the new cohort.
+PyTorch CPU ran all 128 paired evaluations. All 128 saved feature vectors reproduced the gate decisions in JavaScript. The ONNX browser worker ran a subset of 12 (first four per site) with matching mark decisions and a maximum absolute Dice discrepancy of 0.00113 or less. Both paths used decoded grayscale inputs without clinical DICOM metadata.
+PTX-498 by Yunpeng Wang, https://zenodo.org/records/8266529 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Grayscale and reflected model features used for training and comparison. NLM controls as linked above.

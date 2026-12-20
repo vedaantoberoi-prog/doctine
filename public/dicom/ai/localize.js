@@ -1,5 +1,6 @@
 
 'use strict'
+importScripts('fusion5.js')
 // Receives decoded grayscale samples only. Never accept a model URL or POST pixels.
 async function load(){
  importScripts('ort.wasm.min.js')
@@ -47,15 +48,21 @@ self.onmessage=async({data})=>{
   if(mirror.length!==map.length||!mirror.every(Number.isFinite)||!Number.isFinite(second))throw Error()
   const prior=score>=.68||second>=.80||(score+second)/2>=.55
   // Extra candidates need overlapping masks in both orientations.
-  let overlap=0,total=0
-  if(!prior&&Math.max(score,second)>=.5&&Math.min(score,second)>=.08){
+  let overlap=0,total=0,area=0,strong=0,peak=0
+  if(!prior){
    for(let i=0;i<map.length;i++){
     const a=map[i]>.5,b=mirror[i^511]>.5
     total+=Number(a)+Number(b)
     if(a&&b)overlap++
+    const mean=Math.fround((map[i]+mirror[i^511])/2)
+    if(mean>.5)area++
+    if(mean>Math.fround(.8))strong++
+    peak=Math.max(mean,peak)
    }
   }
-  const accepted=prior||(total>0&&2*overlap>=.45*total)
+  const high=Math.max(score,second),low=Math.min(score,second)
+  const v4=prior||(high>=.5&&low>=.08&&total>0&&2*overlap>=.45*total)
+  const accepted=v4||(overlap>=128&&fusion5([Math.log1p(area),Math.log1p(overlap),Math.log1p(strong),high,low,peak]))
   const additional=accepted&&score<.68
   if(accepted)for(let i=0;i<map.length;i++)map[i]=(map[i]+mirror[i^511])/2
   if(accepted)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -63,6 +70,6 @@ self.onmessage=async({data})=>{
    if(map[p]>.5){const k=y*w+x;bits[k>>3]|=1<<(k&7);count++}
   }
   await session.release()
-  postMessage({count,bits,additional:additional&&count>0,v4only:!prior&&count>0},[bits.buffer])
+  postMessage({count,bits,additional:additional&&count>0,v4only:v4&&!prior&&count>0,v5only:!v4&&count>0},[bits.buffer])
  }catch{postMessage({failed:true})}
 }

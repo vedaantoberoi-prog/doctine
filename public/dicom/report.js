@@ -1,5 +1,5 @@
 // Deliberately separate from the account's document-reading and chat pipelines.
-const version='CXR research v4 · dual orientation · U-Net / EfficientNet-B4'
+const version='CXR research v5 · dual orientation · U-Net / EfficientNet-B4'
 const hash='ddbc6e5afc3216b41c872d994d04eb08540de42cb51e261d4fbe2fa97bb6c996'
 export const states={
  idle:'No analysis requested.',loading:'Analysis in progress. No result yet.',
@@ -59,7 +59,7 @@ export function report(panel,v,other){
    ['Comparison',other?'Displayed alongside '+other.name+' · '+studyDate(other)+'. No interval interpretation.':'No comparison selected.'],
    ['Review','Awaiting professional review. Reviewer and review time unavailable. No referral sent.'],
    ['Analysis',model?version+' · '+v.resultAt+' · Model SHA-256 '+hash:'No completed inference'],
-   ['Limitations','Single-view pneumothorax research only. False marks and missed disease are possible. This method missed 20 of 40 affected images in a small external test. The model does not assess other conditions.'],
+   ['Limitations','Single-view pneumothorax research only. False marks and missed disease are possible. In a research test, 10 of 64 affected images had poor mask overlap (Dice below 0.5). No mark can exclude disease. The model does not assess other conditions.'],
    ['Generated',when]
   ]
   rows.replaceChildren()

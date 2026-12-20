@@ -23,7 +23,7 @@ try{
     if(data.failed)return reject(Error('worker failed'))
     let inter=0,n=0
     for(let j=0;j<gt.length;j++)if(gt[j]){n++;if(data.bits[j>>3]&(1<<(j&7)))inter++}
-    resolve({extra:data.additional,marked:data.count>0&&!data.v4only,dice:n?2*inter/(n+data.count):null})
+    resolve({extra:data.additional,marked:data.count>0&&!data.v4only&&!data.v5only,dice:n?2*inter/(n+data.count):null})
    }
    let min=0,max=255
    if(w===1024){min=255;max=0;for(const x of src){min=Math.min(x,min);max=Math.max(x,max)}}

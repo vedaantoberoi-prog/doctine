@@ -45,7 +45,17 @@ self.onmessage=async({data})=>{
   const reflected=await session.run({image})
   const mirror=reflected.map.data,second=reflected.cls.data[0]
   if(mirror.length!==map.length||!mirror.every(Number.isFinite)||!Number.isFinite(second))throw Error()
-  const accepted=score>=.68||second>=.80||(score+second)/2>=.55
+  const prior=score>=.68||second>=.80||(score+second)/2>=.55
+  // Extra candidates need overlapping masks in both orientations.
+  let overlap=0,total=0
+  if(!prior&&Math.max(score,second)>=.5&&Math.min(score,second)>=.08){
+   for(let i=0;i<map.length;i++){
+    const a=map[i]>.5,b=mirror[i^511]>.5
+    total+=Number(a)+Number(b)
+    if(a&&b)overlap++
+   }
+  }
+  const accepted=prior||(total>0&&2*overlap>=.45*total)
   const additional=accepted&&score<.68
   if(accepted)for(let i=0;i<map.length;i++)map[i]=(map[i]+mirror[i^511])/2
   if(accepted)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -53,6 +63,6 @@ self.onmessage=async({data})=>{
    if(map[p]>.5){const k=y*w+x;bits[k>>3]|=1<<(k&7);count++}
   }
   await session.release()
-  postMessage({count,bits,additional:additional&&count>0},[bits.buffer])
+  postMessage({count,bits,additional:additional&&count>0,v4only:!prior&&count>0},[bits.buffer])
  }catch{postMessage({failed:true})}
 }

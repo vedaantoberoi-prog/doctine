@@ -54,8 +54,8 @@ export function chest(d,initial,read){
    <section id="cx-review"><small>RESEARCH ONLY</small><h3>AI observations</h3>
    <div class="dc-research"></div><div class="dc-regions"></div>
    <p class="cx-urgent" role="status"></p><h4>What this means</h4>
-   <p>This model looks for possible air between the lung and chest wall on a single frontal image. It missed 12 of 24 affected images in a small external test and can also mark healthy tissue. It cannot diagnose you.</p>
-   <details><summary>Model and limitations</summary><p>U-Net / EfficientNet-B4 · 512 × 512 input. In a small external test this method missed 12 of 24 pneumothorax images. It marked none of 24 normal images from a different source. This does not establish clinical accuracy. Location and extent may be inaccurate. No calibrated confidence or multi-view interpretation.</p><a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Research notes ↗</a></details></section>
+   <p>This model looks for possible air between the lung and chest wall on a single frontal image. It missed 20 of 40 affected images in a small external test and can also mark healthy tissue. It cannot diagnose you.</p>
+   <details><summary>Model and limitations</summary><p>U-Net / EfficientNet-B4 · 512 × 512 input. In a small external test this method missed 20 of 40 pneumothorax images. Controls came from a different hospital. See research notes for the full comparison. This does not establish clinical accuracy. Location and extent may be inaccurate. No calibrated confidence or multi-view interpretation.</p><a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Research notes ↗</a></details></section>
    <section id="cx-details" hidden><h3>Image details</h3><dl></dl><p></p><details><summary>Session activity</summary><ol></ol></details></section>
    <section id="cx-report" hidden></section></aside></div>`
   const label=x=>x.name+' · '+(x.teaching?'Teaching JPEG':studyDate(x))

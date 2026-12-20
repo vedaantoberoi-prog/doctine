@@ -35,7 +35,7 @@ https://huggingface.co/vasandesh/pneumothorax-unet-efficientnet-b4/tree/d9a9fb73
 
 The author lists an MIT license and SIIM-ACR training data. The model card reports a lesion-positive segmentation Dice of approximately 0.51. That is the author's original model result. This converted build has no clinical validation.
 
-We reconstructed the inference graph from the published weights. The conversion uses a 512 x 512 bilinear resample, grayscale replicated into three channels, image min/max scaling, MONOCHROME1 inversion as applicable, and ImageNet channel normalization. These implementation choices are not confirmed equivalent to the training pipeline. The model scores are uncalibrated. The overlay requires a pixel score above 0.5 and one classifier gate (native >=0.68, reflected >=0.80 or mean >=0.55). Masks are resampled to the original pixel grid. Small regions may be lost. Window adjustment affects display only.
+We reconstructed the inference graph from the published weights. The conversion uses a 512 x 512 bilinear resample, grayscale replicated into three channels, image min/max scaling, MONOCHROME1 inversion as applicable, and ImageNet channel normalization. These implementation choices are not confirmed equivalent to the training pipeline. The model scores are uncalibrated. The overlay requires a mean pixel score above 0.5. The v3 gate accepts native >=0.68, reflected >=0.80 or mean >=0.55. The v4 gate also accepts pairs with maximum >=0.50, minimum >=0.08 and nonempty thresholded orientation masks with Dice >=0.45 after reverse mapping. Agreement between orientations does not imply correctness. Masks are resampled to the original pixel grid. Small regions may be lost. Window adjustment affects display only.
 
 Known limits include missed findings, incorrect localization, spurious highlights, markers or implants, unusual positioning, acquisition and population differences, and missing or incorrect DICOM metadata. The viewer cannot verify image content from DICOM tags. No output is written to the medical record. The research switch lasts until the viewer closes.
 
@@ -79,3 +79,9 @@ In the browser worker version 2 marked 8 affected images and version 3 marked 12
 The classifier and map weights did not change. Any mark counts even when misplaced. Different sites supplied positives and controls. These results cannot support diagnostic use. No independent clinician adjudication, training overlap check or prospective validation.
 https://zenodo.org/records/8266529
 https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/Montgomery-County-CXR-Set/MontgomerySet/NLM-MontgomeryCXRSet-ReadMe.pdf
+
+CXR v4 paired external engineering check
+On 40 previously unused PTX-498 Site A images with pneumothorax, v3 marked 16 and v4 marked 20. Both marked 0 of 40 Shenzhen normal controls. Positive mean Dice including misses rose from 0.317 to 0.388. Only 19 v4 marks achieved Dice >=0.5. A mark counts even if poorly placed. Half the affected cases were missed. Model weights are unchanged.
+Different sites supplied cases and controls. No confirmation of patient-level or training independence, no clinician adjudication and no assessment of confounding disease. A blank overlay cannot rule out disease.
+https://zenodo.org/records/8266529
+https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/Shenzhen-Hospital-CXR-Set/CXR_png/index.html

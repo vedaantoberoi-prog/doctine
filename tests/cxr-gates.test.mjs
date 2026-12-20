@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 const source=readFileSync(new URL('../public/dicom/ai/localize.js',import.meta.url),'utf8')
-async function predict(scores,pixel=.9){
+async function predict(scores,pixel=.9,aligned=true){
  let calls=0,result
  const session={
   run:async()=>{
    const data=new Float32Array(512*512)
-   data[calls===0?123:123^511]=pixel
+   data[calls===0?123:(aligned?123:250)^511]=pixel
    return {map:{data},cls:{data:[scores[calls++]]}}
   },release:async()=>{}
  }
@@ -26,4 +26,13 @@ for(const [a,b,marked,additional] of [[.68,.01,1,false],[.1,.8,1,true],[.6,.51,1
 }
 assert.equal((await predict([.9,.9],.5)).count,0)
 assert.ok((await predict([.9,NaN])).failed)
-console.log('PASS native gate, reverse mapping, combined and below-threshold inputs, strict mask cutoff and invalid second score')
+const candidate=await predict([.5,.08])
+assert.equal(candidate.count,1)
+assert.equal(candidate.v4only,true)
+assert.equal(candidate.additional,true)
+assert.equal((await predict([.5,.08],.9,false)).count,0)
+assert.equal((await predict([.499,.49])).count,0)
+assert.equal((await predict([.5,.079])).count,0)
+assert.equal((await predict([.8,.5])).v4only,false)
+assert.equal((await predict([.08,.5],.5)).count,0)
+console.log('PASS overlap and bounds, native gate, reverse mapping, combined and below-threshold inputs, strict mask cutoff and invalid second score')

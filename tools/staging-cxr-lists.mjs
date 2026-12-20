@@ -1,17 +1,23 @@
 // Verify ordinary signed-in lists on two disposable test accounts only.
 import {randomBytes,randomUUID} from 'node:crypto'
 if(process.env.DOCTINE_RUN_SYNTHETIC!=='1')throw Error('Explicit synthetic staging run required')
-const base='https://cxrdesk.doctine-staging.pages.dev'
+const base='https://cxrverify.doctine-staging.pages.dev'
 const cfg=await (await fetch(base+'/api/config')).json()
 if(cfg.environment!=='staging'||cfg.accounts!=='supabase'||cfg.supabaseUrl!=='https://hmlxqmhqfaxfgbizcjyg.supabase.co')throw Error('Not the designated staging project')
 const people=[],run=randomUUID()
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAQH/kq8rVQAAAABJRU5ErkJggg==','base64')
-async function request(path,p,body,raw=false){
- const res=await fetch(cfg.supabaseUrl+path,{method:body?'POST':'GET',signal:AbortSignal.timeout(30000),redirect:'error',headers:{apikey:cfg.supabaseAnonKey,...(p?{authorization:'Bearer '+p.token}:{}),'content-type':raw?'image/png':'application/json',prefer:'return=representation,resolution=merge-duplicates'},body:raw?body:JSON.stringify(body)})
+async function request(path,p,body,raw=false,retries=3){
+ try{
+ const res=await fetch(cfg.supabaseUrl+path,{method:body?'POST':'GET',signal:AbortSignal.timeout(30000),redirect:'error',headers:{apikey:cfg.supabaseAnonKey,...(p?{authorization:'Bearer '+p.token}:{}),'content-type':raw?'image/png':'application/json',prefer:'return=representation,resolution=merge-duplicates'},body:raw?body:JSON.stringify(body)}).catch(e=>{if(e.cause?.code==='UND_ERR_CONNECT_TIMEOUT')throw e;throw Error(path.split('/')[3]?.split('?')[0]+' '+(e.cause?.code||e.name))})
  if(!res.ok)throw Error(path.split('/')[2]+' HTTP '+res.status)
  if(raw||path.includes('/logout'))return
  if(path.includes('/authenticated/'))return Buffer.from(await res.arrayBuffer())
  return res.json()
+ }catch(e){
+  // Retry only connection establishment failures before a request could be sent.
+  if(e.cause?.code!=='UND_ERR_CONNECT_TIMEOUT'||!retries)throw e
+  return request(path,p,body,raw,retries-1)
+ }
 }
 const ensure=(ok,name)=>{if(!ok)throw Error(name);console.log('PASS',name)}
 try{
@@ -26,20 +32,27 @@ try{
   await request('/rest/v1/consents?on_conflict=user_id,kind',p,[{kind:'cloud_storage',granted:true}])
   const [doc]=await request('/rest/v1/documents',p,{client_id:1,title:p.marker,category:'Lab report',source:'upload',page_count:1})
   p.doc=doc.id;p.path=p.uid+'/'+p.doc+'/original-0.png'
-  await request('/storage/v1/object/health-documents/'+p.path,p,png,true)
+  p.file=tag==='A'?png:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+  await request('/storage/v1/object/health-documents/'+p.path,p,p.file,true)
   await request('/rest/v1/document_files',p,{document_id:p.doc,kind:'original',page:0,storage_path:p.path,content_type:'image/png'})
+  const [med]=await request('/rest/v1/medicines',p,{client_id:1,name:p.marker,dose:'1 tablet',start_date:'2026-11-01'})
+  p.med=med.id
+  await request('/rest/v1/medication_schedules',p,{medicine_id:p.med,times:['08:00']})
+  await request('/rest/v1/dose_events',p,{medicine_id:p.med,scheduled_date:'2026-11-04',scheduled_time:'08:00',status:'Taken'})
  }
  ensure(people[0].uid!==people[1].uid,'distinct accounts')
  for(const p of people){
   const auth=await request('/auth/v1/token?grant_type=password',null,p.credentials)
   ensure(auth.user.id===p.uid,'fresh login '+p.tag)
   const current={token:auth.access_token}
-  for(const [table,col,expected] of [['health_profiles','full_name',p.marker],['documents','title',p.marker],['document_files','document_id',p.doc]]){
-   const rows=await request('/rest/v1/'+table+'?select='+col+'&limit=2',current)
-   ensure(rows.length===1&&rows[0][col]===expected,p.tag+' sees exactly its own '+table+' row')
+  for(const [table,col,expected] of [['health_profiles','full_name',p.marker],['documents','title',p.marker],['document_files','document_id',p.doc],['medicines','name',p.marker],['medication_schedules','medicine_id',p.med],['dose_events','medicine_id',p.med],['consents','kind','cloud_storage']]){
+   const rows=await request('/rest/v1/'+table+'?select=user_id,'+col+'&limit=10',current)
+   ensure(rows.some(x=>x[col]===expected)&&rows.every(x=>x.user_id===p.uid),p.tag+' sees only its own '+table+' rows')
   }
   const file=await request('/storage/v1/object/authenticated/health-documents/'+p.path,current)
-  ensure(file.equals(png),'own private test PNG '+p.tag)
+  ensure(file.equals(p.file),'own private test PNG '+p.tag)
+  const listing=await request('/storage/v1/object/list/health-documents',current,{prefix:p.uid+'/'+p.doc+'/',limit:10})
+  ensure(listing.length===1&&listing[0].name==='original-0.png','own folder listing '+p.tag)
   await request('/auth/v1/logout?scope=local',current,{})
   console.log('PASS logout',p.tag)
  }

@@ -153,7 +153,7 @@ Open each of these in a browser:
 
 | Address | Expected |
 |---|---|
-| `/api/chat?test=1` | `{"ok":true,"provider":"anthropic","model":"…"}`. This makes one tiny real request. An error names the problem, e.g. `invalid_key` or `insufficient_credits`. |
+| `/api/chat?test=1` | `{"ok":true,"provider":"anthropic","model":"…"}`. This checks model access only. A successful lookup does not verify provider credits or a completed answer. For a free mobile UI check, run `node tests/browser/anatomy-chat.test.mjs` with `DOCTINE_BASE` set to the preview URL. This test intercepts chat requests. The separate `tools/staging-anatomy.mjs` requires `SITE_URL` and explicit `LIVE_AI=1` approval for up to three billable requests using a temporary synthetic account. A pass checks response delivery and topic matching, not medical accuracy. |
 | `/api/scan` | `{"ok":true,…}` (checks the key is set) |
 | `/api/config` | your Supabase URL and anon key (or `"accounts":"browser_demo"`), and `"environment"`: `production` on the live site |
 

@@ -70,15 +70,5 @@ try{
  await shot('draft')
  assert.deepEqual(errors,[])
  console.log('PASS touch and draft')
- if(process.env.LIVE_AI==='1'){
-  assert.equal(base,'https://anatomy7.doctine-staging.pages.dev')
-  assert.equal(new URL(p.url()).origin,base)
-  const response=p.waitForResponse(r=>r.url()===base+'/api/chat'&&r.request().method()==='POST',{timeout:60000})
-  await p.press('#ci','Enter')
-  const r=await response
-  console.log('Chat',r.status())
-  assert.ok(r.ok())
-  await p.waitForFunction(()=>!S.typing&&S.msgs.some(x=>x.r==='a'&&/kidney/i.test(x.p?.reply)),undefined,{timeout:45000})
-  await shot('answer')
- }
+ // Authenticated generation runs separately in tools/staging-anatomy.mjs.
 }finally{await b.close()}

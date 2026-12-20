@@ -126,7 +126,7 @@ function display(d,v){
    img.data[4*i+2]=hit?gray*.25:gray;img.data[4*i+3]=255
   }
   ctx.putImageData(img,0,0)
-  $('#dc-origin').textContent=active?.filter?'Density filter':active?.ai?'AI suggestion · unverified':active?'Supplied SEG':'Original'
+  $('#dc-origin').textContent=active?.filter?'Metal search · unverified':active?.ai?'AI suggestion · unverified':active?'Supplied SEG':'Original'
   c.setAttribute('aria-label',active?.ai?'Scan with unverified research overlay':active?'Source image with supplied segmentation':'Source image')
   $('#dc-z').textContent=`${v.slice+1} / ${depth}`
   $('#dc-probe').textContent=active?`${active.name} · ${active.planes.some(x=>x.z===v.slice)?'marked on this slice':'absent from this slice'}`:'Tap the image for pixel coordinates.'
@@ -167,10 +167,12 @@ function display(d,v){
    browse.append(b)
   }
  }
+ let manuallySelected=false
  function region(label){
   const button=document.createElement('button')
   button.textContent=label?.ai?label.name+' · '+label.planes.length:label?`${label.name} · ${label.method||'SEG'} · ${label.planes.length} slices`:'Hide overlay'
-  button.onclick=()=>{
+  button.onclick=e=>{
+   if(e.isTrusted)manuallySelected=true
    active=label;browsePlanes(label);mask.fill(0)
    for(const f of label?.planes||[])for(let j=0;j<size;j++)if(f.bits[j>>3]&(1<<(j&7)))mask[f.z*size+j]=255
    for(const b of d.querySelectorAll('.dc-regions button'))b.setAttribute('aria-pressed',String(b===button))
@@ -195,7 +197,7 @@ function display(d,v){
  const stop=research(d,v,label=>{
   hide.hidden=false
   const b=region(label);b.className='dc-suggestion'
-  hide.before(b);if(!active)b.click()
+  hide.before(b);if(!manuallySelected&&(!active||(active.filter&&!label.filter)))b.click()
  })
  return ()=>{stop();renderer?.dispose()}
 }
@@ -204,7 +206,7 @@ export function open(d){
  d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
  <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
  <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
- <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible scans in this session</label><p>Experimental overlays. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>Supported protocols include frontal chest X-rays, limb X-rays with a local model, square post-contrast T1 brain MRI and 512 × 512 axial noncontrast head CT. CT density filtering needs explicit HU units. Research checks found poor localisation. Mean Dice was 0.48 on 24 bleeding-positive CTs and 0.90 on 48 tumour-positive MRI images from the training collection. Neither set measured false alarms on normal scans. Only 4 of 24 fracture examples produced a box. The chest model missed 8 of 24 positives and marked 2 of 24 negatives. A single projection stays in 2D. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
+ <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible scans in this session</label><p>Experimental overlays. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>Supported protocols include frontal chest X-rays, paediatric wrist X-rays, other limb X-rays with optional local weights, square post-contrast T1 brain MRI and 512 × 512 axial noncontrast head CT. CT metal search needs explicit HU units and consecutive slices. Research checks found poor localisation. The stricter head CT check missed 8 of 17 positives and flagged 6 of 22 negatives. MRI testing was limited to tumour-positive images from the training collection. The automatic wrist check missed 117 of 227 fracture-labelled images. Metal marks cannot identify a device. The older optional detector produced boxes on only 4 of 24 fracture examples. The chest model missed 8 of 24 positives and marked 2 of 24 negatives. A single projection stays in 2D. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
  <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. Only tagged protocols can run research models.</p></div>`
  const body=d.querySelector('.dc-body')
  let worker,dispose,timer,run=0

@@ -33,7 +33,7 @@ try{
   const state=await study(name)
   console.log(name,state,await p.innerText('#dc-origin'),await pixels(),await cyan())
   assert.equal(state,'marked')
-  if(name==='ctt')assert.equal(await pixels(),1392)
+  if(name==='ctt')assert.equal(await pixels(),1568)
   if(name==='mrt')assert.equal(await pixels(),4722)
   assert.ok(await pixels()>0)
   assert.ok(await cyan()>0)

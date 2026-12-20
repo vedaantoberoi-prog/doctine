@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 
-const dir = new URL("../infra/oracle-a1/", import.meta.url), read = (f) => readFileSync(new URL(f, dir), "utf8");
+const dir = new URL("../infra/oracle-a1/", import.meta.url), read = (f) => readFileSync(new URL(f, dir), "utf8").replaceAll("\r\n", "\n");
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log("  ✓", name); } catch (e) { failed++; console.error("  ✗", name, "\n     ", e.message.split("\n")[0]); } };
 const compose = read("compose.yaml"), dockerfile = read("evaluator.Dockerfile"), init = read("cloud-init.yaml");

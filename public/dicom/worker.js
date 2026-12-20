@@ -76,7 +76,15 @@ async function read(files){
   const hu=!!text(d,'00281053')&&!!text(d,'00281052')&&text(d,'00281054').toUpperCase()==='HU'
   const t1=!!contrast&&!/NONE|NO CONTRAST/.test(contrast)&&/T1/.test(desc)&&/POST|GAD|T1C|\+C/.test(desc)&&!/PRE\b|NON.?CON|FLAIR|LOCALIZER/.test(desc)
   const nc=!contrast&&/WITHOUT CONTRAST|NON.?CONTRAST|\bNCCT\b/.test(desc)&&!/LOCALIZER|ANGIO|WITH CONTRAST/.test(desc)&&text(d,'00080008').includes('ORIGINAL')
-  a.push({hu,t1,nc,part:text(d,'00180015').toUpperCase(),view:text(d,'00185101').toUpperCase(),values,min,max,w,h,mod,photo,patient:text(d,'00100020'),uid:text(d,'00080018'),study:text(d,'0020000d'),series:text(d,'0020000e'),frame:text(d,'00200052'),orient:nums(d,'00200037'),pos:nums(d,'00200032'),spacing:nums(d,'00280030'),center:nums(d,'00281050')[0],width:nums(d,'00281051')[0]})
+  const cx=['DX','CR'].includes(mod)&&['CHEST','THORAX'].includes(text(d,'00180015').toUpperCase())
+  const meta=cx?{
+   study:text(d,'0020000d'),series:text(d,'0020000e'),instance:text(d,'00080018'),date:text(d,'00080020'),
+   number:text(d,'00200011'),stored,b,syntax,photo,spacing:nums(d,'00280030'),
+   voi:text(d,'00281056')||'LINEAR',lut:!!d.elements.x00283010,padding:!!d.elements.x00280120,
+   burned:text(d,'00280301'),presentation:text(d,'20500020'),
+   match:[text(d,'00100020'),text(d,'00100021'),text(d,'00100010'),text(d,'00100030')]
+  }:null
+  a.push({source:file,meta,hu,t1,nc,part:text(d,'00180015').toUpperCase(),view:text(d,'00185101').toUpperCase(),values,min,max,w,h,mod,photo,patient:text(d,'00100020'),uid:text(d,'00080018'),study:text(d,'0020000d'),series:text(d,'0020000e'),frame:text(d,'00200052'),orient:nums(d,'00200037'),pos:nums(d,'00200032'),spacing:nums(d,'00280030'),center:nums(d,'00281050')[0],width:nums(d,'00281051')[0]})
  }
  check(a.length,'Choose source images with the SEG file.')
  const first=a[0],{w,h,mod,orient:o,spacing,photo,center,width}=first
@@ -93,6 +101,16 @@ async function read(files){
  }
  const min=Math.min(...a.map(x=>x.min)),max=Math.max(...a.map(x=>x.max))
  const result={hu:a.every(x=>x.hu),t1:a.every(x=>x.t1&&x.part===first.part),axialNC:a.every(x=>x.nc&&x.part===first.part)&&o[0]>.99&&o[4]>.99,part:first.part,view:first.view,w,h,mod,depth:a.length,voxel:[spacing[1]||1,spacing[0]||1,step],inverse:photo==='MONOCHROME1',center,width,min,max,slices:a.map(x=>x.values)}
+ if(!vol&&first.meta){
+  const meta=first.meta
+  const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
+  const identity=meta.match
+  meta.subject=identity[0]?await digest(new TextEncoder().encode(JSON.stringify(identity))):null
+  meta.issuer=!!identity[1]
+  delete meta.match
+  meta.digest=await digest(await first.source.arrayBuffer())
+  result.meta=meta
+ }
  result.labels=mask?segment(mask,a,result):[]
  result.supplied=!!mask
  return result

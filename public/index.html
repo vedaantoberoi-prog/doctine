@@ -824,7 +824,7 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <link rel="stylesheet" href="explorer.css">
-<link rel="stylesheet" href="dicom/view.css"><script src="findings.js"></script>
+<link rel="stylesheet" href="dicom/view.css"><link rel="stylesheet" href="dicom/study.css"><script src="findings.js"></script>
 <script src="explorer.js"></script>
 <script>
 const API=(window.DOCTINE_API||'').replace(/\/$/,''); // empty on the website; the full site address inside the phone apps
@@ -891,7 +891,7 @@ function samplePages(){if(IMG.urls['scan:3:0'])return;const draw=(bg,k)=>{try{co
  ['Dr. R. Sample, MBBS (sample)','Patient: Asha Verma (sample)','','Diagnosis: Prediabetes (sample)','','Rx','Tab Metformin 500 mg    1-0-1    after food','','Review after 3 months'].forEach((l,i)=>x.fillText(l,70,190+i*52));
  x.fillStyle='#b4232a';x.font='bold 28px sans-serif';x.fillText('SAMPLE — NOT A REAL PRESCRIPTION',70,1120);c.toBlob(b=>{if(b){IMG.urls[k]=URL.createObjectURL(b);hydrateImgs()}},'image/jpeg',.85)}catch{}};
  draw('#fbfaf6','scan:3:0');draw('#ddd5c4','orig:3:0')}
-const enter=(email,data,sample,guest)=>{focusKind='';focusRange=7;atlasCategory='';atlasOrder='original';atlasDose='all';if(sample)setTimeout(samplePages,0);else for(const k of['scan:3:0','orig:3:0'])if(IMG.urls[k]){URL.revokeObjectURL(IMG.urls[k]);delete IMG.urls[k]}Object.assign(S,blank(''),data,{email,sample,guest:!!guest,cloud:!!(data&&data.cloud),view:guest?'chat':(()=>{const w=wantView||hashView();wantView='';return w||'home'})(),upload:null,exp:'',msgs:[],cstate:null,cerr:'',useRecords:false,focusRid:null,chatDoc:null,chatReading:'',attMenu:false,medScan:null,scanning:'',histOpen:false,histList:null,histErr:'',histStatus:''});if(!sample&&!guest&&!(data&&data.cloud)){DB.session=email;store.set(DB)}render();if(typeof applyAlarmActs==='function')applyAlarmActs()};
+const enter=(email,data,sample,guest)=>{document.getElementById('dc')?.close();focusKind='';focusRange=7;atlasCategory='';atlasOrder='original';atlasDose='all';if(sample)setTimeout(samplePages,0);else for(const k of['scan:3:0','orig:3:0'])if(IMG.urls[k]){URL.revokeObjectURL(IMG.urls[k]);delete IMG.urls[k]}Object.assign(S,blank(''),data,{email,sample,guest:!!guest,cloud:!!(data&&data.cloud),view:guest?'chat':(()=>{const w=wantView||hashView();wantView='';return w||'home'})(),upload:null,exp:'',msgs:[],cstate:null,cerr:'',useRecords:false,focusRid:null,chatDoc:null,chatReading:'',attMenu:false,medScan:null,scanning:'',histOpen:false,histList:null,histErr:'',histStatus:''});if(!sample&&!guest&&!(data&&data.cloud)){DB.session=email;store.set(DB)}render();if(typeof applyAlarmActs==='function')applyAlarmActs()};
 function persist(){if(S.cloud){cloudQueue();return}if(!S.email||S.sample||!DB.users[S.email])return;const{profile,reports,meds,doses,vitals,hist,consent}=S;DB.users[S.email].data={profile,reports,meds,doses,vitals,hist,consent};if(!store.set(DB)&&!persist.w){persist.w=1;toast('This browser would not save your data. Changes will be lost on refresh.')}}
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.add('hidden'),4000)};
 /* The open screen is kept in the address (#medicines, #vitals…) so a refresh or a shared bookmark opens it again.
@@ -1590,7 +1590,7 @@ async function clearImageCache(){for(const u of Object.values(IMG.urls))try{URL.
  try{const d=await IMG.open();await new Promise(r=>{const t=d.transaction('img','readwrite');t.objectStore('img').clear();t.oncomplete=t.onerror=r})}catch{}}
 const hpDirty=()=>(S.hpEdit&&S.hpEdit.dirty?1:0)+Object.values(S.hpForm||{}).filter(f=>f.dirty).length;
 const unsavedCount=()=>(S.cloud?(CLOUD.dirty||CLOUD.err||CLOUD.busy?1:0):0)+HIST.pending.length+hpDirty();
-function leaveCloud(to='login'){if(window.DoctineNative)DoctineNative.clearExports();CLOUD.epoch++;CLOUD.uid=null;S.help=null;resetCloudState();resetHistory();clearImageCache();S={...S,...blank(''),email:null,cloud:false,sample:false,guest:false,auth:to,cstate:null,cerr:'',useRecords:false,dq:null};render()}
+function leaveCloud(to='login'){document.getElementById('dc')?.close();if(window.DoctineNative)DoctineNative.clearExports();CLOUD.epoch++;CLOUD.uid=null;S.help=null;resetCloudState();resetHistory();clearImageCache();S={...S,...blank(''),email:null,cloud:false,sample:false,guest:false,auth:to,cstate:null,cerr:'',useRecords:false,dq:null};render()}
 
 /* What is saved, as comparable JSON per row, so each save sends only what changed. */
 function snapshot(d){const{upd,...pf}=d.profile||{};const o={profile:JSON.stringify(pf),consent:JSON.stringify(d.consent),docs:{},meds:{},doses:{},vitals:{},hist:{}};
@@ -3025,7 +3025,11 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='pwtoggle'||t.id.startsWith('pwtoggle-')){const i=document.getElementById(t.getAttribute('aria-controls'));if(i){const show=i.type==='password';i.type=show?'text':'password';t.setAttribute('aria-pressed',String(show));t.textContent=show?'Hide':'Show';t.setAttribute('aria-label',show?'Hide password':'Show password');i.focus()}return}
  if(t.id==='resend'&&CLOUD.on&&S.resendTo){t.disabled=true;const say=m=>{const a=$('#aerr');if(a)a.innerHTML=`<div class="au-ok" role="status">${esc(m)}</div>`};try{const{error}=await CLOUD.sb.auth.resend({type:'signup',email:S.resendTo,options:{emailRedirectTo:RETURN_URL()}});say(error?(/rate|seconds|too many/i.test(error.message)?'Please wait a minute before asking for another email.':'The email couldn’t be sent. Please try again shortly.'):'Sent. Check your inbox for the newest email from Doctine.')}catch{say('Network problem. Check your connection and try again.')}t.disabled=false;return}
  if(t.id==='google')return googleSignIn();if(t.id==='guest')return enter(null,blank('Guest'),false,true);
- if(t.id==='samp')return enter(null,sampleData(),true);
+ if(t.id==='samp'){
+  enter(null,sampleData(),true);
+  if(S.sample&&new URLSearchParams(location.search).get('scans')==='1')document.querySelector('[data-bm=dicom]')?.click();
+  return;
+ }
  if(t.id==='erase'){if(confirm('Erase all demo accounts stored in this browser?')){DB={users:{}};store.set(DB);toast('Demo accounts erased.');S.auth='register';render()}return}
  if(await gClick(t))return;
  if(await shClick(t))return;

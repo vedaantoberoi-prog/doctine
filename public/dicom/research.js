@@ -6,14 +6,14 @@ const tests={
  fx:['Optional second fracture check','Possible fracture box','The older single-view model marked only 4 of 24 examples. This check combines original and mirrored boxes. A box shows a search area. A single X-ray cannot establish depth or an exact fracture outline.'],
  cx:['Chest X-ray · frontal','Possible pneumothorax','A mark can be misplaced. Review the original with a radiologist.']
 }
-export function research(d,v,show){
+export function research(d,v,show,observe=()=>{}){
  const root=d.querySelector('.dc-research'),auto=d.querySelector('#dc-auto')
  const {w,h,mod,depth,part,min,max,inverse,slices}=v
  const xray=['CR','DX'].includes(mod)&&depth===1&&Math.min(w,h)>=256
  const head=['HEAD','BRAIN','SKULL'].includes(part)
  const kinds=[]
  if(max>min){
-  if(xray&&['AP','PA'].includes(v.view)&&['CHEST','THORAX'].includes(part)&&w/h>.65&&w/h<1.6)kinds.push('cx')
+  if(xray&&!v.teaching&&v.meta&&!v.meta.lut&&v.meta.presentation!=="INVERSE"&&["LINEAR","LINEAR_EXACT"].includes(v.meta.voi)&&['AP','PA'].includes(v.view)&&['CHEST','THORAX'].includes(part)&&w/h>.65&&w/h<1.6)kinds.push('cx')
   if(xray&&!inverse&&part==='WRIST'&&w/h>.33&&w/h<3)kinds.push('wrist')
   if(xray&&!inverse&&/^(EXTREMITY|HAND|WRIST|ARM|FOREARM|ELBOW|HUMERUS|ANKLE|FOOT|LEG|KNEE|FEMUR|TIBIA|SHOULDER)$/.test(part)&&w/h>.33&&w/h<3)kinds.push('fx')
   if(mod==='MR'&&head&&v.t1&&!inverse&&depth>1&&w>=224&&h>=224&&w/h>.9&&w/h<1.1&&v.voxel[0]/v.voxel[1]>.95&&v.voxel[0]/v.voxel[1]<1.05)kinds.push('mr')
@@ -24,7 +24,7 @@ export function research(d,v,show){
  }
  function add(tag,text){const el=document.createElement(tag);el.textContent=text;root.append(el);return el}
  if(!kinds.length){
-  add('p','No AI analysis ran. This study lacks a supported protocol or the required metadata. Check model and test limits.')
+  add('p',v.teaching?'Teaching JPEG · AI is off. Open a de-identified frontal chest DICOM for research inference.':'No AI analysis ran. This study lacks a supported protocol or the required metadata. Check model and test limits.')
   return ()=>{}
  }
  const jobs=[]
@@ -53,7 +53,7 @@ export function research(d,v,show){
    heading.remove()
   }
   function stop(){clearTimeout(timer);job?.terminate();job=null}
-  function state(s){status.dataset.state=s;if(kind===kinds[0])root.dataset.state=s}
+  function state(s){observe(s);status.dataset.state=s;if(kind===kinds[0])root.dataset.state=s}
   function fail(){
    stop();run.textContent='Retry analysis'
    status.textContent='No result. Check the model file, connection and available device memory.'

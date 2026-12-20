@@ -1,3 +1,4 @@
+import {chest,teaching} from './cxr.js'
 
 import {research} from './research.js'
 function volume(canvas,v){
@@ -202,31 +203,49 @@ function display(d,v){
  return ()=>{stop();renderer?.dispose()}
 }
 
-export function open(d){
- d.innerHTML=`<header><div><small>DOCTINE / LOCAL VIEWER</small><h2>My scans</h2></div><button aria-label="Close scans">Close</button></header>
- <div class="dc-tools"><label class="dc-pick">Choose DICOM files<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button></div>
- <p>Choose all slices from one series together, including its optional binary SEG file. Files stay on this device and clear when you close the viewer.</p>
- <div class="dc-consent"><label><input type="checkbox" id="dc-auto"> Automatically suggest regions on eligible scans in this session</label><p>Experimental overlays. Use de-identified test data. May miss abnormalities or highlight healthy tissue. No diagnosis or treatment decisions.</p><details><summary>Model and test limits</summary><p>Supported protocols include frontal chest X-rays, paediatric wrist X-rays, other limb X-rays with optional local weights, square post-contrast T1 brain MRI and 512 × 512 axial noncontrast head CT. CT metal search needs explicit HU units and consecutive slices. Research checks found poor localisation. The stricter head CT check missed 8 of 17 positives and flagged 6 of 22 negatives. MRI testing was limited to tumour-positive images from the training collection. The automatic wrist check missed 117 of 227 fracture-labelled images. Metal marks cannot identify a device. The older optional detector produced boxes on only 4 of 24 fracture examples. The chest model missed 8 of 24 positives and marked 2 of 24 negatives. A single projection stays in 2D. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
- <div class="dc-body" aria-live="polite"><h3>CT · MRI · X-ray</h3><p>Uncompressed little-endian, single-frame grayscale DICOM. Up to 256 MB or 48 million pixels. A single image opens in 2D. Only tagged protocols can run research models.</p></div>`
+export function open(d,{sample=false}={}){
+ d.innerHTML=`<header><div><small>DOCTINE   /   IMAGING</small><h2>My scans</h2></div><button aria-label="Close scans">Close ×</button></header>
+ <div class="dc-tools"><label class="dc-pick dc-source">Open DICOM<input type="file" multiple></label><button id="dc-example">Try synthetic CT</button><label><input type="checkbox" id="dc-auto"> Auto-analyse eligible scans · experimental</label></div>
+ <div class="dc-consent"><details><summary>Research only · De-identified files only · Limits and privacy</summary><p>Local session. Replacing a study or closing clears unsaved notes. Downloads remain on your device. Confirm all identifiers are removed, including burned-in text. AI may miss disease or mark healthy tissue. No clinical decisions.</p><p>Supported protocols include frontal chest X-rays, paediatric wrist X-rays, other limb X-rays with optional local weights, square post-contrast T1 brain MRI and 512 × 512 axial noncontrast head CT. CT metal search needs explicit HU units and consecutive slices. Research checks found poor localisation. The stricter head CT check missed 8 of 17 positives and flagged 6 of 22 negatives. MRI testing was limited to tumour-positive images from the training collection. The automatic wrist check missed 117 of 227 fracture-labelled images. Metal marks cannot identify a device. The older optional detector produced boxes on only 4 of 24 fracture examples. The chest model missed 8 of 24 positives and marked 2 of 24 negatives. A single projection stays in 2D. <a href="dicom/ai/NOTICE.txt" target="_blank" rel="noopener">Model notes ↗</a></p></details></div>
+ <div class="dc-body"><section class="cx-welcome"><div><small>${sample?'SAMPLE MODE':'ON THIS DEVICE'}    /    RADIOGRAPHY</small><h2>Chest X-ray study</h2><p>Inspect a radiograph, compare views and prepare an unreviewed study note. Nothing is added to your health record.</p>
+ <button id="cx-teach">Explore two views →</button><p>Public teaching images · Mikael Häggström, CC0<br>PA and lateral JPEG · AI off</p></div>
+ <button id="cx-pair" aria-label="Open teaching radiographs"><img src="dicom/pa.jpg" alt="Posteroanterior chest"><img src="dicom/lateral.jpg" alt="Lateral chest"></button></section>
+ <h3>Opening a study</h3><p>Start with one chest X-ray, then add a comparison inside the viewer. For CT or MRI select all slices of one series together. A matching binary SEG is optional. Uncompressed little-endian single-frame grayscale DICOM only. Up to 256 MB or 48 million pixels.</p></div>`
  const body=d.querySelector('.dc-body')
- let worker,dispose,timer,run=0
- function clear(){clearTimeout(timer);worker?.terminate();dispose?.();dispose=null;run++}
- d.querySelector('header button').onclick=()=>d.close()
- d.addEventListener('close',clear,{once:true})
- function load(files){
-  clear()
-  body.textContent='Reading scan geometry…'
-  worker=new Worker('dicom/worker.js')
-  function fail(){clear();body.textContent='Cannot open this study. Try a smaller supported series.'}
-  worker.onerror=fail
-  timer=setTimeout(fail,60000)
-  worker.onmessage=({data})=>{
-   worker.terminate();clearTimeout(timer)
-   if(data.error){body.textContent=data.error;return}
-   try{dispose=display(d,data)}catch{fail()}
-  }
-  worker.postMessage(files)
+ let cancel,dispose,run=0
+ function clear(){
+  run++;cancel?.();dispose?.();dispose=null
+  d.classList.remove('cx-open','cx-wide')
+  d.scrollTop=0
  }
+ d.querySelector('header button').onclick=()=>d.close()
+ d.addEventListener('close',()=>{clear();d.replaceChildren()},{once:true})
+ function read(files){
+  return new Promise((resolve,reject)=>{
+   const worker=new Worker('dicom/worker.js')
+   const finish=data=>{
+    worker.terminate();clearTimeout(timer);cancel=null
+    if(data.error)reject(Error(data.error));else resolve(data)
+   }
+   cancel=()=>finish({error:'Reading stopped.'})
+   const timer=setTimeout(cancel,60000)
+   worker.onerror=()=>finish({error:'Cannot read this study. Try a smaller supported series.'})
+   worker.onmessage=e=>finish(e.data)
+   worker.postMessage(files)
+  })
+ }
+ async function load(files){
+  clear();const key=run
+  body.removeAttribute("role");body.innerHTML='<p role="status">Reading scan geometry…</p>'
+  try{
+   const data=files?await read(files):await teaching()
+   if(key!==run||!d.open)return
+   dispose=files&&!data.meta?display(d,data):chest(d,files?[data]:data,read)
+  }catch(e){
+   if(key===run){clear();body.setAttribute('role','alert');body.textContent=files?e.message:'Teaching images unavailable. Try again.'}
+  }
+ }
+ d.querySelector('#cx-teach').onclick=d.querySelector('#cx-pair').onclick=()=>load(null)
  d.querySelector('input[type=file]').onchange=e=>{
   const files=Array.from(e.target.files);e.target.value=''
   if(files.length)load(files)

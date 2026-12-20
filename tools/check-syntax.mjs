@@ -1,11 +1,12 @@
 /** Doctine · syntax check for every JavaScript file, including the inline <script> blocks of public/index.html. */
+import { fileURLToPath } from "node:url";
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import vm from "node:vm";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const skip = new Set(["node_modules", ".git", "reports", "test-results"]);
 const walk = (d) => readdirSync(d).flatMap((f) => (skip.has(f) ? [] : statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const files = walk(root).filter((f) => /\.(mjs|js)$/.test(f));

@@ -1,4 +1,5 @@
 /** Doctine · every model the server can route to is in the Model Lab registry (ai-lab/registry/models.json). */
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const reg = JSON.parse(readFileSync(new URL("../ai-lab/registry/models.json", import.meta.url), "utf8"));
@@ -13,7 +14,7 @@ for (const m of reg.models) {
   if (m.kind === "hosted_llm") assert.notEqual(m.status, "deployed", m.id + ": no hosted model is live (no AI key in production)");
 }
 import { execFileSync } from "node:child_process";
-execFileSync(process.execPath, [new URL("../tools/model-registry-sync.mjs", import.meta.url).pathname, "--check"], { stdio: "inherit" });
+execFileSync(process.execPath, [fileURLToPath(new URL("../tools/model-registry-sync.mjs", import.meta.url)), "--check"], { stdio: "inherit" });
 const { infrastructure } = await import("../netlify/lib/orchestrator/info.mjs");
 const inf = infrastructure({ env: {}, flags: {} });
 assert.deepEqual(inf.models.map((m) => m.id), reg.models.map((m) => m.id), "the admin AI page lists the registry");

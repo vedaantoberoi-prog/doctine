@@ -2,10 +2,11 @@
  * Doctine · basic secret scan of the working tree (CI also runs gitleaks over the git history).
  * Prints only the file, line number and kind of secret, never the value.
  */
+import { fileURLToPath } from "node:url";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const skip = new Set(["node_modules", ".git", "reports", "test-results", "playwright-report"]);
 const walk = (d) => readdirSync(d).flatMap((f) => (skip.has(f) ? [] : statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const RULES = [

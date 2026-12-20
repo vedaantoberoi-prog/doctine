@@ -118,12 +118,16 @@ function checkin(){
  <label for="bm-strength">Symptom severity <output>${severity} / 10</output></label><input id="bm-strength" type="range" min="0" max="10" value="${severity}"><div class="bm-ends"><span>None</span><span>Most severe</span></div>
  <button class="bm-main" data-bm="draft" ${symptoms.length?'':'disabled'}>Review in Doctine AI →</button><small>Opens a draft for you to edit. Nothing is sent automatically.</small></div></div>`;
 }
+function imagingHistory(){
+ const rows=S.reports.filter(x=>x.cat==='Imaging').sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))
+ return `<section class="cx-history" aria-label="Imaging history"><div><small>IMAGING · MEDICAL RECORDS</small><h3>${rows.length?rows.length+' imaging record'+(rows.length===1?'':'s'):'No imaging records yet'}</h3><span>Local previews stay separate from this history.</span></div><div>${rows.slice(0,3).map(x=>`<button data-rfocus="${esc(x.id)}">${esc(x.title||'Imaging record')} · ${esc(x.date||'Undated')} ↗</button>`).join('')}</div><button data-bm="dicom">Open scan viewer ↗</button></section>`
+}
 function board(){
  const identity=S.sample?'demo':S.email||'guest';
  if(session!==identity){reset();session=identity}
  return `<section class="bm" aria-label="Health explorer"><div class="bm-bar"><div class="bm-tabs">${['Biomarkers','Symptoms','Timeline'].map(k=>`<button data-bm="mode" data-arg="${k}" aria-pressed="${mode===k}">${k}</button>`).join('')}</div><button class="dc-launch" data-bm="dicom">My scans ↗</button><small>${S.sample?'Fictional data':'Your records'}</small></div>
  ${mode==='Symptoms'?checkin():mode==='Timeline'?timeline():`<div class="bm-layout">${profile()}${anatomy()}<div class="bm-right"><div class="bm-tabs">${Object.keys(groups).map(k=>`<button data-bm="group" data-arg="${k}" aria-pressed="${k===group}">${k}</button>`).join('')}</div>
- <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>`;
+ <div class="bm-cards">${cards()}</div><div class="bm-footer"><small>Change from previous result</small><button data-bm="more">All results ↗</button></div></div></div>`}</section>${imagingHistory()}`;
 }
 function reset(){
  document.getElementById('dc')?.close();document.getElementById('af-link')?.close();
@@ -187,9 +191,10 @@ function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
  if(action==='dicom'){
+  if(document.querySelector('#dc[open]'))return
   const d=document.createElement('dialog');d.id='dc';d.setAttribute('aria-label','DICOM scans');d.textContent='Opening viewer…'
   document.body.append(d);d.onclose=()=>d.remove();d.showModal()
-  import('./dicom/view.js').then(m=>{if(d.open)m.open(d)}).catch(()=>{d.close();toast('Could not load scan viewer')});return
+  import('./dicom/view.js').then(m=>{if(d.open)m.open(d,{sample:!!S.sample})}).catch(()=>{d.close();toast('Could not load scan viewer')});return
  }
  if(action==='map')return Findings.link(t.dataset.source);
  if(action==='anatomy'){

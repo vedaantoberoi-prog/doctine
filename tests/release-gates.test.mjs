@@ -2,13 +2,14 @@
  * Doctine · tests for the release gates (tools/release-report.mjs). Each test builds a small set of reports in a
  * temporary folder and checks the decision, so a gate can't quietly start passing things it should block.
  */
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = new URL("../tools/release-report.mjs", import.meta.url).pathname;
+const script = fileURLToPath(new URL("../tools/release-report.mjs", import.meta.url));
 const results = []; let passed = 0;
 const test = (name, fn) => { try { fn(); passed++; results.push({ name, status: "passed" }); console.log("  ✓", name); } catch (e) { results.push({ name, status: "failed", error: String(e.message).slice(0, 300) }); console.error("  ✗", name, "\n     ", e.message.split("\n")[0]); } };
 

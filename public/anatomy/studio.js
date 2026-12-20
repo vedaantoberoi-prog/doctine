@@ -18,10 +18,10 @@ export function studio(scene,meshes){
  function vessel(parent,points,r){
   const red=parent===arteries
   const {m,path}=tube(parent,points,r,red?0xc62939:0x1669b2)
-  Object.assign(m.material,{transparent:true,opacity:.77,depthWrite:false})
+  Object.assign(m.material,{transparent:true,opacity:.61,depthWrite:false})
   const count=Math.max(2,Math.ceil(path.getLength()/38))
-  const beads=new T.InstancedMesh(new T.SphereGeometry(r*.9,10,8),new T.MeshBasicMaterial({color:red?0xff8060:0x6fe3ff}),count)
-  parent.add(beads);particles.push({path,beads,count,red})
+  const beads=new T.InstancedMesh(new T.SphereGeometry(Math.max(3.6,r*1.04),10,8),new T.MeshBasicMaterial({color:red?0xffc1a0:0x8aebff}),count)
+  parent.add(beads);particles.push({path,beads,count,red,length:path.getLength()})
  }
  // Illustrative systemic pathways in atlas coordinates. No simulated measurements.
  vessel(arteries,[[8,1320,51],[8,1360,44],[18,1385,18],[25,1350,-12],[13,1230,-22],[10,1100,-26],[6,989,-22]],8)
@@ -31,9 +31,9 @@ export function studio(scene,meshes){
   for(const ven of [false,true]){
    const p=ven?veins:arteries,x=ven?-16:12,z=ven?13:0
    function branch(points,r){vessel(p,ven?points.reverse():points,r)}
-   branch([[x,ven?1398:1380,36],[s*48,1400,32+z],[s*123,1390,18+z],[s*166,1320,20+z],[s*205,1135,27+z],[s*246,931,55+z],[s*259,860,67+z]],5)
-   branch([[x,ven?1398:1380,36],[s*31,1420,34+z],[s*34,1500,34+z],[s*42,1550,23+z]],4)
-   branch([[ven?-12:6,ven?973:989,-19],[s*57,915,15+z],[s*82,827,44+z],[s*70,654,19+z],[s*78,475,-15+z],[s*82,260,4+z],[s*77,90,12+z]],5)
+   branch([[x,ven?1398:1380,36],[s*48,ven?1385:1400,32+z],[s*123,ven?1376:1390,18+z],[s*(ven?153:166),1320,20+z],[s*(ven?192:205),1135,27+z],[s*(ven?233:246),931,55+z],[s*259,860,67+z]],5)
+   branch([[x,ven?1398:1380,36],[s*(ven?44:31),1420,34+z],[s*(ven?47:34),1500,34+z],[s*(ven?55:42),1550,23+z]],4)
+   branch([[ven?-12:6,ven?973:989,-19],[s*57,915,15+z],[s*(ven?69:82),827,44+z],[s*(ven?57:70),654,19+z],[s*(ven?65:78),475,-15+z],[s*(ven?69:82),260,4+z],[s*77,90,12+z]],5)
   }
  }
  oval(pacemaker,[99,1367,97],[25,24,6],0xb3cee0,.6)
@@ -139,7 +139,7 @@ export function studio(scene,meshes){
 
  function show(next){
   wire.visible=next==='mesh'
-  branches.visible=['heart','pacemaker','flow','organ','mesh'].includes(next)
+  branches.visible=['heart','pacemaker','flow','organ','mesh','peel'].includes(next)
 
   arteries.visible=next==='flow'||next==='arteries'
   veins.visible=next==='flow'||next==='veins'
@@ -150,14 +150,15 @@ export function studio(scene,meshes){
  }
  show('')
  const matrix=new T.Matrix4()
- function tick(t,heart,lung){
+ function tick(t,heart,lung,flowTime=t){
+  const phase=flowTime
   const cycle=(t%930)/930
   clock.value=heart?(cycle<.45?Math.pow(Math.sin(Math.PI*cycle/.45),1.35):0):0
   breath.value=lung?.5-.5*Math.cos(t*.00138):0
-  for(const {path,beads,count,red} of particles){
+  for(const {path,beads,count,red,length} of particles){
    if(!beads.parent.visible)continue
    for(let i=0;i<count;i++){
-    const p=path.getPointAt(((t*.000075*(red?1.3:1))+i/count)%1)
+    const p=path.getPointAt(((phase*(red?.135:.09)+(red?5*Math.sin(phase*.00675):0))/length+i/count)%1)
     beads.setMatrixAt(i,matrix.makeTranslation(p.x,p.y,p.z))
    }
    beads.instanceMatrix.needsUpdate=true

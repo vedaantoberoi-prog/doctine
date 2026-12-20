@@ -5,6 +5,12 @@ BodyParts3D, © The Database Center for Life Science licensed under CC Attributi
 https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 Organ meshes converted to STL by Kevin Mattheus Moerman, sourced from
 https://github.com/Kevin-Mattheus-Moerman/BodyParts3D
+Brain additions: selected regions from the BodyParts3D STL conversion above.
+BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
+https://creativecommons.org/licenses/by-sa/2.1/jp/
+Mitsuhashi et al., BodyParts3D: 3D structure database for anatomical concepts.
+https://doi.org/10.1093/nar/gkn613
+Surfaces simplified, transformed and quantized by Doctine. Partial atlas only.
 Skeletal and muscular structures adapted from Écorché by Charleeh
 https://github.com/Charleeh/ecorche
 Doctine changes: reduced topology, grouped meshes, aligned and quantized coordinates, new rendering materials and educational annotations. Alignment is approximate. No patient imaging was used. No endorsement implied.

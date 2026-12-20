@@ -3,6 +3,64 @@
 html:has(#app:not(.hidden)),body:has(#app:not(.hidden)){
   overflow:hidden;overscroll-behavior:none;background:var(--bg)
 }
+
+/* Anatomy studio. Keep navigation in reach while the model rotates. */
+#ax-dialog{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;background:#101111}
+#ax-dialog header{padding:12px 22px 8px}
+#ax-dialog h2{font-size:24px;letter-spacing:-.035em}
+#ax-dialog nav{padding:6px 18px 12px}
+#ax-dialog nav button{min-height:42px;flex-shrink:0}
+#ax-dialog .ax-stage{background:radial-gradient(ellipse at 50% 40%,#232423,#090a0a 75%)}
+#ax-dialog[data-style=points] .ax-stage{background:radial-gradient(ellipse,#221417,#080709 70%)}
+#ax-dialog aside,#ax-dialog .ax-profile{background:#141615;scrollbar-width:thin;scrollbar-color:#485048 transparent}
+#ax-dialog .ax-depth{padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid #ffffff1c}
+.ax-depth-heading,.ax-stops,.ax-flow>div{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#ax-dialog .ax-depth label{color:white;font-size:14px;letter-spacing:0;flex:none}
+#ax-dialog .ax-depth output{color:var(--lime);font-size:12px;text-align:right;overflow-wrap:anywhere}
+#ax-dialog .ax-depth input,#ax-dialog .ax-lab input{accent-color:var(--lime);height:32px;padding:0;margin:4px 0;cursor:ew-resize}
+#ax-dialog .ax-stops button,#ax-dialog .ax-layers button{flex:1;padding:6px 4px;min-height:40px;font-size:13px;border-radius:10px}
+#ax-dialog .ax-layers{gap:5px}
+#ax-dialog .ax-layers button[data-mode=flow]{flex:1.4}
+#ax-dialog .ax-flow{padding:12px 0}
+#ax-dialog .ax-flow>div{font-size:12px;font-weight:600}
+.ax-flow span:first-child{color:#ffa899}
+.ax-flow span:last-child{color:#88d9ff}
+#ax-dialog .ax-flow label{justify-content:space-between;margin-bottom:0}
+#ax-dialog .ax-flow select{padding:6px 10px;font-size:14px;min-height:40px;width:auto;margin:0}
+#ax-dialog .ax-flow small{font-size:12px;letter-spacing:0}
+#ax-dialog .ax-ask{position:absolute;right:12px;top:12px;color:#171d15;background:var(--lime);z-index:2;font-weight:650;font-size:14px;min-height:44px}
+#ax-dialog .ax-ask:hover{background:#f0ffcc}
+#ax-dialog [hidden]{display:none!important}
+#ax-dialog .ax-status{max-width:70%;background:#151716db;line-height:1.3}
+#ax-dialog .ax-tools{background:#141615eb}
+#ax-dialog :focus-visible{outline:2px solid #d9fc96;outline-offset:-2px}
+#ax-dialog .ax-options button{min-height:38px}
+#ax-dialog .ax-options{gap:6px}
+#ax-dialog .ax-row{flex-wrap:wrap}
+#ax-dialog .ax-row button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:760px){
+ #ax-dialog{padding-top:env(safe-area-inset-top)}
+ #ax-dialog header{padding:6px 12px 2px}
+ #ax-dialog h2{font-size:21px;margin:0}
+ #ax-dialog header small{display:none}
+ #ax-dialog nav{padding:4px 10px 8px;flex-wrap:nowrap;overflow:auto;mask-image:linear-gradient(90deg,black 95%,transparent)}
+ #ax-dialog nav button{flex:0 0 auto;min-height:42px;padding:8px 13px}
+ #ax-dialog aside{padding:14px 14px calc(22px + env(safe-area-inset-bottom))}
+ #ax-dialog .ax-guide{font-size:11px;max-width:42%;top:10px;left:10px}
+ #ax-dialog .ax-ask{top:8px;right:8px;font-size:12px;padding:8px 10px}
+ #ax-dialog .ax-status{font-size:12px;max-width:46%;bottom:62px}
+ #ax-dialog .ax-tools button{padding:8px 10px;min-width:40px;min-height:42px}
+ #ax-dialog .ax-tools{max-width:99%;gap:3px;bottom:4px}
+ #ax-dialog .ax-depth{padding-bottom:10px;margin-bottom:10px}
+ #ax-dialog .ax-stops button{min-height:42px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #ax-dialog nav{padding:3px 8px;flex-wrap:nowrap}
+ #ax-dialog header{padding:2px 12px}
+ #ax-dialog header small{display:none}
+ #ax-dialog .ax-main{grid-template-columns:minmax(0,1fr) 268px;grid-template-rows:100%}
+ #ax-dialog .ax-guide{display:none}
+}
 html[data-theme=dark]:has(#app:not(.hidden)){--bg:#101111}
 #app,#app main,#app #banner{background:var(--bg);min-height:0}
 #app main{overflow:hidden}

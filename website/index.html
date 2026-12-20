@@ -170,7 +170,7 @@ async function boot(){
    };
    fit();addEventListener('resize',fit);
  }
- await import('/assets/hero3d/hero3d.js?v=c6294fb667');
+ await import('/assets/hero3d/hero3d.js?v=ea31807780');
  return reduced.matches?'Reduced motion':'Starting WebGL';
 }
 function launch(){elapsed=0;state="Starting WebGL";update();boot().then(result=>{state=result;update()}).catch(()=>{state='WebGL load failed';update()});

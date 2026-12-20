@@ -1,0 +1,66 @@
+// Staging education panel. The request has no access to the patient chat context.
+export function openGuide(topic) {
+  const panel=document.createElement('dialog')
+  panel.id='atlas-guide'
+  panel.setAttribute('aria-labelledby','atlas-title')
+  panel.innerHTML=`<header><span>Doctine AI · Anatomy</span><button aria-label="Close anatomy guide" type="button">×</button></header>
+  <h2 id="atlas-title"></h2>
+  <p class="ag-note">Choose a question. Only the atlas name and question go to Cloudflare Workers AI.</p>
+  <div class="ag-options" role="group" aria-label="Anatomy questions"></div>
+  <section aria-live="polite" aria-atomic="true" hidden><p></p><small></small></section>
+  <footer>Built with Llama 3.3 · For learning only. AI can make mistakes. This does not interpret your scans or records.</footer>
+  <button type="button" class="ag-back">Back to the 3D model</button>`
+  const $=s=>panel.querySelector(s)
+  $('h2').textContent=topic
+  const output=$('section'),text=$('section p'),meta=$('small')
+  let active
+  const answers=new Map()
+  async function ask(question,button){
+    active?.abort()
+    const controller=active=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),30000)
+    for(const b of panel.querySelectorAll('.ag-options button'))b.setAttribute('aria-pressed',String(b===button))
+    output.hidden=false
+    output.setAttribute('aria-busy','true')
+    text.textContent='Preparing an explanation…'
+    meta.textContent=''
+    button.disabled=true
+    try {
+      let data=answers.get(question)
+      if(!data){
+        const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'same-origin',
+          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question})})
+        if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
+        data=await r.json()
+        if(data.topic!==topic||data.question!==question||!data.answer)throw Error('invalid')
+        answers.set(question,data)
+      }
+      if(active!==controller)return
+      text.textContent=data.answer
+      meta.textContent=(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
+    } catch(e){
+      if(active!==controller)return
+      text.textContent=e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
+    } finally {
+      clearTimeout(timer)
+      button.disabled=false
+      if(active===controller){
+        output.setAttribute('aria-busy','false')
+        if(output.getBoundingClientRect().bottom>panel.getBoundingClientRect().bottom)output.scrollIntoView({block:'nearest'})
+      }
+    }
+  }
+  ;['What does it do?','Where is it?','How does it connect?','What is it made of?'].forEach((label,i)=>{
+    const b=document.createElement('button')
+    b.type='button'
+    b.textContent=label
+    b.setAttribute('aria-pressed','false')
+    b.onclick=()=>ask(i,b)
+    $('.ag-options').append(b)
+  })
+  panel.onclick=e=>e.stopPropagation()
+  $('header button').onclick=$('.ag-back').onclick=()=>panel.close()
+  panel.onclose=()=>{active?.abort();panel.remove()}
+  document.body.append(panel)
+  panel.showModal()
+}

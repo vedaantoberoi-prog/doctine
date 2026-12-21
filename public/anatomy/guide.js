@@ -87,7 +87,7 @@ export function openGuide(topic,resume=null) {
         if(controller.signal.aborted||!panel.open||!context.valid())return
         const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
           signal:controller.signal,headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{}),...remembered})})
-        if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
+        if(!r.ok)throw Error(r.status===429?'limit':remembered.memory&&[401,403].includes(r.status)?'permission':'unavailable')
         data=await r.json()
         if(data.topic!==topic||(!custom&&data.question!==question)||!data.answer)throw Error('invalid')
         if(!custom)answers.set(question,data)
@@ -109,7 +109,7 @@ export function openGuide(topic,resume=null) {
       }
     } catch(e){
       if(active!==controller||!panel.open||!context.valid())return
-      text.textContent=e.message==='changed'?'Context changed. Select your report again.':e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
+      text.textContent=e.message==='permission'?'Memory access changed. Check your sign-in and chat history setting or continue without memory.':e.message==='changed'?'Context changed. Select your report again.':e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
     } finally {
       clearTimeout(timer)
       button.disabled=false

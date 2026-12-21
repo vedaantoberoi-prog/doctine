@@ -227,3 +227,6 @@ html[data-theme=dark]:has(#app:not(.hidden)){--bg:#101111}
 #atlas-guide small:not(:empty){display:block;margin-top:12px;color:#cde3b1;font-size:13px}
 #atlas-guide section a:not([hidden]){display:inline-block;color:#d9f99d;text-decoration:underline;text-underline-offset:3px;font-size:14px;padding:10px 0 2px}
 #atlas-guide .ag-back{width:100%;margin-top:16px}
+/* Keep the visually hidden file picker inside the scrollable records pane. */
+#app .record-actions label{position:relative}
+#app .workspace-head h1{color:#f6f7f1}

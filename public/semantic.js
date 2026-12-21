@@ -59,6 +59,10 @@ window.Semantic=(()=>{
      body:JSON.stringify({query,notes,consent:true,candidates:options.map(x=>(x.report?'Lab field: ':'User: ')+x.text)})})
    let res=await send()
    if([404,502,503,504].includes(res.status)&&valid())res=await send()
+   if([401,403].includes(res.status)){
+     if(valid()){reset();toast('Smart suggestions paused. Check your sign-in and chat history setting.')}
+     return null
+   }
    if(!res.ok)throw Error()
    const data=await res.json()
    if(!valid())return null

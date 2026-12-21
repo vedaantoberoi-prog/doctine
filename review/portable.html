@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doctine · Private review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#faf9f1;background:#122527;font:14px/1.4 system-ui;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 16px;flex-wrap:wrap}b{font:normal 22px Georgia;margin-right:auto}
+button,select{font:inherit;min-height:40px;border:1px solid #526c69;border-radius:20px;color:inherit;background:#122527;padding:0 15px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:#142123;background:#f6f5ee}
+select{width:min(34vw,440px);text-overflow:ellipsis}main{position:relative;overflow:auto;flex:1;background:#dce2df}
+iframe{position:absolute;inset:0;margin:0 auto;border:0;display:block;background:#f3f1eb;transform-origin:top center}
+output{margin:0 auto;display:block;font-size:12px;padding:6px;text-align:center}
+@media(max-width:840px){header{gap:5px;padding:7px}b{display:none}select{width:100%}button{padding-inline:11px}output{font-size:11px}}
+</style>
+<header><b>Doctine · Review</b><button id="prev" aria-label="Previous page">←</button><select id="route" aria-label="Choose page"></select><button id="next" aria-label="Next page">→</button><button data-width="1440">Desktop</button><button data-width="390">Phone</button><button data-width="0">Fit</button></header>
+<main><iframe title="Website preview"></iframe></main><output aria-live="polite"></output>
+<script>
+const pages=/*PAGES*/, files=/*ASSETS*/;
+const q=s=>document.querySelector(s),screenBox=q('main'),frame=q('iframe'),menu=q('select'),statusLine=q('output'),paths=Object.keys(pages);
+let width=0,active='/',target='';
+const decoder=new TextDecoder(),urls={};
+function asset(name){
+ name=name.split('?')[0];
+ if(urls[name])return urls[name];
+ const file=files[name];if(!file)return name;
+ const [type,b64]=file;
+ let data=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+ if(type==='text/css')data=decoder.decode(data).replace(/url\(['"]?([^'")]+)['"]?\)/g,(_,path)=>'url("'+asset(path.startsWith('/')?path:name.slice(0,name.lastIndexOf('/')+1)+path)+'")');
+ if(type==='text/javascript'&&name.endsWith('/home.js')){
+  const pics=Object.fromEntries(['home','medicines','ai'].map(key=>[key,asset('/assets/product/app-'+key+'.webp')]));
+  data=decoder.decode(data).replace("'url(/assets/product/app-'+file+'.webp)'","'url('+("+JSON.stringify(pics)+")[file]+')'");
+ }
+ return urls[name]=URL.createObjectURL(new Blob([data],{type}));
+}
+for(const [i,path] of paths.entries()){
+ const doc={title:pages[path].match(/<title>(.*?)<\/title>/)[1].replaceAll('&amp;','&')};
+ const title=doc.title.replace(/^Doctine [·—] /,'').replace(/ [·—|] Doctine$/,'');
+ menu.add(new Option((i+1)+' / '+paths.length+'   '+title,path));
+}
+function info(){statusLine.textContent='Local review · '+frame.clientWidth+' × '+frame.clientHeight+' · External links and submissions disabled'}
+function resize(){
+ const w=width||screenBox.clientWidth,h=width===1440?900:width===390?844:screenBox.clientHeight;
+ const scale=Math.min(1,screenBox.clientWidth/w,screenBox.clientHeight/h);
+ Object.assign(frame.style,{width:w+'px',height:h+'px',left:(screenBox.clientWidth-w)/2+'px',right:'auto',top:(screenBox.clientHeight-h*scale)/2+'px',transform:'scale('+scale+')'});
+ for(const b of document.querySelectorAll('[data-width]'))b.setAttribute('aria-pressed',String(Number(b.dataset.width)===width));
+ info();
+}
+function show(path,hash=''){
+ if(!(path in pages))return;
+ active=path;menu.value=path;target=hash;
+ const source=pages[path].replace(/<link rel="icon"[^>]*>/g,'').replace(/\/assets\/[a-z0-9_./-]+\.(?:webp|woff2|js|css|svg|png)(?:\?v=[a-f0-9]+)?/gi,asset);
+ frame.srcdoc=source.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src blob: data:; script-src blob: &apos;unsafe-inline&apos;; style-src blob: &apos;unsafe-inline&apos;; connect-src &apos;none&apos;; form-action &apos;none&apos;; object-src &apos;none&apos;"><meta name="referrer" content="no-referrer">');
+ info();
+}
+frame.onload=()=>{
+ const doc=frame.contentDocument;
+ if(!doc)return;
+ doc.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();statusLine.textContent='Review only · No details submitted'},true);
+ doc.addEventListener('click',e=>{
+  const a=e.target.closest('a');if(!a||e.defaultPrevented)return;
+  const href=a.getAttribute('href');if(!href)return;
+  e.preventDefault();
+  if(href.startsWith('#')){doc.getElementById(href.slice(1))?.scrollIntoView();return}
+  const dest=new URL(href,'https://doctine.com'+active);
+  if(dest.origin==='https://doctine.com'&&Object.hasOwn(pages,dest.pathname))show(dest.pathname,dest.hash);
+  else statusLine.textContent='Review only · External destination disabled';
+ });
+ if(target)doc.getElementById(target.slice(1))?.scrollIntoView();
+};
+menu.onchange=()=>show(menu.value);
+q('#prev').onclick=()=>show(paths[(paths.indexOf(active)+paths.length-1)%paths.length]);
+q('#next').onclick=()=>show(paths[(paths.indexOf(active)+1)%paths.length]);
+for(const b of document.querySelectorAll('[data-width]'))b.onclick=()=>{width=Number(b.dataset.width);resize()};
+new ResizeObserver(resize).observe(screenBox);resize();show('/');
+</script></html>

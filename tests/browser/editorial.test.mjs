@@ -1,5 +1,5 @@
 import {chromium} from 'playwright';
-import {mkdirSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {writeFileSync,mkdirSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {extname,resolve} from 'node:path';
 const site=resolve('website');
@@ -48,6 +48,13 @@ try {
      console.log('Layout '+width+' '+url+' '+JSON.stringify(data));
      const name=width+'-'+(url==='/'?'home':url.slice(1).replaceAll('/','_'));
      await page.screenshot({path:out+'/'+name+'.jpg',type:'jpeg',quality:74,animations:'disabled'});
+     const session=await context.newCDPSession(page);
+     const shot=await session.send("Page.captureScreenshot",{
+       format:"jpeg",quality:72,captureBeyondViewport:true,
+       clip:{x:0,y:0,width,height:data.height,scale:width<600?.53:.32}
+     });
+     writeFileSync(out+'/page-'+name+'.jpg',Buffer.from(shot.data,'base64'));
+     await session.detach();
      const study=page.locator('.study-switch');
      if(await study.count()){
       await study.click();

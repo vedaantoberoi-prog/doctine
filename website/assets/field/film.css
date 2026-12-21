@@ -108,3 +108,32 @@
  #main :is(.trust,[class*="trust-"],.medical-safety).opening .story .crumbs {padding-bottom:2.5rem}
  #main :is(.trust,[class*="trust-"],.medical-safety).opening .study>* {max-height:30svh}
 }
+
+/* Keep headlines intact. The reading index and recovery links belong in reach. */
+#main .horizon .story h1,#main .vista h1 {hyphens:none;text-wrap:balance;line-height:1.045}
+#main .horizon .story .crumbs {font-size:.9rem}
+#main .horizon .story .crumbs li {display:flex}
+#main .horizon .story .crumbs li:last-child {min-height:44px}
+#main .vista {min-height:clamp(19rem,48svh,36rem);padding:clamp(2.3rem,4.5vw,5rem) 0}
+#main .vista:before {background:linear-gradient(90deg,#061822df,#0a192dac 38%,#091b3025)}
+#main .vista .wrap>.story {padding:0}
+#main .vista h1 {font-size:clamp(3.1rem,6vw,6.75rem)}
+#main .vista .crumbs ol {margin-bottom:clamp(2rem,4vw,4rem)}
+#main .vista .wrap p {max-width:48ch;margin-bottom:0}
+#main .vista+.wrap .prose {padding-block:2.2rem}
+#main .vista+.wrap .ticks a {display:inline-flex;align-items:center;min-height:44px}
+#main .horizon .story .eyebrow {line-height:1.6}
+@media(max-width:760px){
+ #main .vista:before {background:#08182296}
+ #main .horizon .story .crumbs ol {gap:.16rem .4rem;line-height:1.2}
+ #main .horizon .story .crumbs li {font-size:.8rem}
+ #main .horizon .story .crumbs li+li:before {margin-right:.4rem}
+ #main .horizon .story h1 {font-size:clamp(2.14rem,10.45vw,4.2rem)}
+ #main .horizon .story .crumbs li:last-child {min-height:1.8rem}
+ #main .horizon .story .crumbs ol {align-items:center}
+ #main .family-health .still-frame img {object-position:78% 50%}
+ #main :is(.about,.genomics-genetics-and-health) .still-frame img {object-position:31% 50%}
+ #main .contact .still-frame img {object-position:40% 50%}
+ #main .about-vision .still-frame img {object-position:80% 50%}
+ #main .platform-medicines .still-frame img {object-position:64% 50%}
+}

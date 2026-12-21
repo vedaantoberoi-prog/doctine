@@ -24,6 +24,8 @@ jobs:
           name: editorial-layouts
           path: reports/editorial/
           retention-days: 7
+      - run: node tools/build-website.mjs && python3 review/portable.py && node tests/browser/portable.test.mjs
+        if: always()
       - run: node tests/browser/website-craft.test.mjs
         if: always()
       - run: node tests/browser/website.test.mjs

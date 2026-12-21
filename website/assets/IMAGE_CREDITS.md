@@ -17,4 +17,4 @@ These assets were made for Doctine with OpenAI image generation. The source iden
 
 ## Other assets
 
-The ribbon SVG and motion overlays are procedural artwork created for this version. The logos, social card, icons, lab scene, interactive diagrams and sample product screens come from the Doctine repository at 300a37dca4b71d59bba6ff36f570d2f3802ee032. Their original rights and the bundled 3D library licences remain applicable. No independent ownership audit of inherited assets was performed. Manrope and Newsreader include their SIL Open Font License files in assets/fonts.
+The ribbon, pulse and signals SVGs and motion overlays are procedural artwork created for this version. The logos, social card, icons, lab scene, interactive diagrams and sample product screens come from the Doctine repository at 300a37dca4b71d59bba6ff36f570d2f3802ee032. Their original rights and the bundled 3D library licences remain applicable. No independent ownership audit of inherited assets was performed. Manrope and Newsreader include their SIL Open Font License files in assets/fonts.

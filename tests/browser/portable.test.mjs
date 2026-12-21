@@ -1,0 +1,34 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const browser=await chromium.launch();
+try{
+ const p=await browser.newPage({viewport:{width:1440,height:960}});
+ p.setDefaultTimeout(8000);
+ const errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,120))});
+ await p.route(/^https?:/,r=>r.abort());
+ await p.goto(pathToFileURL(resolve('dist/Doctine-Review.html')).href);
+ const frame=p.frameLocator('iframe');
+ await frame.locator('#Home').waitFor();
+ await p.locator('[data-width="390"]').click();
+ await frame.locator('.menu summary').click();
+ await frame.locator('.menu [data-booking]').click();
+ await frame.locator('.consult-demo').waitFor();
+ await p.keyboard.press('Escape');
+ await p.selectOption('#route','/trust/');
+ await frame.locator('.opening.trust').waitFor();
+ await p.locator('[data-width="1440"]').click();
+ await frame.locator('.study-switch').click();
+ await p.selectOption('#route','/platform/records/');
+ await frame.locator('.opening.platform-records').waitFor();
+ await frame.locator('.still-frame img').evaluate(i=>i.decode());
+ await p.selectOption('#route','/');
+ await frame.locator('#portrait').click();
+ await frame.locator('html.lab-mode').waitFor();
+ assert.equal(await p.locator('#route option').count(),43);
+ assert.deepEqual(errors.slice(0,4),[]);
+ console.log('PASS Offline desktop and phone viewer, images, navigation, demo and study controls');
+} finally {await browser.close()}

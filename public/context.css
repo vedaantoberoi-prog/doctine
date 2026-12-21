@@ -1,0 +1,19 @@
+#ctx-picker{margin:auto;color:#f7f9f4;background:#171b18;max-height:90dvh;overflow:auto;width:min(92vw,470px);box-sizing:border-box;border:1px solid #41483e;padding:18px;border-radius:20px;overscroll-behavior:contain}
+#ctx-picker::backdrop{background:#070b09bb}
+#ctx-picker #ctx-heading{font-size:21px;font-weight:600;line-height:1.2;color:inherit;margin:0 0 10px}
+#ctx-picker p{font-size:14px;line-height:1.45;color:#c6cfc7;margin:10px 0}
+#ctx-picker select{display:block;width:100%;min-height:44px;color:inherit;font-size:16px;background:#252b26;border:1px solid #495247;padding:8px;border-radius:10px;margin:6px 0 14px}
+#ctx-picker fieldset{border:none;min-inline-size:0;padding:0;margin:0}
+#ctx-picker legend{font-weight:600}
+#ctx-picker fieldset label{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid #373c35;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+#ctx-picker input{width:20px;height:20px;accent-color:#ccf991;flex:none}
+#ctx-picker div,.ctx-controls{display:flex;align-items:center;gap:6px}
+#ctx-picker button,.ctx-controls button{background:#272e29;color:#ecf2ea;min-height:42px;border:1px solid #474f46;border-radius:12px;padding:8px 12px;font-size:14px;cursor:pointer}
+#ctx-picker .ctx-allow{flex:1;background:#d9f99d;color:#161e17}
+#ctx-picker button:disabled{opacity:.5}
+.ctx-controls{max-width:768px;margin:6px auto;font-size:13px;line-height:1.3}
+.ctx-controls span{min-width:0;flex:1;overflow-wrap:anywhere;max-height:54px;overflow:auto}
+#atlas-guide .ctx-controls button{padding:6px 8px}
+#atlas-guide .ctx-log{font-size:14px;line-height:1.5}
+#atlas-guide .ctx-log summary{color:#ddf5b4;cursor:pointer;padding:6px 0}
+#atlas-guide .ctx-log p{white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid #383f35;padding:8px 0}

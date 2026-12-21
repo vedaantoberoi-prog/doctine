@@ -5,7 +5,9 @@ export function openGuide(topic) {
   panel.setAttribute('aria-labelledby','atlas-title')
   panel.innerHTML=`<header><span>Doctine AI · Anatomy</span><button aria-label="Close anatomy guide" type="button">×</button></header>
   <h2 id="atlas-title"></h2>
-  <p class="ag-note">Cloudflare AI receives this structure and your question. Leave out personal information.</p>
+  <p class="ag-note">Cloudflare AI receives this organ, your question and up to four recent exchanges. Close to clear.</p>
+  <div class="ctx-controls"><span></span><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
+  <details class="ctx-log" hidden><summary>Recent conversation</summary><div></div></details>
   <form class="ag-form"><label for="ag-input">Ask about this structure</label>
   <div><input id="ag-input" placeholder="Type your question…" maxlength="600" autocomplete="off" required><button type="submit">Ask</button></div></form>
   <div class="ag-options" role="group" aria-label="Anatomy questions"></div>
@@ -25,6 +27,26 @@ export function openGuide(topic) {
     link.hidden=false
   }
   let active
+  const context=window.DoctineContext.session(panel)
+  function update(){
+    const turns=context.turns
+    $('.ctx-controls span').textContent=context.attached?context.label:turns.length+' / 4 exchanges'
+    $('.ctx-choose').textContent=context.attached?'Change':'Use report'
+    $('.ctx-reset').textContent=context.attached?'Remove':'Forget'
+    $('.ctx-log').hidden=!turns.length
+    $('.ctx-log div').replaceChildren()
+    for(const [q,a] of turns){
+      const row=document.createElement('p')
+      row.textContent=q+'\n'+a
+      $('.ctx-log div').append(row)
+    }
+  }
+  function resetPanel(){
+    active?.abort();active=null;output.hidden=true;$('#ag-input').value='';update()
+  }
+  $('.ctx-reset').onclick=()=>{context.clear();resetPanel()}
+  $('.ctx-choose').onclick=()=>context.choose(resetPanel)
+  update()
   const answers=new Map()
   async function ask(question,button){
     active?.abort()
@@ -37,22 +59,31 @@ export function openGuide(topic) {
     meta.textContent=''
     button.disabled=true
     try {
+      const snapshot=context.snapshot()
+      if(!snapshot){update();throw Error('changed')}
+      const prompt=typeof question==='string'?question:button.textContent
+      if(snapshot.extra.report)question=prompt
       const custom=typeof question==='string'
       let data=custom?null:answers.get(question)
       if(!data){
         const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
-          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question})})
+          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{})})})
         if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
         data=await r.json()
         if(data.topic!==topic||(!custom&&data.question!==question)||!data.answer)throw Error('invalid')
         if(!custom)answers.set(question,data)
       }
       if(active!==controller)return
+      if(data.kind!=='rule'){
+        if(!snapshot.remember(prompt,data.answer)){update();throw Error('changed')}
+        $('#ag-input').value=''
+        update()
+      }
       text.textContent=data.answer
       meta.textContent=data.kind==='rule'?'Doctine safety guidance':(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
     } catch(e){
       if(active!==controller)return
-      text.textContent=e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
+      text.textContent=e.message==='changed'?'Context changed. Select your report again.':e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
     } finally {
       clearTimeout(timer)
       button.disabled=false

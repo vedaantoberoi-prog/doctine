@@ -1,5 +1,5 @@
 import {freeQuestion} from './free-questions.mjs'
-const atlasHost = 'anatomy10.doctine-staging.pages.dev'
+const atlasHost = 'anatomy11.doctine-staging.pages.dev'
 const atlasModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const atlasQuestions = [
   'What does this structure do? Explain one mechanism clearly.',
@@ -22,11 +22,11 @@ async function answerAtlas(request,env,ctx) {
   if(url.hostname!==atlasHost || request.method!=='POST' || request.headers.get('origin')!==url.origin)
     return fail('preview_only',403)
   if(!request.headers.get('content-type')?.startsWith('application/json') ||
-    Number(request.headers.get('content-length'))>10000)
+    Number(request.headers.get('content-length'))>60000)
     return fail('invalid',400)
   const raw=await request.text()
   let body
-  try { if(raw.length<=10000)body=JSON.parse(raw) } catch { return fail('invalid',400) }
+  try { if(raw.length<=60000)body=JSON.parse(raw) } catch { return fail('invalid',400) }
   if(url.pathname==='/api/free-chat')return freeQuestion(request,env,atlasModel,body)
   if(atlasNames.has(body?.topic) && typeof body?.question==='string')
     return freeQuestion(request,env,atlasModel,body,body.topic,referenceNotes(body.topic))

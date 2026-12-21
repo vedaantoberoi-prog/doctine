@@ -52,9 +52,11 @@ window.Semantic=(()=>{
    const query=expand([topic,q,...(/^(what about|and |how about|does it|why|how does that|can it)/i.test(q)?[previous.slice(0,360)]:[])].join(' ')).slice(0,2800)
    const notes=shortlist.map(({payload:p})=>expand((p.source.startsWith('3D')?p.source+' ':'')+p.text).slice(0,540))
    if(!valid())return null
-   const res=await fetch('/api/meaning',{method:'POST',credentials:'omit',referrerPolicy:'origin',
+   const send=()=>fetch('/api/meaning',{method:'POST',credentials:'omit',referrerPolicy:'origin',
      headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
      body:JSON.stringify({query,notes,consent:true,candidates:options.map(x=>(x.report?'Lab field: ':'User: ')+x.text)})})
+   let res=await send()
+   if(res.status===404&&valid())res=await send()
    if(!res.ok)throw Error()
    const data=await res.json()
    if(!valid())return null

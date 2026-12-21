@@ -122,8 +122,8 @@ try {
     const smart=[]
     const trace=()=>pg.on('response',async res=>{
       if(res.url().endsWith('/api/meaning')){
-        const payload=res.request().postDataJSON()
-        const data=await res.json()
+        const payload=res.request().postDataJSON()||{}
+        const data=await res.json().catch(()=>({error:'non_json'}))
         smart.push({payload,data})
         console.log('semantic results',res.status(),JSON.stringify(data).slice(0,100))
       }

@@ -7,7 +7,7 @@ assets={}
 for name in sorted(z.namelist()):
  if name.endswith('.html') and not name.startswith('app-preview/'):
   pages['/'+name.replace('index.html','')]=z.read(name).decode()
- elif name.startswith('assets/') and name.endswith(('.svg','.webp','.png','.woff2','.js','.css')):
+ elif name=='favicon.svg' or name.startswith('assets/') and name.endswith(('.svg','.webp','.png','.woff2','.js','.css')):
   mime={'.js':'text/javascript','.woff2':'font/woff2'}.get(Path(name).suffix,mimetypes.guess_type(name)[0] or 'application/octet-stream')
   assets['/'+name]=[mime,base64.b64encode(z.read(name)).decode()]
 pages={'/':pages.pop('/'),**pages}

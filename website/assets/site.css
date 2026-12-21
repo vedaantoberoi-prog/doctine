@@ -548,14 +548,14 @@ html.viz-on .viz.in .d4 { animation-delay: .75s; } html.viz-on .viz.in .d5 { ani
 /* ---- Three horizons: today, next, tomorrow ---- */
 .horizons { display: grid; gap: 0; border-top: 1px solid var(--line); }
 @media (min-width: 900px) { .horizons { grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 0; } }
-.horizon { padding: var(--s6) 0; border-bottom: 1px solid var(--line); display: grid; align-content: start; gap: var(--s3); }
-@media (min-width: 900px) { .horizon { padding: var(--s5) var(--s6) var(--s5) 0; border-bottom: 0; border-right: 1px solid var(--line); } .horizon + .horizon { padding-left: var(--s6); } .horizon:last-child { border-right: 0; } }
-.horizon .when { font: 600 var(--t-xs)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--link); }
-.horizon h3 { font: 500 clamp(1.6rem, 2.6vw, 2.1rem)/1.12 var(--serif); letter-spacing: -.01em; }
-.horizon p { color: var(--ink-soft); margin: 0; }
-.horizon ul { list-style: none; padding: 0; margin: var(--s2) 0 0; display: grid; gap: var(--s2); font-size: var(--t-sm); }
-.horizon li { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; justify-content: space-between; padding: .55rem 0; border-top: 1px solid var(--line); }
-.horizon .more { margin-top: var(--s2); font-weight: 600; font-size: var(--t-sm); }
+.horizon:not(.stage) { padding: var(--s6) 0; border-bottom: 1px solid var(--line); display: grid; align-content: start; gap: var(--s3); }
+@media (min-width: 900px) { .horizon:not(.stage) { padding: var(--s5) var(--s6) var(--s5) 0; border-bottom: 0; border-right: 1px solid var(--line); } .horizon:not(.stage) + .horizon:not(.stage) { padding-left: var(--s6); } .horizon:not(.stage):last-child { border-right: 0; } }
+.horizon:not(.stage) .when { font: 600 var(--t-xs)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--link); }
+.horizon:not(.stage) h3 { font: 500 clamp(1.6rem, 2.6vw, 2.1rem)/1.12 var(--serif); letter-spacing: -.01em; }
+.horizon:not(.stage) p { color: var(--ink-soft); margin: 0; }
+.horizon:not(.stage) ul { list-style: none; padding: 0; margin: var(--s2) 0 0; display: grid; gap: var(--s2); font-size: var(--t-sm); }
+.horizon:not(.stage) li { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; justify-content: space-between; padding: .55rem 0; border-top: 1px solid var(--line); }
+.horizon:not(.stage) .more { margin-top: var(--s2); font-weight: 600; font-size: var(--t-sm); }
 
 /* ---- Module rows: name, what it does, status, where to read more (not a card grid) ---- */
 .modrows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }

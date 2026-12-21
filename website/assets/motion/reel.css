@@ -7,7 +7,7 @@
 #main .film-control:before{content:"";width:10px;height:14px;box-sizing:border-box;border-inline:3px solid}
 #main .film-control.stopped:before{border:7px solid transparent;border-left:11px solid white;width:0;translate:5px}
 #main .film-control[hidden],.reel[hidden]{display:none}
-#main .vista,#main .cinema .panorama{min-height:100svh}
+#main .cinema .panorama{min-height:100svh}
 #main .interlude.wrap>div{height:100svh;position:relative}
 #main .interlude.wrap img{object-position:center;animation:none}
 #main .cinema #Everyday .photo{background-position:50% 50%;transform-origin:center}

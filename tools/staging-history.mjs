@@ -107,6 +107,7 @@ try {
     check('no implied opt-in',await pg.isDisabled('.mem-save'))
     await pg.tap(modal+' input')
     await pg.tap('.mem-save')
+    await pg.getByText('Detail remembered.',{exact:true}).waitFor()
     await pg.waitForSelector(modal+' article')
     await pg.tap(modal+' header button')
   }
@@ -130,7 +131,6 @@ try {
   check('organ and chosen report value survive restart',/Left kidney/.test(details)&&/4\.2/.test(details)&&!/UNSHARED_MARKER|Creatinine/.test(details))
   await shot('details14')
   await pg.tap(modal+' header button')
-  await pg.tap('#newchat')
   await Promise.all([chat('Which kidney did I save in 3D?',/left kidney/i),approve('Left kidney')])
   await pg.tap('#newchat')
   await Promise.all([chat('Repeat my previously shared potassium value with units.',/4\.2/),approve('Potassium')])

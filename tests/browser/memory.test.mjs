@@ -97,6 +97,8 @@ try{
  const field='Potassium = 4.3 mmol/L'
  await ask('What test and result did I share? Include the unit.',false,/4\.3/,0,field)
  await ask('Repeat that result with its unit, in a single sentence.',false,/4\.3/,1,field)
+ await p.locator('.ctx-source summary').last().tap()
+ assert.ok((await p.locator('.ctx-source').last().innerText()).includes(field))
  await shot('anatomy11-report')
  await p.tap('#ctx-remove')
  await ask('What does REM stand for in sleep?',false,live?/rapid eye movement/i:/Fixture/,0)

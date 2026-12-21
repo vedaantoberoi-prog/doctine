@@ -1,4 +1,7 @@
 #ctx-picker{margin:auto;color:#f7f9f4;background:#171b18;max-height:90dvh;overflow:auto;width:min(92vw,470px);box-sizing:border-box;border:1px solid #41483e;padding:18px;border-radius:20px;overscroll-behavior:contain}
+.ctx-source{font-size:14px;overflow-wrap:anywhere}
+.ctx-source summary{cursor:pointer;min-height:36px}
+.ctx-source p{white-space:pre-wrap;padding:8px 0}
 #ctx-picker::backdrop{background:#070b09bb}
 #ctx-picker #ctx-heading{font-size:21px;font-weight:600;line-height:1.2;color:inherit;margin:0 0 10px}
 #ctx-picker p{font-size:14px;line-height:1.45;color:#c6cfc7;margin:10px 0}

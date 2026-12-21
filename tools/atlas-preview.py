@@ -1,15 +1,18 @@
-"""Package only the anatomy9 preview. Run from repo root after cloudflare-build."""
+"""Package only the anatomy10 preview. Run from repo root after cloudflare-build."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-import json,sys
+import json,sys,subprocess
 p=Path('public')
 worker=Path('tools/phone-preview.mjs').read_text(encoding='utf8')
 assert worker.count('async fetch(request, env)') == 1
 worker=worker.replace('async fetch(request, env) {',"""async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname === '/api/atlas') return answerAtlas(request,env,ctx);""")
+    if (['/api/atlas','/api/free-chat'].includes(new URL(request.url).pathname)) return answerAtlas(request,env,ctx);""")
 atlas=Path('tools/atlas-ai.mjs').read_text(encoding='utf8')
 names=json.loads((p/'anatomy/names.json').read_text(encoding='utf8'))
 worker=atlas.replace('/*ATLAS_NAMES*/',json.dumps(names)[1:-1]).replace('export {answerAtlas}','')+'\n'+worker
+worker=subprocess.run(['node','-e',"""const esbuild=require('esbuild')
+const result=esbuild.buildSync({stdin:{contents:require('fs').readFileSync(0,'utf8'),resolveDir:require('path').resolve('tools')},bundle:true,format:'esm',platform:'browser',write:false})
+process.stdout.write(result.outputFiles[0].contents)"""],input=worker.encode(),stdout=subprocess.PIPE,check=True).stdout.decode()
 headers=(p/'_headers').read_text().replace('ggqctflfwpfkemgehizq','hmlxqmhqfaxfgbizcjyg')
 assert 'hmlxqmhqfaxfgbizcjyg' in headers
 with ZipFile(sys.argv[1],'w',ZIP_DEFLATED) as z:

@@ -214,6 +214,12 @@ html[data-theme=dark]:has(#app:not(.hidden)){--bg:#101111}
 #atlas-guide button{min-height:44px;padding:10px;border:1px solid #42483e;border-radius:14px;font:inherit;font-size:14px;line-height:1.3;color:inherit;background:#222622;cursor:pointer}
 #atlas-guide button:focus-visible{outline:2px solid #daffa0;outline-offset:2px}
 #atlas-guide header button{width:44px;font-size:20px;padding:0;border-radius:50%}
+#atlas-guide .ag-form{margin:14px 0}
+#atlas-guide .ag-form label,.free-hint{display:block;font-size:13px;font-weight:600;line-height:1.45;margin-bottom:6px}
+.free-hint{color:var(--mute);text-align:center}
+#atlas-guide .ag-form div{display:flex;gap:8px}
+#atlas-guide #ag-input{min-width:0;flex:1;border-radius:14px;padding:10px;font:inherit;font-size:16px;color:#f7f8f5;background:#222622;border:1px solid #626b5c}
+#atlas-guide .ag-form button{background:#d9f99d;color:#172212;min-width:60px}
 #atlas-guide .ag-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0}
 #atlas-guide button[aria-pressed=true]{background:#d9f99d;color:#192215}
 #atlas-guide section{margin-bottom:16px;padding:16px;border-radius:16px;background:#20241f}

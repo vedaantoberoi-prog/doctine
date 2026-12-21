@@ -5,7 +5,9 @@ export function openGuide(topic) {
   panel.setAttribute('aria-labelledby','atlas-title')
   panel.innerHTML=`<header><span>Doctine AI · Anatomy</span><button aria-label="Close anatomy guide" type="button">×</button></header>
   <h2 id="atlas-title"></h2>
-  <p class="ag-note">Choose a question. Only the atlas name and question go to Cloudflare Workers AI.</p>
+  <p class="ag-note">Cloudflare AI receives this structure and your question. Leave out personal information.</p>
+  <form class="ag-form"><label for="ag-input">Ask about this structure</label>
+  <div><input id="ag-input" placeholder="Type your question…" maxlength="600" autocomplete="off" required><button type="submit">Ask</button></div></form>
   <div class="ag-options" role="group" aria-label="Anatomy questions"></div>
   <section aria-live="polite" aria-atomic="true" hidden><p></p><small></small><a hidden target="_blank" rel="noopener noreferrer"></a></section>
   <footer>Built with Llama 3.3 · For learning only. AI can make mistakes. This does not interpret your scans or records.</footer>
@@ -35,18 +37,19 @@ export function openGuide(topic) {
     meta.textContent=''
     button.disabled=true
     try {
-      let data=answers.get(question)
+      const custom=typeof question==='string'
+      let data=custom?null:answers.get(question)
       if(!data){
-        const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'same-origin',
+        const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
           signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question})})
         if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
         data=await r.json()
-        if(data.topic!==topic||data.question!==question||!data.answer)throw Error('invalid')
-        answers.set(question,data)
+        if(data.topic!==topic||(!custom&&data.question!==question)||!data.answer)throw Error('invalid')
+        if(!custom)answers.set(question,data)
       }
       if(active!==controller)return
       text.textContent=data.answer
-      meta.textContent=(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
+      meta.textContent=data.kind==='rule'?'Doctine safety guidance':(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
     } catch(e){
       if(active!==controller)return
       text.textContent=e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
@@ -67,8 +70,20 @@ export function openGuide(topic) {
     b.onclick=()=>ask(i,b)
     $('.ag-options').append(b)
   })
+  $('.ag-form').onsubmit=e=>{
+    e.preventDefault()
+    e.stopPropagation()
+    const q=$('#ag-input').value.trim()
+    if(!q)return
+    $('#ag-input').blur()
+    ask(q,$('.ag-form button'))
+  }
   panel.onclick=e=>e.stopPropagation()
   $('header button').onclick=$('.ag-back').onclick=()=>panel.close()
+  $('#ag-input').oninput=()=>{
+    if(active){active.abort();active=null}
+    output.hidden=true
+  }
   panel.onclose=()=>{active?.abort();panel.remove()}
   document.body.append(panel)
   panel.showModal()

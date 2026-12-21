@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import {answerAtlas} from '../tools/atlas-ai.mjs'
+const origin='https://anatomy10.doctine-staging.pages.dev'
+let calls=0
+const env={DOCTINE_ATLAS_AI:{async run(_,args){
+ calls++
+ assert.ok(args.messages.length===2)
+ return {response:args.messages[1].content==='dose'?'Take 500 mg now.':'A synthetic reply.'}
+}}}
+const run=(body,path='free-chat',from=origin)=>answerAtlas(new Request(origin+'/api/'+path,{method:'POST',headers:{origin:from,'content-type':'application/json'},body:JSON.stringify(body)}),env,{})
+for(const body of [{question:' '},{question:'a'.repeat(2001)},{question:'ask',records:[]},{question:1}])
+ assert.equal((await run(body)).status,400)
+assert.equal((await run({question:'ask'},'free-chat','https://example.org')).status,403)
+assert.equal((await run({topic:'Unknown',question:'ask'},'atlas')).status,400)
+assert.equal((await (await run({question:'I have chest pain'})).json()).urgency,'emergency')
+assert.equal(calls,0)
+for(const path of ['atlas','free-chat']){
+ const r=await run({question:'ask',...(path==='atlas'?{topic:'Heart'}:{})},path)
+ assert.match(r.headers.get('cache-control'),/no-store/)
+ const data=await r.json()
+ assert.equal(data.kind,'workers')
+ assert.equal(data.question,undefined)
+}
+assert.equal((await (await run({question:'dose'})).json()).kind,'rule')
+for(let i=0;i<9;i++)assert.equal((await run({question:'ask'})).status,200)
+assert.equal((await run({question:'ask'})).status,429)
+console.log('PASS validation, privacy, emergency, guard, throttle')

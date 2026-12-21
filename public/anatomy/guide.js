@@ -73,8 +73,8 @@ export function openGuide(topic,resume=null) {
     button.disabled=true
     try {
       const prompt=typeof question==='string'?question:button.textContent
-      const remembered=await CrossMemory.review(prompt,topic,context)
-      if(active!==controller)return
+      const remembered=await CrossMemory.review(prompt,topic,context,controller.signal)
+      if(active!==controller||!panel.open||!context.valid())return
       if(!remembered){output.hidden=true;return}
       timer=setTimeout(()=>controller.abort(),30000)
       const snapshot=context.snapshot(prompt)
@@ -83,14 +83,16 @@ export function openGuide(topic,resume=null) {
       const custom=typeof question==='string'
       let data=custom?null:answers.get(question)
       if(!data){
+        const auth=remembered.memory?await authHeaders():{}
+        if(controller.signal.aborted||!panel.open||!context.valid())return
         const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
-          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{}),...remembered})})
+          signal:controller.signal,headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{}),...remembered})})
         if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
         data=await r.json()
         if(data.topic!==topic||(!custom&&data.question!==question)||!data.answer)throw Error('invalid')
         if(!custom)answers.set(question,data)
       }
-      if(active!==controller)return
+      if(active!==controller||!panel.open||!context.valid())return
       if(data.kind!=='rule'){
         if(!snapshot.remember(prompt,data.answer)){update();throw Error('changed')}
         remembered.offer?.()
@@ -106,7 +108,7 @@ export function openGuide(topic,resume=null) {
         update()
       }
     } catch(e){
-      if(active!==controller)return
+      if(active!==controller||!panel.open||!context.valid())return
       text.textContent=e.message==='changed'?'Context changed. Select your report again.':e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'
     } finally {
       clearTimeout(timer)
@@ -139,7 +141,7 @@ export function openGuide(topic,resume=null) {
     if(active){active.abort();active=null}
     output.hidden=true
   }
-  panel.onclose=()=>{active?.abort();panel.remove()}
+  panel.onclose=()=>{active?.abort();active=null;panel.remove()}
   document.body.append(panel)
   panel.showModal()
 }

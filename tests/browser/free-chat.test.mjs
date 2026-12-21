@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {resolve,sep} from 'node:path'
 import {existsSync} from 'node:fs'
 import {freeQuestion} from '../../tools/free-questions.mjs'
-const base='https://anatomy15.doctine-staging.pages.dev'
+const base='https://anatomy16.doctine-staging.pages.dev'
 const live=process.env.LIVE_FREE==='1'
 const root=resolve('public')
 const b=await chromium.launch({args:['--enable-unsafe-swiftshader']})

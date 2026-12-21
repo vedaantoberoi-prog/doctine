@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://anatomy15.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://anatomy16.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));
@@ -154,7 +154,7 @@ try {
     await pg.tap('.smart-review')
     const fact='I have a penicillin allergy.'
     check('only the original statement is offered',await pg.inputValue(modal+' textarea')===fact&&await pg.isDisabled('.mem-save'))
-    await shot('suggestion15')
+    await shot('suggestion16')
     await pg.tap(modal+' input')
     await pg.tap('.mem-save')
     await pg.getByText('Detail remembered.',{exact:true}).waitFor()
@@ -176,6 +176,43 @@ try {
     const n=smart.length
     await chat('What does a kidney do?',/kidney/i)
     check('withdrawal stops semantic requests',smart.length===n&&!sent.at(-1))
+    const checkGrant=async(auth,status)=>{
+      const result=await fetch(base+'/api/meaning',{method:'POST',headers:{origin:base,'content-type':'application/json',...(auth?{authorization:'Bearer '+auth}:{})},
+        body:JSON.stringify({consent:true,query:'test',notes:[],candidates:[]})})
+      check('staging memory authorization HTTP '+status,result.status===status,String(result.status))
+    }
+    await checkGrant(null,401)
+    await checkGrant(token,200)
+    const second=await fetch(cfg.supabaseUrl+'/auth/v1/signup',{method:'POST',headers:{apikey:cfg.supabaseAnonKey,'Content-Type':'application/json'},
+      body:JSON.stringify({email:'doctine-browser+peer-'+run+'@example.com',password:randomBytes(20).toString('hex')+'Q1'})})
+    const peer=await second.json()
+    const other=peer.access_token||peer.session?.access_token
+    check('second temporary account available',!!other)
+    if(other){
+      try{
+        await checkGrant(other,403)
+        for(const table of ['conversations','messages','documents']){
+          const r=await fetch(cfg.supabaseUrl+'/rest/v1/'+table+'?select=id&limit=1',{headers:{apikey:cfg.supabaseAnonKey,authorization:'Bearer '+other}})
+          check('empty second account sees no '+table,r.ok&&(await r.json()).length===0)
+        }
+      }finally{
+        const remove=await fetch(base+'/api/account',{method:'DELETE',headers:{authorization:'Bearer '+other}})
+        check('second test account deleted',remove.ok)
+      }
+    }
+    await pg.evaluate(()=>go('settings'))
+    pg.once('dialog',d=>d.accept())
+    await pg.tap('#histall')
+    await pg.waitForFunction(()=>!S.msgs.length)
+    check('bulk deletion leaves only the separate memory',await count()===1)
+    await pg.tap('#tabbar [data-nav=chat]')
+    await pg.tap('#mem-open')
+    await pg.waitForSelector(modal+' article')
+    check('memory still visible after deleting chats',(await pg.innerText(modal)).includes(fact))
+    await pg.tap(modal+' header button')
+    const revoked=await fetch(cfg.supabaseUrl+'/rest/v1/consents?kind=eq.chat_history&user_id=eq.'+j.user.id,{method:'PATCH',headers,body:JSON.stringify({granted:false})})
+    check('temporary user revoked history',revoked.ok)
+    await checkGrant(token,403)
     check('no browser errors',!errors.length)
   }else{
   await choose('.ctx-choose',false)

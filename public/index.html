@@ -1593,7 +1593,7 @@ async function cloudEnter(user){
   if(!pr.data){CLOUD.snap.profile='';cloudQueue()}
  }catch(e){S.loadingCloud=false;cloudFail('Loading your records',e);toast('Your records couldn’t be loaded. Check your connection and refresh. Nothing was changed.');S.auth='login';render()}}
 /* Forget everything about the previous sign-in: pending saves, ids, file paths, cached page images. */
-function resetCloudState(){window.Semantic?.reset();document.querySelectorAll('.memory-dialog').forEach(d=>d.close());clearTimeout(CLOUD.timer);CLOUD.timer=null;CLOUD.snap=null;CLOUD.dirty=false;CLOUD.err='';CLOUD.again=false;CLOUD.ids={docs:{},meds:{},vitals:{},hist:{}};CLOUD.noVitals=false;CLOUD.noHist=false;CLOUD.noHP=false;CLOUD.noPages=false;CLOUD.files={};cloudSync.warned=0}
+function resetCloudState(){S.abort?.abort();S.abort=null;S.typing=false;S.aiAsk=null;window.Semantic?.reset();document.querySelectorAll('#ctx-picker,#history-choice,#atlas-guide,#ax-dialog').forEach(d=>d.close());document.querySelectorAll('.memory-dialog').forEach(d=>d.close());clearTimeout(CLOUD.timer);CLOUD.timer=null;CLOUD.snap=null;CLOUD.dirty=false;CLOUD.err='';CLOUD.again=false;CLOUD.ids={docs:{},meds:{},vitals:{},hist:{}};CLOUD.noVitals=false;CLOUD.noHist=false;CLOUD.noHP=false;CLOUD.noPages=false;CLOUD.files={};cloudSync.warned=0}
 async function clearImageCache(){for(const u of Object.values(IMG.urls))try{URL.revokeObjectURL(u)}catch{};IMG.urls={};
  try{const d=await IMG.open();await new Promise(r=>{const t=d.transaction('img','readwrite');t.objectStore('img').clear();t.oncomplete=t.onerror=r})}catch{}}
 const hpDirty=()=>(S.hpEdit&&S.hpEdit.dirty?1:0)+Object.values(S.hpForm||{}).filter(f=>f.dirty).length;
@@ -1829,7 +1829,7 @@ async function readAnswerStream(r,q,turnId,ac){
  catch(e){if(!finished){if(m.p.reply&&!m.p._notice)incomplete(e.name==='AbortError'?'cancelled':'interrupted');else if(m.p._notice){delete m.live;end()}else drop(e.name==='AbortError'?'cancelled':'network')}return}
  finally{try{reader.cancel().catch(()=>{})}catch{}}
  if(!finished){if(m.p.reply&&!m.p._notice)incomplete('interrupted');else if(m.p._notice){delete m.live;end()}else drop('stream_incomplete')}}
-const freePreview=location.hostname==='anatomy15.doctine-staging.pages.dev'
+const freePreview=location.hostname==='anatomy16.doctine-staging.pages.dev'
 const freeGeneral=()=>freePreview
 const freeContext=()=>DoctineContext.session(S.msgs)
 function separateThread(){
@@ -1865,11 +1865,13 @@ async function send(q,approvedFree=false){q=String(q).trim();if(!q&&S.chatDoc&&!
  S.aiAsk=null;
  let remembered={}
  if(useFree&&historyOn()){
-   const before=S.msgs
-   S.typing=true;render()
-   remembered=await CrossMemory.review(q,'',freeContext())
-   if(before!==S.msgs)return
-   S.typing=false
+   const before=S.msgs,checking=new AbortController()
+   S.abort=checking;S.typing=true;render()
+   try{remembered=await CrossMemory.review(q,'',freeContext(),checking.signal)}
+   catch{remembered=null}
+   if(before!==S.msgs||S.abort!==checking)return
+   S.abort=null;S.typing=false
+   if(checking.signal.aborted){S.aiAsk=q;return render()}
    if(!remembered){S.aiAsk=q;return render()}
  }
  S.cerr='';S.lastQ=q;S.ctxMap=null;S.msgs.push({r:'u',t:q,doc:S.chatDoc?S.chatDoc.title:''});S.typing=true;S.follow=true;render();
@@ -1881,7 +1883,9 @@ async function send(q,approvedFree=false){q=String(q).trim();if(!q&&S.chatDoc&&!
    if(!context){S.msgs.pop();S.typing=false;S.abort=null;render();return toast('The report changed. Select its fields again.')}
    const timer=setTimeout(()=>ac.abort(),30000)
    try{
-    const res=await fetch('/api/free-chat',{method:'POST',credentials:'omit',referrerPolicy:'origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,...context.extra,...remembered}),signal:ac.signal})
+    const auth=remembered.memory?await authHeaders():{}
+    if(thread!==S.msgs||S.abort!==ac)return
+    const res=await fetch('/api/free-chat',{method:'POST',credentials:'omit',referrerPolicy:'origin',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({question:q,...context.extra,...remembered}),signal:ac.signal})
     const answer=await res.json()
     if(thread!==S.msgs||S.abort!==ac)return
     if(res.ok&&answer.reply){
@@ -2022,9 +2026,21 @@ async function flushHistory(){const h=HIST;if(h.flushing||h.dead||!historyOn())r
  if(failed){S.histStatus='error';S.histErr=`${h.pending.length} message${h.pending.length===1?'':'s'} from this chat couldn’t be saved to your account (${failed}). Doctine will try again with your next message; they are not saved yet.`}
  else{S.histStatus='saved';S.histErr=''}
  if(S.view==='chat')render()}
-async function loadHistoryList(){const current=SavedChat.owned();S.histOpen=true;S.histList=null;render();const{data,error}=await CLOUD.sb.from('conversations').select('id,title,updated_at').order('updated_at',{ascending:false}).limit(40);
- if(!current()||!S.histOpen)return;S.histList=error?{error:error.message}:(data||[]).filter(row=>!CrossMemory.container(row));render()}
+async function chatIndex(current){
+ const rows=[],uid=CLOUD.uid
+ for(let start=0;current();start+=250){
+   const result=await CLOUD.sb.from('conversations').select('id,title,updated_at').eq('user_id',uid)
+    .order('updated_at',{ascending:false}).order('id',{ascending:true}).range(start,start+249)
+   if(result.error||!current())return result
+   rows.push(...result.data.filter(row=>!CrossMemory.container(row)))
+   if(result.data.length<250)break
+ }
+ return {data:rows}
+}
+async function loadHistoryList(){const current=SavedChat.owned();S.histOpen=true;S.histList=null;render();const{data,error}=await chatIndex(current);
+ if(!current()||!S.histOpen)return;S.histList=error?{error:error.message}:data||[];render()}
 async function openConversation(id){
+ if(!Array.isArray(S.histList)||!S.histList.some(row=>row.id===id&&!CrossMemory.container(row)))return
  const current=SavedChat.owned(),data=[]
  let error=null,report=null
  for(let start=0;current()&&S.histOpen;){
@@ -2068,10 +2084,22 @@ async function openConversation(id){
    }
  }
  S.chatKey='conv:'+id;if(HIST.uid===CLOUD.uid&&HIST.epoch===CLOUD.epoch)HIST.convs[S.chatKey]=id;S.histStatus='saved';S.cstate=null;S.chatDoc=null;S.histOpen=false;S.cerr='';render()}
-async function deleteConversation(id){const{error}=await CLOUD.sb.from('conversations').delete().eq('id',id);if(error){toast('That chat couldn’t be deleted: '+error.message);return false}
- for(const[k,v]of Object.entries(HIST.convs))if(v===id){delete HIST.convs[k];if(S.chatKey===k){S.chatKey=Math.random().toString(36).slice(2);S.histStatus=''}}return true}
-async function deleteAllConversations(){const{data,error}=await CLOUD.sb.from('conversations').select('id');if(error){toast('Saved chats couldn’t be deleted: '+error.message);return}
- for(const c of data||[])if(!await deleteConversation(c.id))return;toast('All saved chats deleted.');render()}
+async function deleteConversation(id){
+ const current=SavedChat.owned(),uid=CLOUD.uid
+ if(!current())return false
+ const{error}=await CLOUD.sb.from('conversations').delete().eq('id',id).eq('user_id',uid)
+ if(!current())return false
+if(error){toast('That chat couldn’t be deleted: '+error.message);return false}
+ for(const[k,v]of Object.entries(HIST.convs))if(v===id){delete HIST.convs[k];if(S.chatKey===k){S.abort?.abort();S.abort=null;S.typing=false;S.msgs=[];S.aiAsk=null;S.chatDoc=null;S.focusRid=null;S.cerr='';separateThread()}}return true}
+async function deleteAllConversations(){
+ const current=SavedChat.owned()
+ if(!current())return
+ const{data,error}=await chatIndex(current)
+ if(!current())return
+if(error){toast('Saved chats couldn’t be deleted: '+error.message);return}
+ for(const c of data||[])if(!current()||!await deleteConversation(c.id))return
+ if(!current())return
+ S.histList=[];S.histOpen=false;toast('Saved chats deleted. Separate memories are unchanged.');render()}
 
 /* ---- documents in chat: scan or upload, read once, then every question about it gets a full explanation ---- */
 async function attachDoc(camera){
@@ -3011,7 +3039,7 @@ function abObserve(){const v=document.getElementById('ab-vision');if(!v||v.datas
  const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){v.dataset.seen='1';v.classList.add('ab-draw');io.disconnect()}},{threshold:.25});io.observe(v)}
 const soon=()=>wrap(head('Family','Coming soon')+`<div class="card p-8 text-center"><div class="text-3xl">👪</div><p class="mt-3 max-w-sm mx-auto text-[var(--mute)]">Later you’ll be able to keep separate profiles for family members, with sharing you control. Nothing is shared today.</p></div>`);
 const setView=()=>wrap(head('Settings','Permissions and your data.')+(S.cloud?'':`<div class="warn">${S.sample?'Sample data. Nothing you change is saved.':'Demo account: everything is saved only in this browser, on this device. Nothing is uploaded to a Doctine account.'}</div>`)+
- `<section class="card p-5 space-y-4">${[['ai','Use the AI assistant','Off unless you switch it on. When on, what you type in chat is sent through this site’s server to Doctine’s AI provider (Anthropic, United States). Saved reports and profile details go only if you tick the box in that chat, and then only matching values, your age and allergies. Photos and scanned pages are sent only when you choose “Send to AI” each time. Emergency guidance works either way.'],['analytics','Help improve Doctine','Off unless you switch it on. When on, Doctine counts how features are used (for example “a PDF was read” or “records were exported”) and when uploads fail, against your account. It never records what your documents, values, searches or messages say.'],...(S.cloud?[['history','Save my chats to my account','Save new general and 3D anatomy conversations in your account. Reopen them under Chat → Saved chats. Saving report chats requires separate permission. Switching off stops saving. Saved chats stay until you delete them.']]:[])].map(([k,l,d])=>`<label class="flex items-center justify-between gap-4"><span>${l}<span class="block text-sm text-[var(--mute)]">${d}</span></span><input type="checkbox" data-c="${k}" class="w-5 h-5 accent-teal-700" ${S.consent[k]?'checked':''}></label>`).join('')}</section>
+ `<section class="card p-5 space-y-4">${[['ai',freePreview?'Other AI features':'Use the AI assistant',freePreview?'General chat and the 3D guide use Cloudflare Workers AI with separate controls. Smart suggestions compare up to 24 memories per question when enabled in Memory. This switch controls the standard assistant. Document sharing has its own prompts.':'Off unless you switch it on. When on, what you type in chat is sent through this site’s server to Doctine’s AI provider (Anthropic, United States). Saved reports and profile details go only if you tick the box in that chat, and then only matching values, your age and allergies. Photos and scanned pages are sent only when you choose “Send to AI” each time. Emergency guidance works either way.'],['analytics','Help improve Doctine','Off unless you switch it on. When on, Doctine counts how features are used (for example “a PDF was read” or “records were exported”) and when uploads fail, against your account. It never records what your documents, values, searches or messages say.'],...(S.cloud?[['history','Save my chats to my account','Save new general and 3D anatomy conversations in your account. To remove separate memories, open Memory in chat. Reopen them under Chat → Saved chats. Saving report chats requires separate permission. Switching off stops saving. Saved chats stay until you delete them.']]:[])].map(([k,l,d])=>`<label class="flex items-center justify-between gap-4"><span>${l}<span class="block text-sm text-[var(--mute)]">${d}</span></span><input type="checkbox" data-c="${k}" class="w-5 h-5 accent-teal-700" ${S.consent[k]?'checked':''}></label>`).join('')}</section>
  <section class="card p-5 space-y-3"><h2 class="text-xl">Appearance</h2><div class="flex gap-2 flex-wrap">${[['auto','Match my device'],['light','Light'],['dark','Dark']].map(([v,l])=>`<button class="btn ${themePref()===v?'tl':''}" data-theme="${v}" aria-pressed="${themePref()===v}">${l}</button>`).join('')}</div></section>
  <section class="card p-5 space-y-3"><h2 class="text-xl">Alarms</h2>${alarmCard()}</section>
  ${DoctineAlarms.isNative()?'':` <section class="card p-5 space-y-3"><h2 class="text-xl">Reminder notifications</h2><p class="text-sm text-[var(--mute)]">With permission, Doctine shows a system notification when a dose is due. This works while Doctine is open or recently in the background. It is <b>not</b> guaranteed when the app is closed or the phone is asleep, because real background push needs a server that isn’t built yet. Don’t rely on it for time-critical medicines.</p>
@@ -3183,7 +3211,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  }
  if(t.dataset.ask){const r=S.reports.find(x=>x.title===t.dataset.ask);if(r&&r.scan){S.view='chat';S.chatDoc={title:r.title,doc:r.scan};S.msgs=[];S.cerr='';render();return send(DOCQ)}S.view='chat';S.useRecords=true;S.focusRid=r?r.id:null;render();return send('Please explain the results in my report titled “'+t.dataset.ask+'”.')}
  if(t.dataset.retry){S.cerr='';const l=S.msgs[S.msgs.length-1];if(l&&l.p&&l.p.incomplete){S.msgs.pop();const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u')S.msgs.pop()}return send(S.lastQ)}
- if(t.id==='newchat'){S.aiAsk=null;S.lastQ='';if(S.abort)S.abort.abort();S.typing=false;S.follow=true;S.msgs=[];S.cstate=null;S.cerr='';S.focusRid=null;S.ctxMap=null;S.chatDoc=null;S.chatKey=Math.random().toString(36).slice(2);S.histStatus='';S.histErr='';S.histOpen=false;return render()}
+ if(t.id==='newchat'){S.aiAsk=null;S.lastQ='';if(S.abort)S.abort.abort();S.abort=null;S.typing=false;S.follow=true;S.msgs=[];S.cstate=null;S.cerr='';S.focusRid=null;S.ctxMap=null;S.chatDoc=null;S.chatKey=Math.random().toString(36).slice(2);S.histStatus='';S.histErr='';S.histOpen=false;return render()}
  if(t.id==='history-enable'){await SavedChat.askConsent();render();return}
  if(freePreview&&t.matches('.smart-hide')){Semantic.forget(freeContext());return render()}
  if(freePreview&&t.matches('.smart-review'))return CrossMemory.manage(freeContext(),'',Semantic.get(freeContext())).then(()=>render())
@@ -3192,7 +3220,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.id==='histclose'){S.histOpen=false;return render()}
  if(t.dataset.conv)return openConversation(t.dataset.conv);
  if(t.dataset.convdel){if(confirm('Delete this saved chat?')&&await deleteConversation(t.dataset.convdel)){toast('Chat deleted');return loadHistoryList()}return}
- if(t.id==='histall'){if(confirm('Delete every saved chat from your account? This cannot be undone.'))await deleteAllConversations();return}
+ if(t.id==='histall'){if(confirm('Delete every saved chat from your account? Separate memories will remain. This cannot be undone.'))await deleteAllConversations();return}
  if(t.id==='catt'){S.attMenu=!S.attMenu;return render()}
  if(t.id==='attcam'||t.id==='attcam2')return attachDoc(true);
  if(t.id==='attfile')return attachDoc(false);

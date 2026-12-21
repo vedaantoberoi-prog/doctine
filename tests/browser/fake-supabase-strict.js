@@ -16,7 +16,7 @@ window.__writes = []; window.__failTable = null; window.__delay = {};
       const missCol = (window.__missingColumns || {})[n];
       if (missCol && st.rows && [].concat(st.rows).some((r) => r && missCol in r)) return { data: null, error: { code: "PGRST204", message: `Could not find the '${missCol}' column of '${n}' in the schema cache` } };
       const mine = T(n).filter((r) => r.user_id === u && st.filters.every(([k, v]) => String(r[k]) === String(v)));
-      if (st.op === "select") return st.single || st.maybe ? { data: mine[0] || null, error: null } : { data: mine, error: null };
+      if (st.op === "select") return st.single || st.maybe ? { data: mine[0] || null, error: null } : { data: st.page?mine.slice(...st.page):mine, error: null };
       if (st.op === "delete") {
         DBS.tables[n] = T(n).filter((r) => !mine.includes(r));
         const ids = mine.map((m) => m.id);
@@ -41,7 +41,7 @@ window.__writes = []; window.__failTable = null; window.__delay = {};
       save(); return { data: st.single ? out[0] : out, error: null };
     };
     const api = {
-      select() { return api; }, order() { return api; }, limit() { return api; }, eq(k, v) { st.filters.push([k, v]); return api; },
+      select() { return api; }, range(start,end) { st.page=[start,end+1];return api; }, order() { return api; }, limit() { return api; }, eq(k, v) { st.filters.push([k, v]); return api; },
       maybeSingle() { st.maybe = true; return api; }, single() { st.single = true; return api; },
       upsert(rows, o) { st.op = "upsert"; st.rows = rows; st.oc = o && o.onConflict; st.ign = !!(o && o.ignoreDuplicates); return api; },
       insert(rows) { st.op = "insert"; st.rows = rows; return api; }, delete() { st.op = "delete"; return api; },

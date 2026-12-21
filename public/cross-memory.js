@@ -2,7 +2,7 @@
 window.CrossMemory=(()=>{
  const title='Doctine · Cross-chat memory · v1'
  const type='doctine-memory-v1'
- const container=row=>row.title===title&&row.id.startsWith('d0c71ae0-')
+ const container=row=>row.title===title&&typeof row.id==='string'&&row.id.startsWith('d0c71ae0-')
  const words=text=>new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[])
  function matches(rows,q,topic){
    const keys=words(q+' '+topic)
@@ -134,21 +134,23 @@ window.CrossMemory=(()=>{
    await refresh()
    return new Promise(resolve=>{if(!d.open)resolve();else d.addEventListener('close',resolve)})
  }
- async function review(q,topic='',context){
+ async function review(q,topic='',context,signal){
    if(!historyOn())return {}
    const db=store()
    let rows,all,offer
    try{all=(await db.load()).rows;rows=matches(all,q,topic)}
    catch{if(db.current())toast('Memory unavailable. Continuing without it.');return db.current()?{}:null}
    if(!db.current()||!historyOn())return null
+   if(signal?.aborted)return null
    if(context&&Semantic.enabled()){
      try{
-       const found=await Semantic.find(all,q,topic,context,rows)
+       const found=await Semantic.find(all,q,topic,context,rows,signal)
        if(!found)return null
        rows=found.rows;offer=found.offer
      }catch{if(db.current())toast('Smart suggestions unavailable. Using basic matches.')}
    }
    if(!db.current()||!historyOn())return null
+   if(signal?.aborted)return null
    if(!rows.length)return {offer}
    const {d,main,status}=dialog('Use remembered details?')
    status.textContent='Choose what the answer model may use for this question. Older details may have changed. Replies may repeat them in this chat and its saved history.'

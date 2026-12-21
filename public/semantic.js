@@ -41,9 +41,9 @@ window.Semantic=(()=>{
    if(!item)return ''
    return '<div class="smart-note"><span>Remember this '+(item.report?'report value':'detail')+'?</span><button type="button" class="smart-review">Review</button><button type="button" class="smart-hide">Dismiss</button></div>'
  }
- async function find(rows,q,topic,context,fallback){
+ async function find(rows,q,topic,context,fallback,signal){
    const permission=owner
-   const valid=()=>permission===owner&&enabled()&&context.valid()
+   const valid=()=>!signal?.aborted&&permission===owner&&enabled()&&context.valid()
    const previous=context.turns.at(-1)?.[0]||''
    const fields=context.snapshot()?.extra.report?.fields||[]
    const options=candidates(q,fields).filter(x=>!rows.some(r=>r.payload.text===x.text))
@@ -52,8 +52,10 @@ window.Semantic=(()=>{
    const query=expand([topic,q,...(/^(what about|and |how about|does it|why|how does that|can it)/i.test(q)?[previous.slice(0,360)]:[])].join(' ')).slice(0,2800)
    const notes=shortlist.map(({payload:p})=>expand((p.source.startsWith('3D')?p.source+' ':'')+p.text).slice(0,540))
    if(!valid())return null
+   const auth=await authHeaders()
+   if(!valid()||!auth.Authorization)return null
    const send=()=>fetch('/api/meaning',{method:'POST',credentials:'omit',referrerPolicy:'origin',
-     headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+     headers:{...auth,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
      body:JSON.stringify({query,notes,consent:true,candidates:options.map(x=>(x.report?'Lab field: ':'User: ')+x.text)})})
    let res=await send()
    if(res.status===404&&valid())res=await send()

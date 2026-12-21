@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {resolve,sep} from 'node:path'
 import {existsSync} from 'node:fs'
 import {freeQuestion} from '../../tools/free-questions.mjs'
-const base='https://anatomy15.doctine-staging.pages.dev'
+const base='https://anatomy16.doctine-staging.pages.dev'
 const live=process.env.LIVE_FREE==='1'
 const b=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const root=resolve('public')
@@ -84,7 +84,7 @@ try{
  await ask('What was the exact anatomical term I asked about? Just repeat its name.',true,/glomerul/i,1)
  await choose('.ctx-choose','Creatinine')
  await ask('Which lab test and value did I share? Repeat the result with units.',true,/0\.87/,0,'Creatinine = 0.87 mg/dL')
- await shot('anatomy15-organ')
+ await shot('anatomy16-organ')
  await p.tap('.ctx-reset')
  assert.ok(await p.locator('.ctx-log').isHidden())
  await p.tap('.ag-back')
@@ -92,14 +92,14 @@ try{
  await p.tap('#tabbar [data-nav=chat]')
  await ask('Explain melatonin in one short sentence.',false,/melatonin/i,0)
  await ask('What specific hormone did I ask about in my previous question? Just name it.',false,/melatonin/i,1)
- await shot('anatomy15-followup')
+ await shot('anatomy16-followup')
  await choose('#ctx-choose','Potassium')
  const field='Potassium = 4.3 mmol/L'
  await ask('What test and result did I share? Include the unit.',false,/4\.3/,0,field)
  await ask('Repeat that result with its unit, in a single sentence.',false,/4\.3/,1,field)
  await p.locator('.ctx-source summary').last().tap()
  assert.ok((await p.locator('.ctx-source').last().innerText()).includes(field))
- await shot('anatomy15-report')
+ await shot('anatomy16-report')
  await p.tap('#ctx-remove')
  await ask('What does REM stand for in sleep?',false,live?/rapid eye movement/i:/Fixture/,0)
  await p.tap('#newchat')

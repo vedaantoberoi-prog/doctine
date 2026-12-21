@@ -1,5 +1,5 @@
 import {freeQuestion,meaning} from './free-questions.mjs'
-const atlasHost = 'anatomy15.doctine-staging.pages.dev'
+const atlasHost = 'anatomy16.doctine-staging.pages.dev'
 const atlasModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const atlasQuestions = [
   'What does this structure do? Explain one mechanism clearly.',
@@ -14,6 +14,36 @@ function referenceNotes(topic) {
   if (/lung/i.test(topic)) return 'The left lung has upper and lower lobes. The right has upper, middle and lower lobes. Fissures separate lobes. The heart fits against the notch in the upper left lobe. Air sacs exchange gases with blood.'
   return ''
 }
+// Only the signed-in caller's RLS-filtered, current grant is accepted.
+// The preview never forwards the user's token to the inference binding.
+async function memoryGrant(request,env){
+  const authorization=request.headers.get('authorization')
+  if(!/^Bearer [^\s]+$/i.test(authorization||''))return 401
+  const project='https://hmlxqmhqfaxfgbizcjyg.supabase.co'
+  if(env.SUPABASE_URL!==project||!env.SUPABASE_ANON_KEY)return 503
+  try{
+    const response=await fetch(project+'/rest/v1/consents?select=granted&kind=eq.chat_history&granted=eq.true',{
+      headers:{authorization,apikey:env.SUPABASE_ANON_KEY},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)
+    })
+    if(!response.ok)return [401,403].includes(response.status)?response.status:503
+    const rows=await response.json()
+    return Array.isArray(rows)&&rows.length===1&&rows[0].granted===true?0:403
+  }catch{return 503}
+}
+async function readPreviewBody(request){
+  const reader=request.body?.getReader()
+  if(!reader)throw Error()
+  const decoder=new TextDecoder('utf-8',{fatal:true})
+  let size=0,raw=''
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    size+=value.byteLength
+    if(size>60000){await reader.cancel();throw Error()}
+    raw+=decoder.decode(value,{stream:true})
+  }
+  return JSON.parse(raw+decoder.decode())
+}
 const pendingAtlas = new Map()
 async function answerAtlas(request,env,ctx) {
   const url=new URL(request.url)
@@ -24,9 +54,12 @@ async function answerAtlas(request,env,ctx) {
   if(!request.headers.get('content-type')?.startsWith('application/json') ||
     Number(request.headers.get('content-length'))>60000)
     return fail('invalid',400)
-  const raw=await request.text()
   let body
-  try { if(raw.length<=60000)body=JSON.parse(raw) } catch { return fail('invalid',400) }
+  try{body=await readPreviewBody(request)}catch{return fail('invalid',400)}
+  if(url.pathname==='/api/meaning'||body?.memory!==undefined){
+    const status=await memoryGrant(request,env)
+    if(status)return fail(status===503?'unavailable':'history_consent_required',status)
+  }
   if(url.pathname==='/api/meaning')return meaning(request,env,atlasModel,body)
   if(url.pathname==='/api/free-chat')return freeQuestion(request,env,atlasModel,body)
   if(atlasNames.has(body?.topic) && typeof body?.question==='string')

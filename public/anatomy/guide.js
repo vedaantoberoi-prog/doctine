@@ -5,7 +5,7 @@ export function openGuide(topic,resume=null) {
   panel.setAttribute('aria-labelledby','atlas-title')
   panel.innerHTML=`<header><span>Doctine AI · Anatomy</span><button aria-label="Close anatomy guide" type="button">×</button></header>
   <h2 id="atlas-title"></h2>
-  <p class="ag-note">Cloudflare AI receives this organ, your question and up to four recent exchanges. </p>
+  <p class="ag-note">Cloudflare AI receives this organ, your question and conversation history. Long chats use relevant excerpts.</p>
   <div class="ag-history">
    <div><button type="button" class="ag-enable" hidden>Save chats</button><button type="button" class="ag-saved" hidden>Saved chats</button></div>
    <small role="status"></small>
@@ -36,10 +36,10 @@ export function openGuide(topic,resume=null) {
   const archive=window.SavedChat.anatomy(panel,topic,context,resume)
   function update(){
     const turns=context.turns
-    $('.ctx-controls span').textContent=context.attached?context.label:turns.length+' / 4 exchanges'
+    $('.ctx-controls span').textContent=context.attached?context.label:turns.length+' exchanges'
     $('.ctx-choose').textContent=context.attached?'Change':'Use report'
     $('.ctx-reset').textContent=context.attached?'Remove':'Forget'
-    $('.ctx-log').hidden=!turns.length||(!context.attached&&!$('.ag-history details').hidden)
+    $('.ctx-log').hidden=!turns.length||((!context.attached||context.saving)&&!$('.ag-history details').hidden)
     $('.ctx-log div').replaceChildren()
     for(const [q,a] of turns){
       const row=document.createElement('p')
@@ -65,9 +65,9 @@ export function openGuide(topic,resume=null) {
     meta.textContent=''
     button.disabled=true
     try {
-      const snapshot=context.snapshot()
-      if(!snapshot){update();throw Error('changed')}
       const prompt=typeof question==='string'?question:button.textContent
+      const snapshot=context.snapshot(prompt)
+      if(!snapshot){update();throw Error('changed')}
       if(snapshot.extra.report)question=prompt
       const custom=typeof question==='string'
       let data=custom?null:answers.get(question)
@@ -87,10 +87,10 @@ export function openGuide(topic,resume=null) {
       }
       text.textContent=data.answer
       meta.textContent=data.kind==='rule'?'Doctine safety guidance':(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
-      if(data.kind!=='rule'&&!snapshot.extra.report){
+      if(data.kind!=='rule'&&(!snapshot.extra.report||snapshot.archive)){
         const controls=[...panel.querySelectorAll('.ag-form input,.ag-form button,.ag-options button,.ctx-controls button,.ag-enable')]
         controls.forEach(el=>el.disabled=true)
-        try{await archive.save(prompt,data.answer)}finally{controls.forEach(el=>el.disabled=false)}
+        try{await archive.save(prompt,data.answer,snapshot.archive)}finally{controls.forEach(el=>el.disabled=false)}
         update()
       }
     } catch(e){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {answerAtlas} from '../tools/atlas-ai.mjs'
-const origin='https://anatomy12.doctine-staging.pages.dev'
+const origin='https://anatomy13.doctine-staging.pages.dev'
 let calls=0
 const env={DOCTINE_ATLAS_AI:{async run(_,args){
  calls++
@@ -15,7 +15,7 @@ assert.equal((await run({topic:'Unknown',question:'ask'},'atlas')).status,400)
 assert.equal((await (await run({question:'I have chest pain'})).json()).urgency,'emergency')
 for(const report of [{fields:['A']},{fields:['A'],consent:false},{fields:[],consent:true},{fields:['A'],consent:true,id:1}])
  assert.equal((await run({question:'ask',report})).status,400)
-for(const history of [null,Array(5).fill(['a','b']),[{role:'system',content:'x'}],[['a','b','c']]])
+for(const history of [null,Array(5).fill(['a'.repeat(2001),'b']),[{role:'system',content:'x'}],[['a','b','c']]])
  assert.equal((await run({question:'ask',history})).status,400)
 assert.equal(calls,0)
 for(const path of ['atlas','free-chat']){

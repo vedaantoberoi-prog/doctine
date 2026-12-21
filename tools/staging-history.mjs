@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://anatomy12.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://anatomy13.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));
@@ -35,10 +35,12 @@ try {
 
   const errors=[]
   let pg
+  const requests=[]
   const signIn=async()=>{
     browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
     pg=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1,reducedMotion:'reduce'})
     pg.on('pageerror',e=>errors.push(e.name))
+    pg.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/api/')){try{const b=r.postDataJSON();if(b?.question)requests.push(b.history?.length||0)}catch{}}})
     pg.setDefaultTimeout(30000)
     await pg.goto(base+'/')
     await pg.waitForSelector('[data-auth=login],#lf')
@@ -89,28 +91,32 @@ try {
   await pg.waitForSelector('#history-choice',{state:'hidden'})
   await organ('Explain glomerulus in one sentence.',/glomerul/i)
   check('only the post-consent pair is saved',await count()===2)
+  for(const term of ['ureter','renal artery','nephron','renal vein'])await organ('Define '+term+' briefly.',new RegExp(term,'i'))
   await leave()
   await pg.tap('#tabbar [data-nav=chat]')
   await chat('Explain melatonin in one sentence.',/melatonin/i)
-  check('two independent saved pairs',await count()===4)
+  for(const term of ['insulin','cortisol','adrenaline','thyroxine'])await chat('Define '+term+' briefly.',new RegExp(term,'i'))
+  check('five saved pairs per chat',await count()===20)
   await browser.close()
+  await new Promise(resolve=>setTimeout(resolve,61000)) // Reset the staging request budget.
   await signIn()
   await pg.tap('#tabbar [data-nav=chat]')
   await pg.tap('#histopen')
   await pg.waitForSelector('[data-conv]')
-  await shot('saved12')
+  await shot('saved13')
   check('two chats after browser restart',await pg.locator('[data-conv]').count()===2)
   await pg.locator('[data-conv]').filter({hasText:'3D · Left kidney'}).tap()
   await pg.waitForSelector('#atlas-title')
   check('original structure restored',await pg.innerText('#atlas-title')==='Left kidney'&&await pg.innerText('.ax-info h3')==='Left kidney')
-  check('old anatomy answer restored',/glomerulus/i.test(await pg.innerText('.ag-history article')))
-  await organ('Repeat just the exact anatomy term in my previous question.',/glomerul/i)
-  await shot('resumed-organ12')
+  check('old anatomy answer restored',/glomerulus/i.test(await pg.innerText('.ag-history')))
+  await organ('What anatomy term did I ask about in my first question, turn 1? Just the term.',/glomerul/i)
+  await shot('resumed-organ13')
   await leave()
   await pg.locator('[data-conv]').filter({hasText:'melatonin'}).tap()
-  await chat('Repeat just the hormone in my previous question.',/melatonin/i)
-  await shot('resumed-chat12')
-  check('eight messages after follow-ups',await count()===8)
+  await chat('Which hormone did I ask about in my first question, turn 1? Just the name.',/melatonin/i)
+  await shot('resumed-chat13')
+  check('24 messages after follow-ups',await count()===24)
+  check('both resumed requests include five pairs',requests.slice(-2).join(',')==='5,5',requests.join(','))
   await pg.tap('#histopen')
   await pg.waitForSelector('[data-conv]')
   check('follow-ups appended without new threads',await pg.locator('[data-conv]').count()===2)

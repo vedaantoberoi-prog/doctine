@@ -14,6 +14,12 @@
 .ctx-source{font-size:14px;overflow-wrap:anywhere}
 .ctx-source summary{cursor:pointer;min-height:36px}
 .ctx-source p{white-space:pre-wrap;padding:8px 0}
+#ctx-picker .report-opt{display:block;padding:14px;margin:12px 0;background:#272e26;border:1px solid #495843;border-radius:14px}
+#ctx-picker .report-opt[hidden],#ctx-picker .report-opt button[hidden]{display:none!important}
+#ctx-picker .report-opt label{display:flex;align-items:center;gap:10px;font-weight:600}
+#ctx-picker .report-opt p{margin-bottom:4px}
+#ctx-picker article{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;padding:12px;border-left:2px solid #c9ed93;background:#22291f;max-height:24dvh;overflow:auto}
+#ctx-picker footer{display:flex;gap:8px}
 #ctx-picker::backdrop{background:#070b09bb}
 #ctx-picker #ctx-heading{font-size:21px;font-weight:600;line-height:1.2;color:inherit;margin:0 0 10px}
 #ctx-picker p{font-size:14px;line-height:1.45;color:#c6cfc7;margin:10px 0}

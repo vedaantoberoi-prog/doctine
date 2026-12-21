@@ -14,7 +14,7 @@ window.SavedChat=(()=>{
      d.setAttribute('aria-labelledby','history-heading')
      d.innerHTML=`<h2 id="history-heading">Remember future chats?</h2>
        <p>Save new questions and replies in your Doctine account, including the structure selected in 3D. Anything you type can include sensitive information.</p>
-       <p>When you continue a chat, up to four recent exchanges go to Cloudflare Workers AI with your next question. Report-sharing turns and report permissions are excluded.</p>
+       <p>When you continue a chat, Cloudflare Workers AI receives your next question with conversation history. Long chats use relevant excerpts. Saving a report chat needs separate permission.</p>
        <p>Turn saving off in Settings at any time. Saved chats remain until you delete them.</p>
        <div role="status"></div><button class="btn pri" id="save-yes">Enable chat history</button> <button class="btn" id="save-no">Keep temporary</button>`
      d.onclick=e=>e.stopPropagation()
@@ -53,9 +53,10 @@ window.SavedChat=(()=>{
    }
    if(resume){
      renderTurns(resume.pairs)
-     if(historyOn()){
+     if(resume.report)context.restore(resume.report)
+     if(historyOn()||resume.report){
        const memory=context.snapshot()
-       for(const [q,a] of resume.pairs.slice(-4))memory.remember(q,a)
+       for(const [q,a] of resume.pairs)memory.remember(q,a)
      }
      transcript.open=true
      rows.scrollTop=rows.scrollHeight
@@ -64,7 +65,7 @@ window.SavedChat=(()=>{
      enable.hidden=!current()||!!historyOn()
      saved.hidden=!current()
      saved.disabled=pending
-     status.textContent=note||(context.attached?'Report conversation · not saved':!current()?'Temporary · sign in to save':historyOn()?(id?'Saved to your account':'Saving is on for new messages'):'Temporary · saving is off')
+     status.textContent=note||(context.attached&&!context.saving?'Report conversation · not saved':!current()?'Temporary · sign in to save':historyOn()?(id?'Saved to your account':'Saving is on for new messages'):'Temporary · saving is off')
    }
    enable.onclick=async()=>{await askConsent();update()}
    saved.onclick=()=>{
@@ -76,14 +77,14 @@ window.SavedChat=(()=>{
    function reset(){
      id=null;rows.replaceChildren();transcript.hidden=true;transcript.open=false;update()
    }
-   async function save(question,answer){
-     if(!current()||!historyOn()||context.attached||pending)return
+   async function save(question,answer,reportSnapshot){
+     if(!current()||!historyOn()||(context.attached&&(!context.saving||!reportSnapshot))||pending)return
      const sb=CLOUD.sb,user_id=CLOUD.uid
      pending=true;update('Saving…')
      try{
        if(!id){
          const {data,error}=await sb.from('conversations').insert({
-           user_id,title:('3D · '+topic+' · '+question).slice(0,116)
+           user_id,title:('3D · '+topic+' · '+(reportSnapshot?'Report chat · '+new Date().toLocaleDateString():question)).slice(0,116)
          }).select('id').single()
          if(error||!data)throw Error()
          id=data.id
@@ -92,7 +93,7 @@ window.SavedChat=(()=>{
        const {error}=await sb.from('messages').insert([
          {user_id,conversation_id:id,role:'user',content:question},
          {user_id,conversation_id:id,role:'assistant',content:answer,
-           payload:{kind:'workers',atlasTopic:topic,reply:answer}}
+           payload:{kind:'workers',atlasTopic:topic,reply:answer,...(reportSnapshot?{reportSnapshot}:{})}}
        ])
        if(error)throw error
        if(current()&&historyOn())renderTurns([[question,answer]])

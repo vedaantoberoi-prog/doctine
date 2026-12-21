@@ -299,16 +299,16 @@ body.motion & .drawing .run-head b:before{animation:heartbeat 1s ease-out 3}
 }
 @media(max-width:760px){#Everyday .local-photo{background-position:95% 50%}}
 
-.hero-photo{background-image:url(/assets/field/216.webp)}
-@media(max-width:760px){.hero-photo{background-image:url(/assets/field/216.webp)}}
-.care-photo{background-image:url(/assets/field/172.webp)}
-@media(max-width:760px){.care-photo{background-image:url(/assets/field/172.webp)}}
-.family-photo{background-image:url(/assets/field/113.webp)}
-@media(max-width:760px){.family-photo{background-image:url(/assets/field/113.webp)}}
-.ridge-photo{background-image:url(/assets/field/212.webp)}
-@media(max-width:760px){.ridge-photo{background-image:url(/assets/field/212.webp)}}
-.lab-photo{background-image:url(/assets/field/2.webp)}
-@media(max-width:760px){.lab-photo{background-image:url(/assets/field/2.webp)}}
+.hero-photo{background-image:url(/assets/life/sunset.webp)}
+@media(max-width:760px){.hero-photo{background-image:url(/assets/life/sunset.webp)}}
+.care-photo{background-image:url(/assets/life/conversation.webp)}
+@media(max-width:760px){.care-photo{background-image:url(/assets/life/conversation.webp)}}
+.family-photo{background-image:url(/assets/life/hands.webp)}
+@media(max-width:760px){.family-photo{background-image:url(/assets/life/hands.webp)}}
+.ridge-photo{background-image:url(/assets/life/run.webp)}
+@media(max-width:760px){.ridge-photo{background-image:url(/assets/life/run.webp)}}
+.lab-photo{background-image:url(/assets/life/scientist.webp)}
+@media(max-width:760px){.lab-photo{background-image:url(/assets/life/scientist.webp)}}
 
 .split{gap:0}
 section{scroll-margin-top:68px}
@@ -365,9 +365,9 @@ html:has(#Home){scroll-padding-top:68px}
 
 #main .cinema:has(#Home){background:transparent}
 #main .cinema #Archive{background:var(--ivory)}
-html:not(.portrait) #main .cinema #Home{background:linear-gradient(90deg,#08192eef,#0c2342c9 28%,#0d294b75 47%,#0c2f5619 68%,transparent 85%);color:#fff;--teal:#d3efd9}
-html:not(.portrait) #main .cinema #Home :is(.hero-photo,canvas),html:not(.portrait) #main .cinema #Home:before{visibility:hidden}
-html:not(.portrait) #main .cinema #Home .btn{background:#f3f1eb;color:#101c2b}
+html.lab-mode #main .cinema #Home{background:linear-gradient(90deg,#08192eef,#0c2342c9 28%,#0d294b75 47%,#0c2f5619 68%,transparent 85%);color:#fff;--teal:#d3efd9}
+html.lab-mode #main .cinema #Home :is(.hero-photo,canvas),html.lab-mode #main .cinema #Home:before{visibility:hidden}
+html.lab-mode #main .cinema #Home .btn{background:#f3f1eb;color:#101c2b}
 #main .cinema #portrait{border-radius:32px;background:#f3f1ebed;color:#102724;padding:10px 16px;text-transform:uppercase;letter-spacing:.08em}
 #main #Gather{min-height:94svh;display:grid;align-items:center;background:linear-gradient(90deg,#0d2339f5,#102338d9 32%,#11284190 52%,transparent 85%)}
 #main #Gather .wrap{width:100%}
@@ -379,7 +379,7 @@ html:not(.portrait) #main .cinema #Home .btn{background:#f3f1eb;color:#101c2b}
 #main .cinema #Start{min-height:120svh;background:linear-gradient(90deg,#102724f2,#102724cf 35%,#10272465 62%,#10272444 85%)}
 #main .cinema #Start canvas{height:72%;top:27%}
 @media(max-width:760px){
- html:not(.portrait) #main .cinema #Home{background:linear-gradient(0deg,#091c30 4%,#091c30f5 40%,#091c30bf 54%,#091c300f 75%,transparent 88%);padding-top:44svh}
+ html.lab-mode #main .cinema #Home{background:linear-gradient(0deg,#091c30 4%,#091c30f5 40%,#091c30bf 54%,#091c300f 75%,transparent 88%);padding-top:44svh}
  #main #Gather{padding-top:48svh;background:linear-gradient(0deg,#0d2339 10%,#0d2339ec 42%,#11284190 60%,transparent 78%)}
  #main .cinema #Research{padding-top:48svh;background:linear-gradient(0deg,#0b1c28 56%,#0b1c28df 71%,transparent 94%)}
  #main .cinema #Research canvas{top:auto;height:88vw;max-height:490px}
@@ -396,13 +396,13 @@ html:not(.portrait) #main .cinema #Home .btn{background:#f3f1eb;color:#101c2b}
 }
 .world > div{overflow:visible!important;width:var(--buffer-size,100%)!important;height:var(--buffer-size,100%)!important}
 .world canvas{width:100vw!important;height:100svh!important}
-html:not(.portrait) #main .cinema #Home canvas{display:none}
+html.lab-mode #main .cinema #Home canvas{display:none}
 
 #main .cinema #Journey,#main .cinema #Doctors{padding:0;display:block;background:#f3f1eb}
 #main .cinema .panorama{position:relative;isolation:isolate;overflow:clip;min-height:calc(100svh - 4.25rem);display:flex;align-items:end;color:#fff;background:#102724;--teal:#caf2de}
 #main .cinema .field-image{position:absolute;inset:-8% 0;z-index:-2;background-size:cover;background-position:center}
-#main .cinema .lab .field-image{background-image:url(/assets/field/61.webp);background-position:50% 51%}
-#main .cinema .listening .field-image{background-image:url(/assets/field/13.webp);background-position:center 50%}
+#main .cinema .lab .field-image{background-image:url(/assets/life/lens.webp);background-position:50% 51%}
+#main .cinema .listening .field-image{background-image:url(/assets/life/hands.webp);background-position:center 50%}
 #main .cinema .panorama:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#061c23ef,#0b262ca8 24%,#142f364d 51%,#0e283022 72%,transparent),linear-gradient(90deg,#0a232db3,#09212c72 30%,#142d360e 66%,transparent)}
 #main .cinema .inscription{padding:12svh var(--g);max-width:78%}
 #main .cinema .inscription h2{font-size:clamp(5rem,8.35vw,10rem);max-width:11ch;line-height:.97}
@@ -453,4 +453,114 @@ html:not(.portrait) #main .cinema #Home canvas{display:none}
  #main .cinema .field-image{animation:drift linear both;animation-timeline:view()}
  @keyframes drift{from{transform:translateY(-5%) scale(1.12)}to{transform:translateY(5%) scale(1.02)}}
  }
+}
+
+/* Life tour. The main copy and actions are usable on the very first frame. */
+#main .cinema #Home {
+  position:relative; isolation:isolate; display:flex; align-items:center;
+  min-height:calc(100svh - 4.25rem); height:auto; color:white;
+  padding:clamp(56px,9svh,150px) 7.2vw clamp(102px,14svh,164px);
+  background-color:#35281e; --teal:#fff3d7;
+}
+#main .cinema #Home .photo {
+  inset:0; height:100%; width:100%; background:center center / cover no-repeat url(/assets/life/sunset.webp);
+  transform:none; animation:none;
+}
+#main .cinema #Home::before {
+  inset:0; height:100%; content:""; position:absolute; z-index:-2;
+  background:linear-gradient(90deg,rgba(26,20,15,.67),rgba(35,23,14,.51) 30%,rgba(40,24,15,.16) 54%,transparent 74%),
+             linear-gradient(0deg,rgba(13,16,14,.72),transparent 37%);
+}
+#main .cinema #Home .heroText {position:relative;width:min(53vw,820px);max-width:100%}
+#main .cinema #Home .heroText>* {animation:none;opacity:1}
+#main .cinema #Home .label {color:white;gap:.8rem;font-size:clamp(.64rem,.81vw,.88rem);margin-bottom:clamp(18px,3.2vh,38px)}
+#main .cinema #Home .label b {background:#f4d394;box-shadow:0 0 0 5px #f3cd7c24}
+#main .cinema #Home h1 {font:400 clamp(64px,8.1vw,154px)/.96 Newsreader,Georgia,serif;letter-spacing:-.054em;max-width:none;color:inherit;margin:0}
+#main .cinema #Home h1 br {display:block}
+#main .cinema #Home em {font-style:italic;color:#fff4db}
+#main .cinema #Home .lede {font-size:clamp(1rem,1.32vw,1.38rem);line-height:1.55;max-width:37ch;color:inherit;margin:1.55rem 0 1.9rem;letter-spacing:-.015em}
+#main .cinema #Home .actions {display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap}
+#main .cinema #Home .btn {background:#f9f6ed;color:#161f23;min-height:52px;padding:1rem 1.45rem;gap:1.25rem;border:none;white-space:normal}
+#main .cinema #Home .text {display:inline-flex;gap:.65rem;align-items:center;min-height:42px;color:white;padding:0;opacity:1}
+#main .cinema #Home .text:hover {color:#ffdfab}
+#main .cinema #Home #sample-tip {margin:.85rem 0 0;font-size:.79rem;line-height:1.45;max-width:45ch;color:#fff7e6}
+#main .cinema #Home .bottom {left:7.2vw;right:7.2vw;bottom:1.5rem;gap:.65rem;display:flex;align-items:center;justify-content:flex-start;color:white}
+#main .cinema #Home .bottom button {min-height:44px;color:inherit;font-size:clamp(.63rem,.84vw,.88rem);letter-spacing:.08em;white-space:nowrap}
+#main .cinema #Home #portrait {background:transparent;border-radius:0;padding:0;margin-left:auto}
+#main .cinema #Home .bottom .film-control {position:static;display:grid;background:#111d1d77;width:44px;flex:0 0 44px}
+#main .cinema #Home .bottom .film-control[hidden] {display:none}
+#main .cinema #Home :focus-visible {outline:3px solid white;outline-offset:4px}
+#main .cinema #Home .light {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+html.lab-mode #main .cinema #Home .light {display:none}
+html.lab-mode #main .cinema #Home {background-color:transparent}
+@media(max-width:1023px) {
+ #main .cinema #Home .heroText {width:58vw}
+ #main .cinema #Home .actions {flex-direction:column;align-items:flex-start}
+}
+@media(max-width:760px) {
+ #main .cinema #Home {display:flex;align-items:end;padding:clamp(215px,37svh,415px) 6vw 96px}
+ #main .cinema #Home .photo {background-image:url(/assets/life/sunset-mobile.webp);background-position:53% top;height:74%;background-size:cover;mask-image:linear-gradient(black 63%,transparent)}
+ #main .cinema #Home::before {background:linear-gradient(180deg,rgba(29,22,17,.02) 10%,rgba(24,18,13,.32) 31%,rgba(25,19,14,.78) 54%,#211c17 93%)}
+ #main .cinema #Home .heroText {width:100%}
+ #main .cinema #Home h1 {font-size:clamp(46px,14.2vw,80px)}
+ #main .cinema #Home .label {font-size:.62rem;margin-bottom:1.05rem}
+ #main .cinema #Home .lede {font-size:clamp(.94rem,3.95vw,1.12rem);max-width:34ch;margin:1rem 0 1.3rem}
+ #main .cinema #Home .btn {font-size:.88rem;padding:.85rem 1.1rem;min-height:48px}
+ #main .cinema #Home .bottom {left:6vw;right:6vw;bottom:1rem}
+ #main .cinema #Home .bottom button {font-size:clamp(9px,2.42vw,12px)}
+ #main .cinema #Home #sample-tip {font-size:.75rem;max-width:34ch;margin-top:.42rem}
+ #main .cinema #Home .actions {gap:8px}
+}
+@media(max-width:360px){
+ #main .cinema #Home .bottom {gap:6px}
+ #main .cinema #Home .bottom button {letter-spacing:.035em}
+}
+@media(prefers-reduced-motion:reduce) {
+ #main .cinema * {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+#main .cinema #Home .text {text-decoration:underline;text-underline-offset:.42em;text-decoration-color:#ffffff96}
+@media(max-width:760px) {
+ #main .cinema #Home {padding-top:clamp(185px,31svh,355px);padding-bottom:82px}
+ #main .cinema #Home .actions {flex-direction:column;align-items:start}
+ #main .cinema #Home .lede {line-height:1.44;margin:.8rem 0 1rem;max-width:39ch}
+ #main .cinema #Home .bottom {bottom:.8rem}
+}
+
+/* Three patient questions lead directly to the relevant parts of the tour. */
+#main .cinema #Home .lede {max-width:35ch}
+#main .cinema #Home .btn {transition:background-color .25s,color .25s}
+#main .cinema #Home .btn:hover {background-color:white;color:#103d36}
+#main .cinema #Home .btn span {transition:transform .3s}
+#main .cinema #Home .btn:is(:hover,:focus-visible) span {transform:translate(3px,-3px)}
+#main .cinema .pathways {padding:clamp(4rem,7vw,9rem) 5vw 0;background:var(--ivory)}
+#main .cinema .pathways h2 {font-size:clamp(44px,5.6vw,106px);line-height:1;letter-spacing:-.052em;margin:0 0 clamp(2rem,4vw,5rem) 2.2vw}
+#main .cinema .pathways em {font-style:italic}
+#main .cinema .path-images {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,.8vw,18px)}
+#main .cinema .path-images a {
+ position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
+ justify-content:space-between;gap:5rem;min-height:clamp(345px,36vw,760px);
+ padding:clamp(1rem,2.1vw,3rem);color:white;background:#123535
+}
+#main .cinema .path-images img,#main .cinema .path-images a::before {
+ position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;
+ transition:transform 1.1s cubic-bezier(.16,.7,.23,1)
+}
+#main .cinema .path-images a::before {content:"";z-index:-1;background:linear-gradient(#061e23ac,transparent 36%,#071e2344 53%,#081d21e0)}
+#main .cinema .path-images a:is(:hover,:focus-visible) img {transform:scale(1.055)}
+#main .cinema .path-images span {font-size:clamp(.68rem,.86vw,1rem);font-weight:650;text-transform:uppercase;letter-spacing:.1em}
+#main .cinema .path-images strong {font:400 clamp(26px,3vw,65px)/1.05 var(--serif);letter-spacing:-.04em}
+#main .cinema .path-images i {position:absolute;top:1.3vw;right:1.3vw;display:grid;place-items:center;border:1px solid #ffffffa6;border-radius:50%;width:2.5rem;height:2.5rem;font:400 1.25rem Manrope,sans-serif;transition:background .3s,color .3s}
+#main .cinema .path-images a:is(:hover,:focus-visible) i {background:white;color:#102724}
+#main .cinema .path-care {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 2rem;padding:1.4rem 0;border-bottom:1px solid var(--line)}
+#main .cinema .path-care p {font-size:1rem;max-width:none}
+#main .cinema .path-care a {display:inline-flex;align-items:center;gap:.7rem;font-weight:650;min-height:44px;text-decoration:underline;text-underline-offset:.32em}
+@media(max-width:760px){
+ #main .cinema .path-images {grid-template-columns:1fr;gap:.6rem}
+ #main .cinema .path-images a {padding:1.4rem;min-height:clamp(225px,61vw,360px);gap:3rem}
+ #main .cinema .path-images i {top:.8rem;right:.8rem}
+ #main .cinema .path-images strong {font-size:clamp(32px,8vw,48px)}
+ #main .cinema .pathways h2 {margin-left:0}
+ #main .cinema .path-care p {font-size:.92rem}
+ #main .cinema #Home .photo {height:83%}
+ #main .cinema #Home .heroText {padding-bottom:1rem}
 }

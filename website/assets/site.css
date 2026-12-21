@@ -1460,3 +1460,38 @@ main > section.opening:has(.visual-story):not(.genomics,.research),
 @media(min-width:901px){
  .stage .story-tail:not(.story){max-width:100%}
 }
+
+.foot-grid h2 button,.consult-demo .previous,.consult-demo .dismiss {
+  display:flex;align-items:center;justify-content:space-between;min-height:44px;
+  color:inherit;background:none;border:none;font:inherit;cursor:pointer;padding:0
+}
+.foot-grid h2 button {width:100%;letter-spacing:inherit;text-transform:inherit}
+.foot-grid h2 button::after {content:"+";font-size:1.35rem}
+.foot-grid h2 button[aria-expanded=true]::after {content:"−"}
+.foot-grid ul[hidden],.consult-demo .previous[hidden] {display:none}
+@media(max-width:639px){
+  .foot-grid:has(h2 button) {gap:.45rem}
+  .foot-grid h2:has(button) {margin:0;border-top:1px solid currentColor}
+  .foot-grid h2+ul a {display:inline-flex;align-items:center;min-height:44px}
+}
+body:has(.consult-demo[open]) {overflow:hidden}
+.consult-demo {width:min(30rem,92vw);max-height:90svh;box-sizing:border-box;margin:auto;
+  border:0;border-radius:1.6rem;padding:clamp(1.25rem,5vw,2.25rem);color:var(--ink);background:var(--bg)}
+.consult-demo::backdrop {background:rgb(8 20 29 / .7)}
+.consult-demo .dismiss {position:absolute;right:.8rem;top:.6rem;width:44px;justify-content:center;font-size:1.7rem}
+.consult-demo .progress {margin:0 2.25rem 1.65rem 0;font-size:.78rem;letter-spacing:.06em;color:var(--ink-soft)}
+.consult-demo h2 {font-size:clamp(2rem,5vw,2.6rem);margin:0 0 .8rem;line-height:1.08}
+.consult-demo .choices {display:grid;gap:.6rem;margin:1.5rem 0}
+.consult-demo label,.consult-demo .choices p {display:flex;align-items:center;gap:.75rem;margin:0;
+ padding:.85rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface)}
+.consult-demo label {cursor:pointer}
+.consult-demo input {width:1.15rem;height:1.15rem;accent-color:var(--sage-deep)}
+.consult-demo label:has(:checked) {border-color:var(--sage);box-shadow:inset 0 0 0 1px var(--sage)}
+.consult-demo .steps {display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.consult-demo .advance {margin-left:auto}
+/* Give the additional desktop action room before the full navigation appears. */
+@media(min-width:1024px) and (max-width:1279px) {
+ .head-actions .head-doc {display:none}
+ .head-actions .btn.sm {white-space:nowrap;font-size:.86rem;padding-inline:.88rem}
+ .site-head .wrap {padding-inline:1.1rem;gap:.65rem}
+}

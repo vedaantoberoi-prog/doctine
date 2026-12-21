@@ -118,7 +118,7 @@ const text = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>
   check("every step of the homepage's doctor journey shows its status, and none is marked available", steps.length === 7 && badSteps.length === 0, badSteps.join(" | ") || `${steps.length} steps`);
   // the hero doesn't present doctors as part of the platform today
   const lede = text((html["/"].match(/<p class="lede">[\s\S]*?<\/p>/) || [""])[0]);
-  check("the homepage hero presents doctors as joining when the network opens, not as connected today", /as our doctor network opens/.test(lede) && !/and the doctors who care for you, brought together/.test(lede), lede);
+  check("the first consultation demo explicitly states availability and the hero makes no claim of live care", /class="path-care"><p>Consultations are planned as our doctor network opens/.test(html["/"]) && !/doctor|consultation|appointment/i.test(lede) && !/and the doctors who care for you, brought together/.test(lede), lede);
   // the release of the app now in production (0c9009d) did not pass the live evaluation (staging run of 15 Dec: the
   // evaluation account ran out of credit: 74/145 passed, 7 failed, 64 errors), so no page may say answers are checked or must pass before release
   const evalClaims = PAGES.flatMap((p) => [...text(html[p]).matchAll(/[^.]{0,60}\b(before each release|before every release|must pass our (safety )?test)[^.]{0,40}/gi)].map((m) => `${p}: ${m[0].trim()}`));

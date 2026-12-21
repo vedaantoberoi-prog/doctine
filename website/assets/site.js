@@ -149,3 +149,93 @@ document.querySelectorAll('.visual-story').forEach(stage => {
   stage.addEventListener('pointerleave', reset);
   motion.addEventListener('change', reset);
 });
+
+// Keep the complete directory available without scripting.
+(() => {
+  const narrow = matchMedia("(max-width: 639px)");
+  document.querySelectorAll(".foot-grid > div > h2").forEach((heading, i) => {
+    const list = heading.nextElementSibling;
+    if (!list || list.tagName !== "UL") return;
+    const label = heading.textContent;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    list.id ||= "footer-links-" + i;
+    button.setAttribute("aria-controls", list.id);
+    function expand(on) {
+      list.hidden = !on;
+      button.setAttribute("aria-expanded", String(on));
+    }
+    button.onclick = () => expand(list.hidden);
+    function layout() {
+      heading.replaceChildren(narrow.matches ? button : label);
+      expand(!narrow.matches || list.contains(document.activeElement));
+    }
+    layout();
+    narrow.addEventListener("change", layout);
+  });
+})();
+
+// Fictional walkthrough. No form, personal information, storage or requests.
+(() => {
+  if (!window.HTMLDialogElement?.prototype.showModal) return;
+  const demo = document.createElement("dialog");
+  demo.className = "consult-demo";
+  demo.setAttribute("aria-labelledby", "consult-title");
+  demo.setAttribute("aria-describedby", "consult-note");
+  demo.innerHTML = '<button type="button" class="dismiss" aria-label="Close demo">×</button><p class="progress"></p><h2 id="consult-title" tabindex="-1"></h2><p id="consult-note"></p><div class="choices"></div><div class="steps"><button type="button" class="previous">Back</button><button type="button" class="btn advance"></button></div>';
+  document.body.append(demo);
+  const get = s => demo.querySelector(s);
+  const stages = ["Choose a specialty", "Pick a sample time", "Review your example", "Demo complete"];
+  const choices = [["General medicine", "Dermatology", "Paediatrics"], ["10:30 am IST", "2:00 pm IST", "5:30 pm IST"]];
+  let origin, step, selected;
+  function render() {
+    get(".progress").textContent = "Consultation demo" + (step < 3 ? " · " + (step + 1) + " of 3" : "");
+    get("h2").textContent = stages[step];
+    get("#consult-note").textContent = step === 3 ? "Nothing was booked or shared." : "Fictional example only. Live appointments are not available.";
+    const panel = get(".choices");
+    panel.replaceChildren();
+    if (step < 2) {
+      choices[step].forEach((value, i) => {
+        const label = document.createElement("label");
+        const option = document.createElement("input");
+        option.type = "radio";
+        option.name = "example";
+        option.checked = selected[step] === i;
+        option.onchange = () => { selected[step] = i; };
+        label.append(option, value);
+        panel.append(label);
+      });
+    } else if (step === 2) {
+      selected.forEach((i, group) => {
+        const line = document.createElement("p");
+        line.textContent = choices[group][i];
+        panel.append(line);
+      });
+    } else {
+      const link = document.createElement("a");
+      link.href = "/care/consultations/";
+      link.textContent = "How consultations will work →";
+      panel.append(link);
+    }
+    get(".previous").hidden = !step;
+    get(".previous").textContent = step === 3 ? "Start again" : "Back";
+    get(".advance").textContent = ["Choose a time", "Review", "Finish demo", "Close"][step];
+    get("h2").focus({preventScroll:true});
+    demo.scrollTop = 0;
+  }
+  function reset() { selected = [0, 0]; step = 0; render(); }
+  get(".dismiss").onclick = () => demo.close();
+  get(".advance").onclick = () => { if (step === 3) return demo.close(); step++; render(); };
+  get(".previous").onclick = () => { if (step === 3) return reset(); step--; render(); };
+  demo.onclose = () => { get(".choices").replaceChildren(); origin?.focus(); };
+  document.querySelectorAll("[data-booking]").forEach(link => link.addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const menu = link.closest("details");
+    origin = menu?.querySelector("summary") || link;
+    if (menu) menu.open = false;
+    demo.showModal();
+    reset();
+  }));
+})();

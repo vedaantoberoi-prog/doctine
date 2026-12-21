@@ -22,7 +22,7 @@ import { join, relative, sep } from "node:path";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), site = join(root, "website");
 const ORIGIN = "https://doctine.com";
-const ASSETS = ["/assets/site.css", "/assets/fonts/fonts.css", "/assets/hero3d/hero3d.js", "/assets/site.js", "/assets/demos.js", "/assets/interest.js"];
+const ASSETS = ["/assets/site.css", "/assets/fonts/fonts.css", "/assets/hero3d/hero3d.js", "/assets/site.js", "/assets/demos.js", "/assets/interest.js", "/assets/cinema/home.css", "/assets/cinema/home.js", "/assets/field/film.css", "/assets/motion/reel.css", "/assets/motion/reel.js"];
 const hash = (p) => createHash("sha256").update(readFileSync(join(site, p))).digest("hex").slice(0, 10);
 const v = Object.fromEntries(ASSETS.map((a) => [a, hash(a)]));
 const status = JSON.parse(readFileSync(join(site, "status.json"), "utf8"));
@@ -103,7 +103,7 @@ if (check) {
   console.log("build-website: every page is in step (header, footer, status labels, breadcrumbs, sitemap, fingerprints)"); process.exit(0);
 }
 mkdirSync(join(root, "dist"), { recursive: true }); rmSync(join(root, "dist/doctine-website.zip"), { force: true });
-execFileSync("zip", ["-qr", "../dist/doctine-website.zip", ".", "-x", ".*", "-x", "README.md", "-x", "_partials/*"], { cwd: site, stdio: "inherit" });
+execFileSync("zip", ["-qr", "../dist/doctine-website.zip", ".", "-x", ".*", "-x", "README.md", "-x", "_partials/*", "-x", "assets/IMAGE_CREDITS.md"], { cwd: site, stdio: "inherit" });
 // Dotfiles stay out, except the security contact, which must be served at /.well-known/security.txt.
 execFileSync("zip", ["-q", "../dist/doctine-website.zip", ".well-known/security.txt"], { cwd: site, stdio: "inherit" });
 console.log("build-website: built " + pages.length + " pages and the sitemap (" + ASSETS.map((a) => a.split("/").pop() + "=" + v[a]).join(", ") + "); wrote dist/doctine-website.zip");

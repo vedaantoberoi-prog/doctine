@@ -4,29 +4,31 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Doctine — Your health, connected across a lifetime</title>
-<meta name="description" content="Your records, an assistant that helps you understand them, and doctors who see your history when you choose. Starting in India.">
+<link rel="preload" as="image" href="/assets/life/sunset-mobile.webp" media="(max-width: 760px)" fetchpriority="high">
+<link rel="preload" as="image" href="/assets/life/sunset.webp" media="(min-width: 761px)" fetchpriority="high">
+<title>Doctine — Your health, in context</title>
+<meta name="description" content="Bring your reports, medicines and health history together. Explore sample records and see how Doctine AI explains changes over time.">
 <meta name="theme-color" content="#101C2B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css?v=41d2c6e670">
-<link rel="stylesheet" href="/assets/site.css?v=51c7d37b30">
+<link rel="stylesheet" href="/assets/site.css?v=2a703e5c7a">
 <link rel="canonical" href="https://doctine.com/">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <meta property="og:site_name" content="Doctine">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://doctine.com/">
-<meta property="og:title" content="Doctine — Your health, connected across a lifetime">
-<meta property="og:description" content="Your records, an assistant that helps you understand them, and doctors who see your history when you choose. Starting in India.">
+<meta property="og:title" content="Doctine — Your health, in context">
+<meta property="og:description" content="Bring your reports, medicines and health history together. Explore sample records and see how Doctine AI explains changes over time.">
 <meta property="og:image" content="https://doctine.com/assets/brand/og-image.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Doctine: your health has a history.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://doctine.com/#org","name":"Doctine","legalName":"Doctine Private Limited","url":"https://doctine.com/","logo":"https://doctine.com/assets/brand/apple-touch-icon.png","email":"support@doctine.com"},{"@type":"WebSite","@id":"https://doctine.com/#site","url":"https://doctine.com/","name":"Doctine","publisher":{"@id":"https://doctine.com/#org"}}]}</script>
 <script src="/assets/demos.js?v=5e55d58bb6" defer></script>
-<link rel="stylesheet" href="/assets/cinema/home.css">
-<script defer src="/assets/cinema/home.js"></script>
-<link rel="stylesheet" href="/assets/motion/reel.css">
-<script defer src="/assets/motion/reel.js"></script>
+<link rel="stylesheet" href="/assets/cinema/home.css?v=10c4f617ac">
+<script defer src="/assets/cinema/home.js?v=d1f8fbf7d0"></script>
+<link rel="stylesheet" href="/assets/motion/reel.css?v=6fa9c0392f">
+<script defer src="/assets/motion/reel.js?v=a57152f24f"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -82,7 +84,7 @@
     <div class="head-actions">
       <a class="signin" href="https://app.doctine.com/">Sign in</a>
       <a class="btn sm ghost head-doc" href="/doctors/join/">Join the doctor network</a>
-      <a class="btn sm" href="https://app.doctine.com/">Get started</a>
+      <a class="btn sm" href="/care/consultations/" data-booking>Consultation demo</a>
       <details class="menu">
         <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
         <div class="panel">
@@ -96,6 +98,7 @@
           <a href="/platform/connected-health/">Connected health</a>
           <p class="menu-h">Care</p>
           <a href="/care/find-a-doctor/">Find a doctor</a>
+          <a href="/care/consultations/" data-booking>Consultation demo</a>
           <a href="/care/consultations/">Consultations</a>
           <a href="/connected-care/">Connected care</a>
           <a href="/doctors/">For doctors</a>
@@ -141,19 +144,21 @@ function update(){
  world.dataset.status=label;
 }
 toggle.onclick=()=>{
- const photo=root.classList.toggle('portrait');
- toggle.textContent=photo?'View 3D scene':'View sunrise';
+ const lab=root.classList.toggle('lab-mode');
+ toggle.textContent=lab?'View family':'View the lab';
+ toggle.setAttribute('aria-pressed',String(lab));
+ if(lab)launch();
 };
 const seen=new Set();
-const io=new IntersectionObserver(entries=>{
+const io=window.IntersectionObserver&&new IntersectionObserver(entries=>{
  for(const e of entries)e.isIntersecting?seen.add(e.target):seen.delete(e.target);
  visible=seen.size>0;update()
 });
-document.querySelectorAll('[data-scene]').forEach(el=>io.observe(el));
+document.querySelectorAll('[data-scene]').forEach(el=>io?.observe(el));
 world.addEventListener('webglcontextlost',()=>{lost=true;update()},true);
 world.addEventListener('webglcontextrestored',()=>{lost=false,wasReady=false;update()},true);
 new MutationObserver(update).observe(world,{attributes:true,attributeFilter:['class']});
-setInterval(update,500);
+
 async function boot(){
  if(net.saveData||/(^|-)2g$/.test(net.effectiveType||''))return 'Still · data saver';
  if(navigator.deviceMemory && navigator.deviceMemory<3)return 'Still · low memory';
@@ -173,22 +178,36 @@ async function boot(){
  await import('/assets/hero3d/hero3d.js?v=c6294fb667');
  return reduced.matches?'Reduced motion':'Starting WebGL';
 }
-function launch(){elapsed=0;state="Starting WebGL";update();boot().then(result=>{state=result;update()}).catch(()=>{state='WebGL load failed';update()});
+let started=false;
+function launch(){if(started)return;started=true;elapsed=0;state="Starting WebGL";update();boot().then(result=>{state=result;update()}).catch(()=>{state='WebGL load failed';update()});
 }
-launch();
+if ('IntersectionObserver' in window && !reduced.matches) {
+ const near=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){launch();near.disconnect()}},{rootMargin:'0px'});
+ document.querySelectorAll('[data-scene]:not(#Home)').forEach(el=>near.observe(el));
+}
 </script>
 
 
-<div class="cinema"><dialog id="index" aria-label="Chapters"><button id="close" aria-label="Close chapters">×</button><a href="#Home"><small>01</small>A lifetime of health. Connected.</a><a href="#Archive"><small>02</small>Your health is one story. Its information should be too.</a><a href="#Journey"><small>03</small>One record at the centre. Everything connected to it.</a><a href="#Product"><small>04</small>Everything your health has been telling you. In one place.</a><a href="#AI"><small>05</small>Your health information, understood in context.</a><a href="#Care"><small>06</small>Care should begin with understanding you.</a><a href="#Everyday"><small>07</small>Your health doesn't happen only at appointments.</a><a href="#Timeline"><small>08</small>The most important changes are not always visible in one report.</a><a href="#Family"><small>09</small>Because health is part of a family story.</a><a href="#Research"><small>10</small>Building towards a deeper understanding of human health.</a><a href="#Doctors"><small>11</small>Less time reconstructing a patient's history. More time understanding the patient.</a><a href="#Start"><small>12</small>Your health story is already unfolding. Give it a place to come together.</a></dialog>
+<div class="cinema"><dialog id="index" aria-label="Chapters"><button id="close" aria-label="Close chapters">×</button><a href="#Home"><small>01</small>Your health, in context.</a><a href="#Archive"><small>02</small>Your health is one story. Its information should be too.</a><a href="#Journey"><small>03</small>One record at the centre. Everything connected to it.</a><a href="#Product"><small>04</small>Everything your health has been telling you. In one place.</a><a href="#AI"><small>05</small>Your health information, understood in context.</a><a href="#Care"><small>06</small>Care should begin with understanding you.</a><a href="#Everyday"><small>07</small>Your health doesn't happen only at appointments.</a><a href="#Timeline"><small>08</small>The most important changes are not always visible in one report.</a><a href="#Family"><small>09</small>Because health is part of a family story.</a><a href="#Research"><small>10</small>Building towards a deeper understanding of human health.</a><a href="#Doctors"><small>11</small>Less time reconstructing a patient's history. More time understanding the patient.</a><a href="#Start"><small>12</small>Your health story is already unfolding. Give it a place to come together.</a></dialog>
 <section id="Home" data-scene="hero" class="hero" aria-labelledby="hero-title" data-name="Introduction">
-<div class="photo hero-photo" role="img" aria-label="Sunrise over layers of hills"></div>
-<canvas data-art="orbit" aria-hidden="true"></canvas>
-<div class="heroText"><div class="label"><b></b>Connected health · India</div>
-<h1 id="hero-title">A lifetime <br>of health.<br><em>Connected.</em></h1>
-<p class="lede">Your records and everyday health, together. The doctors you choose will join as our doctor network opens.</p>
-<div class="actions"><a class="btn on-dark" href="https://app.doctine.com/">Get started</a><a class="text" href="/doctors/">For doctors <svg class="arrow" aria-hidden="true" viewBox="0 0 18 18"><path d="M3 15 15 3M4 3h11v11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></div><p class="hero-more"><a href="/platform/">Explore the platform →</a></p></div>
-<div class="bottom"><button class="contents"><span>01</span> / 12　 Chapters　＋</button><button id="portrait" type="button">View sunrise</button></div>
+<div class="photo hero-photo" role="img" aria-label="A child points into the sunset with two family members"></div>
+<div class="heroText"><div class="label"><b></b>Personal health intelligence</div>
+<h1 id="hero-title">Your health,<br><em>in context.</em></h1>
+<p class="lede">Keep your reports and medicines together. Ask what’s changed and see the records behind each answer.</p>
+<div class="actions"><a class="btn on-dark" href="https://app.doctine.com/?sample=1" aria-describedby="sample-tip">Explore sample records <span aria-hidden="true">↗</span></a></div>
+<p id="sample-tip">Already signed in? Sign out first to explore the sample.</p>
+</div>
+<div class="bottom"><button class="contents" type="button" aria-haspopup="dialog"><span>01</span> / 12　 Chapters　＋</button><button id="portrait" type="button" aria-pressed="false">View the lab</button></div>
 </section>
+<div class="pathways" role="region" aria-labelledby="paths-title">
+  <h2 id="paths-title">What would you like<br>to <em>understand?</em></h2>
+  <div class="path-images">
+    <a href="#Product"><img src="/assets/life/folder.webp" alt="" loading="lazy"><span>01　Your record</span><strong>Where’s my<br>last report?</strong><i aria-hidden="true">↘</i></a>
+    <a href="#AI"><img src="/assets/life/lens.webp" alt="" loading="lazy"><span>02　Doctine AI</span><strong>What does this<br>result mean?</strong><i aria-hidden="true">↘</i></a>
+    <a href="#Timeline"><img src="/assets/life/hills.webp" alt="" loading="lazy"><span>03　Your timeline</span><strong>What’s changed<br>over time?</strong><i aria-hidden="true">↘</i></a>
+  </div>
+  <div class="path-care"><p>Consultations are planned as our doctor network opens.</p><a href="/care/consultations/" data-booking>Consultation demo <span aria-hidden="true">→</span></a></div>
+</div>
 <section id="Archive" class="split" data-name="The archive">
 <div class="copy"><div class="label">02 / Scattered records</div><h2>One life.<br>A hundred<br><em>loose ends.</em></h2><p>A blood test in a lab portal. A prescription in your photos. A detail you remember just after leaving the clinic.</p><p>Give them a place together, with dates and sources intact.</p><a class="text" href="#Journey">Follow one report ↓</a><a class="topic" href="/platform/records/">How records work →</a></div>
 <div class="vault">
@@ -233,7 +252,7 @@ launch();
 <h2>More time<br><em>to listen.</em></h2><p>With your permission, a doctor could read the history you choose to share before you meet. That leaves room for the questions you came to ask.</p>
 <details><summary>What could I share?</summary><p>Selected reports and medicines, for a period you choose. Doctor sharing is still in development.</p></details>
 <details><summary>Are consultations open?</summary><p>Consultations aren’t open yet. We’re building a network of verified doctors in India.</p></details><a class="topic" href="/connected-care/">Explore connected care →</a></div>
-<figure><div class="photo care-photo" role="img" aria-label="Hands writing notes at a desk with a stethoscope"></div><figcaption>Illustration · Fictional consultation</figcaption></figure></section>
+<figure><div class="photo care-photo" role="img" aria-label="A person bringing a paper folder to a discussion"></div><figcaption>Illustration · Fictional consultation</figcaption></figure></section>
 </div><section class="band section roomy" aria-labelledby="care-title">
     <div class="wrap showcase">
       <div>
@@ -256,7 +275,7 @@ launch();
     </div>
   </section><div class="cinema">
 <section id="Everyday" data-name="Everyday health">
-<div class="landscape"><div class="photo ridge-photo" role="img" aria-label="A runner crossing an open road in golden light"></div></div>
+<div class="landscape"><div class="photo ridge-photo" role="img" aria-label="A runner on a mountain ridge at sunset"></div></div>
 <div class="copy"><div class="label">07 / Everyday health</div><h2>Life between<br><em>appointments.</em></h2><p>Record your blood pressure, glucose, heart rate and weight alongside your reports.</p><a class="topic" href="/platform/connected-health/">Explore connected health →</a></div>
 <div class="run-stats"><div class="run-head"><b>Fictional run</b><small>Wearable connections are planned.</small></div>
 <div class="readings">
@@ -264,11 +283,11 @@ launch();
 </div><section id="Gather" class="sky section" data-scene="gather"><div class="wrap"><h2 class="display-2">Your health doesn't happen only at appointments.</h2><p class="kicker">We plan to bring in activity, sleep and heart-rate trends from services such as Apple Health and Fitbit, only with your permission.</p><a href="/platform/connected-health/">Read about wearables →</a></div></section><div class="cinema">
 <section id="Timeline" class="pad" data-name="Over time"><div class="label">08 / Over time · Fictional dates</div><h2>Five years. <em>One view.</em></h2>
 <div class="timegrid"><div><div id="years"></div><div id="rows"></div></div><div class="yearInfo"><div id="bigYear"></div><p id="yearNote" aria-live="polite"></p><div class="arrows"><button aria-label="Previous year">←</button><button aria-label="Next year">→</button></div></div></div><small>Select a year to explore. A doctor can help you understand which changes matter.</small><a class="topic" href="/platform/timeline/">Explore the timeline →</a></section>
-<section id="Family" class="split" data-name="Family health"><figure><div class="photo family-photo" role="img" aria-label="A family holding hands"></div></figure>
+<section id="Family" class="split" data-name="Family health"><figure><div class="photo family-photo" role="img" aria-label="One person gently holding another’s hand"></div></figure>
 <div class="copy"><div class="label">09 / Family health</div><h2>Some stories<br>start <em>before us.</em></h2><p>Record the health history you know about your family in your own profile. Bring it to your next conversation with a doctor.</p><details><summary>Who can see my history?</summary><p>No family member gets access automatically. We're designing family profiles with sharing only by permission. Linked accounts are planned.</p></details><a class="topic" href="/family-health/">Family history and consent →</a></div></section>
 <section id="Research" data-scene="future" class="dark" data-name="Research"><canvas data-art="helix" aria-hidden="true"></canvas><div class="copy"><div class="label">10 / Research directions</div>
 <h2>What might a<br>lifetime of data<br><em>reveal?</em></h2><p>Building the foundations for earlier health insights through longitudinal data, validated models and clinical collaboration.</p><a class="topic" href="/research/">Explore the research →</a></div>
-<div class="researchRow"><div class="photo lab-photo" role="img" aria-label="A pipette above a sample plate"></div>
+<div class="researchRow"><div class="photo lab-photo" role="img" aria-label="A researcher working at a microscope"></div>
 <div><details open><summary>Long-term health patterns</summary><p>We want to study how results change over time, including how differences between laboratories affect comparisons.</p><a class="topic" href="/research/longitudinal/">Read more →</a></details>
 <details><summary>Health models</summary><p>Future models would need validation, clinical evidence and regulatory review before informing care.</p><a class="topic" href="/research/health-models/">Read more →</a></details>
 <details><summary>Genomics</summary><p>How might genetic information fit alongside family history? This is a research question. Doctine does not offer genetic testing.</p><a class="topic" href="/genomics/">Read more →</a></details></div></div></section>
@@ -299,7 +318,7 @@ launch();
       </div>
       <div>
         <h2>Care</h2>
-        <ul><li><a href="/care/find-a-doctor/">Find a doctor</a></li><li><a href="/care/consultations/">How consultations work</a></li><li><a href="/connected-care/">Connected care</a></li><li><a href="/doctors/">For doctors</a></li><li><a href="/doctors/join/">Join the doctor network</a></li><li><a href="/doctors/verification/">Doctor verification</a></li><li><a href="/platform/doctor-intelligence/">Doctor summaries</a></li></ul>
+        <ul><li><a href="/care/consultations/" data-booking>Consultation demo</a></li><li><a href="/care/find-a-doctor/">Find a doctor</a></li><li><a href="/care/consultations/">How consultations work</a></li><li><a href="/connected-care/">Connected care</a></li><li><a href="/doctors/">For doctors</a></li><li><a href="/doctors/join/">Join the doctor network</a></li><li><a href="/doctors/verification/">Doctor verification</a></li><li><a href="/platform/doctor-intelligence/">Doctor summaries</a></li></ul>
       </div>
       <div>
         <h2>Health intelligence</h2>
@@ -327,6 +346,6 @@ launch();
     m.querySelectorAll('.panel a').forEach((a) => a.addEventListener('click', () => { m.open = false; }));
   });
 </script>
-<script src="/assets/site.js?v=1d3a76ce58" defer></script>
+<script src="/assets/site.js?v=f48875cc6f" defer></script>
 </body>
 </html>

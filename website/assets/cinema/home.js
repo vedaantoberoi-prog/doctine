@@ -21,7 +21,7 @@ function accordion(el,arr,onSelect){
  btns.forEach((b,i)=>b.onclick=()=>{const show=b.nextElementSibling.hidden;btns.forEach(x=>{x.setAttribute('aria-expanded',show&&b===x);x.nextElementSibling.hidden=!(show&&x===b)});if(show)onSelect?.(i)});
  btns[0].click();
 }
-accordion($('#steps'),steps,i=>{$('.readout').textContent=steps[i][2];$('.scan .sheet').style.transform='rotateX('+(17-i*5)+'deg) rotateY('+(8-i*6)+'deg) rotateZ('+(-10+5*i)+'deg)';if(!paused)$('.scanner').animate([{top:'8%',opacity:0},{opacity:1},{top:'86%',opacity:0}],{duration:1550})});
+accordion($('#steps'),steps,i=>{$('.readout').textContent=steps[i][2];$('.scan .sheet').style.transform='rotateX('+(17-i*5)+'deg) rotateY('+(8-i*6)+'deg) rotateZ('+(-10+5*i)+'deg)';if(!paused) $(".scanner").animate?.([{top:'8%',opacity:0},{opacity:1},{top:'86%',opacity:0}],{duration:1550})});
 accordion($('#briefList'),[['Recent reports','Three HbA1c results, each linked to its original report.'],['Medicines','A list of medicines as recorded by the patient, ready to check together.'],['Questions for the visit','What could explain a change in my results? Does it matter that the lab changed?']]);
 function tabs(selector,arr,cb,first=0){
  const el=$(selector);el.innerHTML=arr.map(a=>'<button>'+a[0]+'</button>').join('');
@@ -47,6 +47,7 @@ const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
 all('.copy h2,.copy>p,.pad h2,.chart,.brief,.scan,.phones,.researchRow,.wrist,figure,#Timeline').forEach(el=>{if(!el.matches('figure,#Timeline,.brief'))el.classList.add('reveal');observer.observe(el)});
 ;(()=>{
 const el=document.querySelector('#weave'),c=el.getContext('2d'),{sin,cos,PI}=Math
+if(!c){vault.classList.remove("live");$("#show").hidden=true;return}
 let W,H,L,t=0,prev=0,spread=0,target=0,scroll=.1,running=true
 function size(){let d=Math.min(devicePixelRatio,1.65);W=el.clientWidth;H=el.clientHeight;L=Math.min(W,H);el.width=W*d;el.height=H*d;c.setTransform(d,0,0,d,W*d/2,H*d/2)}
 size();new ResizeObserver(size).observe(el)
@@ -127,6 +128,7 @@ document.addEventListener('visibilitychange',resume);reduced.addEventListener('c
  function render(el){
   let w=0,h=0,visible=false,px=0,py=0,x=0,y=0,prev=0,t=0,id=0;
   const c=el.getContext('2d'),kind=el.dataset.art,parent=el.parentNode;
+  if(!c)return;
   function size(){
    w=el.clientWidth;h=el.clientHeight;const d=Math.min(devicePixelRatio,2);
    el.width=w*d;el.height=h*d;c.setTransform(d,0,0,d,0,0);paint()

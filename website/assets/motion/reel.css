@@ -26,11 +26,16 @@
 /* Match the optical centre of the water to the WebGL camera at each aspect ratio. */
 .world[data-world]{overflow:hidden;background:#031725}
 .world[data-world]::before,.world[data-world] .reel{position:absolute;inset:0 auto auto 0;width:140%;height:100%;object-position:50% 50%}
-.world[data-world]::before{content:"";z-index:-3;background:center/cover no-repeat url(/assets/field/94.webp)}
-#main .cinema .vault:not(.live){background:center/cover url(/assets/field/50.webp)}
+.world[data-world]::before{content:"";z-index:-3;background:center/cover no-repeat url(/assets/brand/scene-wide.webp)}
+#main .cinema .vault:not(.live){background:center/cover url(/assets/life/helix.webp)}
 @media(max-aspect-ratio:23/20){
  .world[data-world]::before,.world[data-world] .reel{width:100%;height:62%;mask-image:linear-gradient(to bottom,#000,#000 68%,#000e 77%,#0009 86%,#0003 94%,transparent)}
 }
 @media(max-aspect-ratio:9/10){
  .world[data-world]::before,.world[data-world] .reel{height:51%}
 }
+.threads {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#main .horizon .still-frame::after {background:linear-gradient(0deg,rgba(7,19,27,.89),rgba(8,22,28,.55) 35%,rgba(8,22,28,.15) 67%,rgba(8,22,28,.63))}
+#main .interlude.wrap>div {height:clamp(270px,60svh,780px)}
+#main .cinema #Everyday .ridge-photo {background-position:73% center}
+@media(max-width:760px){#main .interlude.wrap>div{height:clamp(220px,43svh,440px)}}

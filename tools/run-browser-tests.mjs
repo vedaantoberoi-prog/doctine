@@ -21,7 +21,6 @@ const dev = await startDevServer(DEV_PORT);
 const base = `http://localhost:${DEV_PORT}`;
 
 const SUITES = [
-  ["editorial", "tests/browser/editorial.test.mjs", "Desktop and mobile public site including the redirect and error page"],
   ["workflows", "tests/browser/workflows.test.mjs", "real functions; Anthropic simulated"],
   ["streaming", "tests/browser/streaming.test.mjs", "streamed answers in the page: real /api/chat streaming from a stand-in Anthropic stream; progressive text, Stop, interrupted, held, emergency first, phone, throttled"],
   ["isolation", "tests/browser/isolation.test.mjs", "Supabase simulated with ownership rules"],

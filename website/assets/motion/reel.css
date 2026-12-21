@@ -39,3 +39,15 @@
 #main .interlude.wrap>div {height:clamp(270px,60svh,780px)}
 #main .cinema #Everyday .ridge-photo {background-position:73% center}
 @media(max-width:760px){#main .interlude.wrap>div{height:clamp(220px,43svh,440px)}}
+/* Preserve the still line drawing when the motion preference changes. */
+@media(prefers-reduced-motion:no-preference) {
+ #main .horizon .still-frame.live-threads {background:radial-gradient(ellipse at 70% 30%,#2f7462,#113b3b 55%,#071f24)}
+ #main .horizon .still-frame.live-threads img {visibility:hidden}
+}
+#main .horizon .live-threads .threads[hidden] {display:none}
+#main .horizon .visual-story .film-control {top:2.5rem;bottom:auto;right:3vw;left:auto}
+@media(max-width:760px){
+ #main .horizon .visual-story .film-control {top:auto;bottom:1.7rem;left:auto;right:5vw}
+}
+
+@media(min-width:761px){#main .horizon:has(.live-threads) .story .crumbs {max-width:calc(100% - 4rem)}}

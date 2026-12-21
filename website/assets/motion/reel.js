@@ -12,6 +12,7 @@
  const c = canvas.getContext('2d');
  if (!c) return;
  host.append(canvas);
+ if(!home)host.classList.add('live-threads');
  const control = document.createElement('button');
  control.className='film-control';
  control.type='button';

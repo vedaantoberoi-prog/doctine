@@ -48,11 +48,27 @@ try {
      console.log('Layout '+width+' '+url+' '+JSON.stringify(data));
      const name=width+'-'+(url==='/'?'home':url.slice(1).replaceAll('/','_'));
      await page.screenshot({path:out+'/'+name+'.jpg',type:'jpeg',quality:74,animations:'disabled'});
+     const study=page.locator('.study-switch');
+     if(await study.count()){
+      await study.click();
+      if(await study.getAttribute('aria-expanded')!=='true')errors.push('study did not open');
+      await page.keyboard.press('Escape');
+      if(await study.getAttribute('aria-expanded')!=='false')errors.push('study did not close');
+     }
      if(width<600){
       await page.locator('.menu summary').click();
       await page.locator('.menu [data-booking]').click();
      } else await page.locator('.head-actions > [data-booking]').click();
      await page.locator('.consult-demo').waitFor();
+     if(url==='/'){
+      await page.getByText('Dermatology',{exact:true}).last().click();
+      await page.locator('.consult-demo .advance').click();
+      await page.locator('.consult-demo').getByText('2:00 pm IST').click();
+      await page.locator('.consult-demo .advance').click();
+      if(!(await page.locator('.consult-demo').innerText()).includes('Dermatology'))errors.push('review missing specialty');
+      await page.locator('.consult-demo .advance').click();
+      if(!(await page.locator('.consult-demo').innerText()).includes('Nothing was booked'))errors.push('demo confirmation');
+     }
      await page.keyboard.press('Escape');
      await page.locator('.consult-demo').waitFor({state:'hidden'});
      if(width<600){

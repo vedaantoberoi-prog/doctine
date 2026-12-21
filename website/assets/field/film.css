@@ -55,3 +55,56 @@
 @media(min-width:761px) and (max-width:1100px),(min-width:1101px) and (min-height:1150px){
  #main .horizon .story{padding-bottom:calc(6svh + 4.5rem)}
 }
+
+/* Leave room for the illustration switch, even when a title wraps. */
+#main .horizon .story {min-width:0}
+#main .horizon .story h1 {overflow-wrap:break-word;hyphens:auto}
+#main .horizon .study-switch[hidden] {display:none}
+#main .horizon .study-switch[aria-expanded=true] {background:var(--navy);color:var(--ivory);border:1px solid var(--ivory)}
+#main .horizon .study-switch:focus-visible {outline:3px solid white;box-shadow:0 0 0 6px var(--navy)}
+#main .horizon .crumbs a {display:inline-flex;align-items:center;min-height:44px}
+#main .horizon .story .crumbs {padding-bottom:clamp(2rem,7vh,5rem)}
+#main .horizon .story .crumbs ol {margin:0}
+#main .horizon .story .crumbs li {align-items:center}
+#main .horizon .story .crumbs a:hover {text-decoration:underline}
+#main .horizon .story .crumbs a:focus-visible {outline-color:white}
+@media(min-width:761px) {
+ #main .horizon .story h1 {max-width:min(16ch,calc(100% - 15rem))}
+ #main .horizon .story {padding-bottom:max(7svh,5rem)}
+}
+@media(max-width:760px) {
+ #main .horizon .story {padding:1.1rem 6vw 6.8rem}
+ #main .horizon .visual-story {min-height:clamp(29rem,81svh,48rem)}
+ #main .horizon .study-switch {bottom:1.7rem}
+ #main .horizon .story-tail {padding-block:2.3rem}
+ #main .horizon .story h1 {font-size:clamp(2.25rem,10.9vw,4.2rem);line-height:1.035}
+ #main .horizon .story-tail .lede {line-height:1.26}
+ #main .horizon .study {padding-bottom:6rem}
+}
+
+/* Reading-first openings for safety and trust. */
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .horizon {background:#e5ede8}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story {
+ grid-area:1/1;visibility:visible;opacity:1;justify-content:flex-start;padding:2rem 6vw 2.5rem;color:var(--navy)
+}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story :is(.crumbs,.crumbs *,h1,.eyebrow,p) {color:var(--navy);text-shadow:none}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story .crumbs li+li:before {color:var(--sage-deep)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story .crumbs a:focus-visible {outline-color:var(--navy)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story .eyebrow {color:var(--sage-deep)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story h1 {max-width:100%;font-size:clamp(2.6rem,5vw,6.25rem)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .still-frame:after {background:linear-gradient(transparent 64%,#081c2945)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .visual-story {grid-area:2/1;min-height:clamp(21rem,48svh,32rem)}
+#main :is(.trust,[class*="trust-"],.medical-safety).opening .story-tail {grid-area:3/1}
+@media(min-width:960px){
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .horizon {grid-template-columns:52% 48%}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .visual-story {grid-area:1/2/3/3;min-height:78svh}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .story {padding:3vw 5vw 0}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .story-tail {grid-area:2/1;width:100%;padding:2rem 5vw 4vw;margin:0}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .story-tail .lede {font:500 clamp(1.08rem,1.4vw,1.48rem)/1.55 var(--sans);letter-spacing:-.015em}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .study-switch {right:2.5vw;bottom:2.5vw}
+}
+@media(max-width:959px){
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .story {padding-block:1rem 2rem}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .story .crumbs {padding-bottom:2.5rem}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .study>* {max-height:30svh}
+}

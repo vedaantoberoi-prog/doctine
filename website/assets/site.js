@@ -40,8 +40,14 @@
   const tools = document.querySelector(".chapter-tools");
   if (!tools) return;
   const index = tools.querySelector("details"), line = tools.querySelector(".read-line");
+  const article = document.querySelector('main .prose') || document.querySelector('main');
+  const count = document.createElement('span');
+  const links = index.querySelectorAll('nav a');
+  count.textContent = links.length + ' sections';
+  index.querySelector('summary').append(count);
   const update = () => {
-    const progress = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    const bounds = article.getBoundingClientRect();
+    const progress = Math.max(0, (innerHeight - bounds.top) / Math.max(1, bounds.height));
     line.style.transform = 'scaleX(' + Math.min(1, progress) + ')';
   };
   update();
@@ -127,10 +133,11 @@ document.querySelectorAll('.visual-story').forEach(stage => {
     study.inert = !open;
     study.setAttribute('aria-hidden', String(!open));
     button.setAttribute('aria-expanded', String(open));
-    label.textContent = open ? 'View photograph' : initial;
+    label.textContent = open ? 'Back to overview' : initial;
   }
   button.hidden = false;
-  button.addEventListener('click', () => reveal(study.inert));
+  reveal(false);
+  button.addEventListener('click', () => reveal(button.getAttribute('aria-expanded') !== 'true'));
   button.addEventListener('keydown', e => { if (e.key === 'Escape') reveal(false); });
   // Fine pointers move the light on the photoplate. Touch scrolling stays native.
   function reset() {

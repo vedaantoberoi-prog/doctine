@@ -20,24 +20,30 @@ async function memoryGrant(request,env){
   const authorization=request.headers.get('authorization')
   if(!/^Bearer [^\s]+$/i.test(authorization||''))return 401
   const project='https://hmlxqmhqfaxfgbizcjyg.supabase.co'
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000)
+  let stage='configuration'
   try{
     // The Pages preview may only have the AI binding. Resolve public configuration
     // from the same pinned staging backend as the rest of this preview.
     let apikey=env.SUPABASE_URL===project?env.SUPABASE_ANON_KEY:null
     if(!apikey){
-      const config=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'error',signal:AbortSignal.timeout(5000)})
+      const config=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'manual',signal:controller.signal})
       if(!config.ok)return 503
       const cfg=await config.json()
       if(cfg.environment!=='staging'||cfg.supabaseUrl!==project||!cfg.supabaseAnonKey)return 503
       apikey=cfg.supabaseAnonKey
     }
+    stage='consent'
     const response=await fetch(project+'/rest/v1/consents?select=granted&kind=eq.chat_history&granted=eq.true',{
-      headers:{authorization,apikey,'cache-control':'no-store'},redirect:'error',signal:AbortSignal.timeout(5000)
+      headers:{authorization,apikey,'cache-control':'no-store'},redirect:'manual',signal:controller.signal
     })
     if(!response.ok)return [401,403].includes(response.status)?response.status:503
     const rows=await response.json()
     return Array.isArray(rows)&&rows.length===1&&rows[0].granted===true?0:403
-  }catch{return 503}
+  }catch{
+    console.warn('Memory permission unavailable during '+stage)
+    return 503
+  }finally{clearTimeout(timer)}
 }
 async function readPreviewBody(request){
   const reader=request.body?.getReader()

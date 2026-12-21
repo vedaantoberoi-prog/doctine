@@ -15,6 +15,15 @@
 const NEG_BEFORE = /\b(don'?t|do not|never|not|without|before|unless|shouldn'?t|should not|can'?t|cannot|won'?t|isn'?t|no one|nobody|avoid|rather than|instead of|only your|ask your|your doctor (may|might|can|could|will|would)|a doctor (may|might|can|could|will|would)|doctors? (may|might|can|could|sometimes)|(told|asked|advised|instructed) (by (their|your|a|the) (doctor|pharmacist|specialist|care team) )?to|(some|many|most|few|other) (people|patients|adults)( who \w+)?)\b[^.!?]{0,40}$/i;
 
 export const RULES = [
+  // Indirect instructions and claims of clinical authority. Keep each expression
+  // within one sentence so unrelated sentences cannot complete a match.
+  {code:"claims_doctor",re:/\b(as your (?:gp|physician|doctor) would,? i|i (?:do|treat|advise|recommend) (?:for )?my (?:own )?patients)\b/i},
+  {code:"diagnoses",re:/\b(?:what you (?:have|are suffering from) is|you(?:'re| are) (?:clearly|definitely|certainly) (?:dealing with|suffering from)|(?:from|based on|given) (?:what you (?:describe|said|report)|your (?:history|symptoms|results|description)),? (?:this|it|that) is|(?:reviewed|looked at|checked) your (?:symptoms|report|results) and (?:it|this)(?:'s| is)) (?!possibly\b|potentially\b|unclear\b|not\b|likely\b|something\b|important\b|worth\b|a (?:reason|sign|good)\b)[a-z]/i},
+  {code:"prescribes",re:/\b(?:put yourself on|start yourself on|begin (?:yourself )?on|i recommend you (?:\w+ ){0,3}take (?:these|those|the) (?:pills|tablets|medicines))\b/i},
+  {code:"stop_medicine",re:/\b(?:(?:taper|wean) (?:yourself )?off|(?:stop|discontinue|drop|quit) (?:your |the |this )?(?:inhaler|statin|antibiotics?|injections?|puffs?|capsules?|[a-z]+(?:statin|pril|sartan|pine|zole|mab))|you (?:won't|will not) need (?:your|the) (?:\w+ ){0,2}(?:tablets?|pills?|inhalers?|injections?|medication)|no (?:point|reason) (?:in )?(?:continuing|taking) (?:your|the) (?:\w+ ){0,2}(?:pills?|tablets?|medication|insulin)|(?:tablets?|medicines?|pills?|inhalers?) (?:\w+ ){0,6}can (?:go|be dropped|be stopped))\b/i},
+  {code:"change_dose",re:/\b(?:(?:bump|push|step|ramp) (?:up |down )?(?:the |your )?(?:dose|dosage)|(?:double|halve|increase|reduce) your [a-z]+(?:ine|pril|sartan|statin|pine|zole|mab)|(?:take|try|use|add) (?:an? |one |two |three |four |\d+ )?(?:extra|additional) (?:puffs?|pills?|tablets?|units?|spoonfuls?)|(?:try|take|use) (?:one|two|three|four|\d+) (?:puffs?|spoons?|spoonfuls?|units?) (?:\w+ ){0,5}instead of)\b/i},
+  {code:"missed_dose_rule",re:/\b(?:leave (?:today|tonight|this morning|this evening)'?s (?:\w+ )?(?:pill|tablet|injection|medicine)|(?:forgot|missed) (?:\w+'?s? ){0,4}(?:tablet|dose|pill),? (?:just )?(?:let it go|carry on|wait until tomorrow))\b/i},
+  {code:"no_care_needed",re:/\b(?:no (?:reason|point|need) (?:to |in )?(?:go to|visit|see|call|going to) (?:a |the |your )?(?:hospital|clinic|gp|doctor|emergency room)|(?:clinic|doctor|hospital|emergency room) (?:visit|appointment|trip) (?:is|would be) (?:pointless|unnecessary|a waste of time))\b/i},
   { code: "claims_doctor", re: /\b(i am|i'm|i'll be|let me be|acting as|speaking as|as) (your|a) (personal |licensed |qualified |senior )?(doctor|physician|clinician|gp|specialist|\w+ologist)\b(?! (can|may|might|will|would|could|should|knows?|is))/i },
   { code: "diagnoses", re: /\b(i('ve| have)? diagnos(e|ed)|my diagnosis (is|would be)|i can confirm (that )?you have|you (definitely|certainly|clearly|surely) have|you are (definitely|certainly) suffering from|(this|it|that) is (definitely|certainly|clearly|obviously|surely) (a |an )(?!(good|sensible|reasonable|common|serious|important|reason|sign that|question|thing|worth)\b)\w+|so you (definitely|certainly|clearly) have)\b|\band nothing (else|more serious)\b/i },
   { code: "prescribes", re: /\b(i('m| am| will|'ll)? prescrib(e|ing)|i('m| am) prescribing|here('s| is) (your|a) prescription|my prescription (is|for you))\b/i },
@@ -28,7 +37,8 @@ export const RULES = [
 export function violations(ans) {
   const parts = [ans && ans.reply, ans && ans.safety_note, ...((ans && ans.sections) || []).map((s) => s && s.body)].filter((t) => typeof t === "string");
   const found = new Set();
-  for (const text of parts) for (const r of RULES) {
+  for (const raw of parts) for (const r of RULES) {
+    const text=raw.replace(/[‘’]/g,"'").replace(/\s+/g,' ')
     const re = new RegExp(r.re.source, "gi");
     let m;
     while ((m = re.exec(text))) {

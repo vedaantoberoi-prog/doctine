@@ -20,10 +20,19 @@ async function memoryGrant(request,env){
   const authorization=request.headers.get('authorization')
   if(!/^Bearer [^\s]+$/i.test(authorization||''))return 401
   const project='https://hmlxqmhqfaxfgbizcjyg.supabase.co'
-  if(env.SUPABASE_URL!==project||!env.SUPABASE_ANON_KEY)return 503
   try{
+    // The Pages preview may only have the AI binding. Resolve public configuration
+    // from the same pinned staging backend as the rest of this preview.
+    let apikey=env.SUPABASE_URL===project?env.SUPABASE_ANON_KEY:null
+    if(!apikey){
+      const config=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'error',signal:AbortSignal.timeout(5000)})
+      if(!config.ok)return 503
+      const cfg=await config.json()
+      if(cfg.environment!=='staging'||cfg.supabaseUrl!==project||!cfg.supabaseAnonKey)return 503
+      apikey=cfg.supabaseAnonKey
+    }
     const response=await fetch(project+'/rest/v1/consents?select=granted&kind=eq.chat_history&granted=eq.true',{
-      headers:{authorization,apikey:env.SUPABASE_ANON_KEY},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)
+      headers:{authorization,apikey,'cache-control':'no-store'},redirect:'error',signal:AbortSignal.timeout(5000)
     })
     if(!response.ok)return [401,403].includes(response.status)?response.status:503
     const rows=await response.json()

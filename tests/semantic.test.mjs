@@ -32,5 +32,11 @@ const r=await request(input)
 assert.match(r.headers.get('cache-control'),/no-store/)
 assert.deepEqual(await r.json(),{matches:[1],suggest:-1})
 assert.equal(calls,2)
+delete env.SUPABASE_URL
+globalThis.fetch=async url=>{
+  assert.equal(url,'https://doctine-staging.pages.dev/api/config')
+  return Response.json({environment:'production',supabaseUrl:'https://example.org',supabaseAnonKey:'fixture'})
+}
+assert.equal((await request(input)).status,503)
 globalThis.fetch=realFetch
 console.log('PASS semantic ranking, consent, privacy, candidate selection and invalid model output')

@@ -58,7 +58,7 @@ window.Semantic=(()=>{
      headers:{...auth,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
      body:JSON.stringify({query,notes,consent:true,candidates:options.map(x=>(x.report?'Lab field: ':'User: ')+x.text)})})
    let res=await send()
-   if(res.status===404&&valid())res=await send()
+   if([404,502,503,504].includes(res.status)&&valid())res=await send()
    if(!res.ok)throw Error()
    const data=await res.json()
    if(!valid())return null

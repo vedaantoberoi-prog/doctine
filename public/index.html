@@ -827,6 +827,7 @@ window.DOCTINE_API = window.DOCTINE_API || ''; // set at the top of the page ins
 <link rel="stylesheet" href="workspace.css">
 <link rel="stylesheet" href="dicom/view.css"><link rel="stylesheet" href="dicom/study.css"><script src="findings.js"></script>
 <link rel="stylesheet" href="context.css">
+<script src="chat-history.js"></script>
 <script src="chat-context.js"></script>
 <script src="explorer.js"></script>
 <script>
@@ -1824,7 +1825,7 @@ async function readAnswerStream(r,q,turnId,ac){
  catch(e){if(!finished){if(m.p.reply&&!m.p._notice)incomplete(e.name==='AbortError'?'cancelled':'interrupted');else if(m.p._notice){delete m.live;end()}else drop(e.name==='AbortError'?'cancelled':'network')}return}
  finally{try{reader.cancel().catch(()=>{})}catch{}}
  if(!finished){if(m.p.reply&&!m.p._notice)incomplete('interrupted');else if(m.p._notice){delete m.live;end()}else drop('stream_incomplete')}}
-const freePreview=location.hostname==='anatomy11.doctine-staging.pages.dev'
+const freePreview=location.hostname==='anatomy12.doctine-staging.pages.dev'
 const freeGeneral=()=>freePreview
 const freeContext=()=>DoctineContext.session(S.msgs)
 function reportPicker(target){
@@ -2002,10 +2003,26 @@ async function flushHistory(){const h=HIST;if(h.flushing||h.dead||!historyOn())r
  if(failed){S.histStatus='error';S.histErr=`${h.pending.length} message${h.pending.length===1?'':'s'} from this chat couldn’t be saved to your account (${failed}). Doctine will try again with your next message; they are not saved yet.`}
  else{S.histStatus='saved';S.histErr=''}
  if(S.view==='chat')render()}
-async function loadHistoryList(){S.histOpen=true;S.histList=null;render();const{data,error}=await CLOUD.sb.from('conversations').select('id,title,updated_at').order('updated_at',{ascending:false}).limit(40);
- S.histList=error?{error:error.message}:data||[];render()}
-async function openConversation(id){const{data,error}=await CLOUD.sb.from('messages').select('role,content,payload,created_at').eq('conversation_id',id).order('created_at',{ascending:true});
+async function loadHistoryList(){const current=SavedChat.owned();S.histOpen=true;S.histList=null;render();const{data,error}=await CLOUD.sb.from('conversations').select('id,title,updated_at').order('updated_at',{ascending:false}).limit(40);
+ if(!current()||!S.histOpen)return;S.histList=error?{error:error.message}:data||[];render()}
+async function openConversation(id){const current=SavedChat.owned();const{data,error}=await CLOUD.sb.from('messages').select('role,content,payload,created_at').eq('conversation_id',id).order('created_at',{ascending:true});
+ if(!current()||!S.histOpen)return
  if(error){toast('That chat couldn’t be opened: '+error.message);return}
+ // Both rows in a turn can have the same database timestamp.
+ if(freePreview&&data?.length){
+   data.sort((a,b)=>a.created_at===b.created_at?(a.role===b.role?0:a.role==='user'?-1:1):a.created_at.localeCompare(b.created_at))
+   const topic=data.find(m=>m.role==='assistant')?.payload?.atlasTopic
+   if(typeof topic==='string'&&topic){
+     const pairs=[]
+     for(let i=1;i<data.length;i++){
+       const a=data[i],u=data[i-1]
+       if(u.role==='user'&&a.role==='assistant'&&a.payload?.atlasTopic===topic)pairs.push([u.content,a.content])
+     }
+     if(!pairs.length)return toast('This anatomy conversation is incomplete.')
+     return window.resumeAtlasChat({id,topic,pairs,current})
+   }
+ }
+ S.focusRid=null;S.useRecords=false;S.aiAsk=null;S.lastQ='';S.histErr=''
  S.msgs=(data||[]).map(m=>m.role==='user'?{r:'u',t:m.content}:{r:'a',p:{...(m.payload||{}),reply:m.content},map:{}});
  if(freePreview&&historyOn()){
    const memory=freeContext().snapshot()
@@ -2351,7 +2368,7 @@ function chatView(){
  const empty=!S.msgs.length?`<div class="text-center pt-8 pb-2">${atlasOrb()}<h1 class="text-3xl md:text-4xl">What would you like help understanding about your health?</h1><p class="text-[var(--mute)] mt-3 max-w-md mx-auto">Describe a concern or ask a question in your own words. You don’t need any reports.</p>${aiOff()?'':atlasPrompt()}${aiOff()?`<div class="warn max-w-xl mx-auto mt-5 text-left" id="aioff">The AI assistant is switching on soon, once doctors have finished checking its answers. Until then it can’t answer questions. If you describe an emergency, it still shows what to do and to call 112. Your records, medicines and health profile already work and are saved to your account.</div>`:`<div class="flex flex-wrap gap-2 justify-center mt-6">${ex.map(p=>`<button class="chip" data-q="${esc(p)}">${esc(p)}</button>`).join('')}<button class="chip" id="attcam2"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg> Scan a prescription and ask about it</button></div>`}</div>`:'';
  const err=S.cerr?`<div class="${S.cerr==='cancelled'?'warn':'err'}" role="alert">${esc(errText(S.cerr,S.cinfo))}${S.lastQ&&['rate_limited','ai_rate_limited','ai_busy','ai_timeout','ai_error','ai_network','bad_output','network'].includes(S.cerr)?' <button class="underline" data-retry="1">Retry</button>':''}</div>`:'';
  const rec=(S.reports.length||(S.hist||[]).length||S.meds.length)&&!S.guest?`<label class="flex items-start gap-2 text-xs text-[var(--mute)] max-w-3xl mx-auto mb-2"><input type="checkbox" id="usrec" class="mt-0.5" ${S.useRecords?'checked':''}><span>Use my saved reports and profile in this chat. Sends your age, allergies, current conditions and current medicines, plus only the history, report values and passages of report text that match your question, together with your message, to the AI provider. Off by default.</span></label>`:'';
- const hist=S.cloud?`<button class="btn" id="histopen">Saved chats</button>`:'';
+ const hist=S.cloud?`${freePreview&&!historyOn()?'<button class="btn" id="history-enable">Save chats</button>':''}<button class="btn" id="histopen" ${S.typing?'disabled':''}>Saved chats</button>`:'';
  const ask=S.aiAsk&&freeGeneral()?`<div id="aiask" role="dialog" aria-label="Free chat" class="card p-4 space-y-3"><b>Send to Cloudflare Workers AI?</b><p>Your question and ${freeContext().turns.length} recent exchanges will be shared. ${freeContext().attached?'Includes the fields you selected from '+esc(freeContext().label)+'. This turn will not be saved.':'No reports or profile included.'}</p><div class="flex gap-2"><button class="btn pri" id="freeallow">Send question</button><button class="btn" id="ainot">Cancel</button></div></div>`:S.aiAsk&&!S.consent.ai?`<div class="card p-4 space-y-3" id="aiask" role="dialog" aria-labelledby="aiaskh"><h2 class="text-lg" id="aiaskh">Use the AI assistant?</h2><p class="text-sm">To answer, Doctine sends what you type in chat, through its server, to its AI provider (Anthropic, in the United States). Your saved reports and profile are not sent unless you tick the box under the chat for that conversation. Chats aren’t kept unless you switch on “Save my chats”.</p><p class="text-sm text-[var(--mute)]">You can switch this off at any time in Settings. Emergencies always get Doctine’s built-in guidance, whatever you choose.</p><div class="flex gap-2 flex-wrap"><button class="btn pri" id="aiallow">Allow and send</button><button class="btn" id="ainot">Not now</button></div></div>`:'';
  if(S.histOpen)return`<div class="h-full overflow-y-auto"><div class="max-w-3xl mx-auto px-5 py-6 space-y-4"><div class="flex justify-between items-center gap-3"><h1 class="text-2xl">Saved chats</h1><button class="btn" id="histclose">Back to chat</button></div>
   ${!S.consent.history?'<div class="warn">Saving is off, so new chats aren’t kept. Switch on “Save my chats” in Settings to keep them.</div>':''}
@@ -2959,7 +2976,7 @@ function abObserve(){const v=document.getElementById('ab-vision');if(!v||v.datas
  const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){v.dataset.seen='1';v.classList.add('ab-draw');io.disconnect()}},{threshold:.25});io.observe(v)}
 const soon=()=>wrap(head('Family','Coming soon')+`<div class="card p-8 text-center"><div class="text-3xl">👪</div><p class="mt-3 max-w-sm mx-auto text-[var(--mute)]">Later you’ll be able to keep separate profiles for family members, with sharing you control. Nothing is shared today.</p></div>`);
 const setView=()=>wrap(head('Settings','Permissions and your data.')+(S.cloud?'':`<div class="warn">${S.sample?'Sample data. Nothing you change is saved.':'Demo account: everything is saved only in this browser, on this device. Nothing is uploaded to a Doctine account.'}</div>`)+
- `<section class="card p-5 space-y-4">${[['ai','Use the AI assistant','Off unless you switch it on. When on, what you type in chat is sent through this site’s server to Doctine’s AI provider (Anthropic, United States). Saved reports and profile details go only if you tick the box in that chat, and then only matching values, your age and allergies. Photos and scanned pages are sent only when you choose “Send to AI” each time. Emergency guidance works either way.'],['analytics','Help improve Doctine','Off unless you switch it on. When on, Doctine counts how features are used (for example “a PDF was read” or “records were exported”) and when uploads fail, against your account. It never records what your documents, values, searches or messages say.'],...(S.cloud?[['history','Save my chats to my account','Off unless you switch it on. When on, your messages and Doctine’s replies are stored in your account so you can reopen them under Chat → Saved chats. Switching it off stops saving; chats already saved stay until you delete them.']]:[])].map(([k,l,d])=>`<label class="flex items-center justify-between gap-4"><span>${l}<span class="block text-sm text-[var(--mute)]">${d}</span></span><input type="checkbox" data-c="${k}" class="w-5 h-5 accent-teal-700" ${S.consent[k]?'checked':''}></label>`).join('')}</section>
+ `<section class="card p-5 space-y-4">${[['ai','Use the AI assistant','Off unless you switch it on. When on, what you type in chat is sent through this site’s server to Doctine’s AI provider (Anthropic, United States). Saved reports and profile details go only if you tick the box in that chat, and then only matching values, your age and allergies. Photos and scanned pages are sent only when you choose “Send to AI” each time. Emergency guidance works either way.'],['analytics','Help improve Doctine','Off unless you switch it on. When on, Doctine counts how features are used (for example “a PDF was read” or “records were exported”) and when uploads fail, against your account. It never records what your documents, values, searches or messages say.'],...(S.cloud?[['history','Save my chats to my account','Save new general and 3D anatomy conversations in your account. Reopen them under Chat → Saved chats. Report-sharing turns are excluded. Switching off stops saving. Saved chats stay until you delete them.']]:[])].map(([k,l,d])=>`<label class="flex items-center justify-between gap-4"><span>${l}<span class="block text-sm text-[var(--mute)]">${d}</span></span><input type="checkbox" data-c="${k}" class="w-5 h-5 accent-teal-700" ${S.consent[k]?'checked':''}></label>`).join('')}</section>
  <section class="card p-5 space-y-3"><h2 class="text-xl">Appearance</h2><div class="flex gap-2 flex-wrap">${[['auto','Match my device'],['light','Light'],['dark','Dark']].map(([v,l])=>`<button class="btn ${themePref()===v?'tl':''}" data-theme="${v}" aria-pressed="${themePref()===v}">${l}</button>`).join('')}</div></section>
  <section class="card p-5 space-y-3"><h2 class="text-xl">Alarms</h2>${alarmCard()}</section>
  ${DoctineAlarms.isNative()?'':` <section class="card p-5 space-y-3"><h2 class="text-xl">Reminder notifications</h2><p class="text-sm text-[var(--mute)]">With permission, Doctine shows a system notification when a dose is due. This works while Doctine is open or recently in the background. It is <b>not</b> guaranteed when the app is closed or the phone is asleep, because real background push needs a server that isn’t built yet. Don’t rely on it for time-critical medicines.</p>
@@ -3132,6 +3149,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.dataset.ask){const r=S.reports.find(x=>x.title===t.dataset.ask);if(r&&r.scan){S.view='chat';S.chatDoc={title:r.title,doc:r.scan};S.msgs=[];S.cerr='';render();return send(DOCQ)}S.view='chat';S.useRecords=true;S.focusRid=r?r.id:null;render();return send('Please explain the results in my report titled “'+t.dataset.ask+'”.')}
  if(t.dataset.retry){S.cerr='';const l=S.msgs[S.msgs.length-1];if(l&&l.p&&l.p.incomplete){S.msgs.pop();const u=S.msgs[S.msgs.length-1];if(u&&u.r==='u')S.msgs.pop()}return send(S.lastQ)}
  if(t.id==='newchat'){S.aiAsk=null;S.lastQ='';if(S.abort)S.abort.abort();S.typing=false;S.follow=true;S.msgs=[];S.cstate=null;S.cerr='';S.focusRid=null;S.ctxMap=null;S.chatDoc=null;S.chatKey=Math.random().toString(36).slice(2);S.histStatus='';S.histErr='';S.histOpen=false;return render()}
+ if(t.id==='history-enable'){await SavedChat.askConsent();render();return}
  if(t.id==='histopen')return loadHistoryList();
  if(t.id==='histclose'){S.histOpen=false;return render()}
  if(t.dataset.conv)return openConversation(t.dataset.conv);
@@ -3313,7 +3331,7 @@ document.addEventListener('change',e=>{const t=e.target;
   const nm=t.name,val=t.value;render();const x=[...document.querySelectorAll('#mf [name="'+nm+'"]')].find(y=>y.type!=='radio'&&y.type!=='checkbox'||y.value===val);if(x)x.focus();return}
  if(t.id==='report-photo'&&t.files[0])return startUpload(t.files[0]);
  if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';return /^image\//.test(f.type)?quickScan(false,null,[f]):startUpload(f)}
- if(t.dataset.c){S.consent[t.dataset.c]=t.checked;if(t.dataset.c==='history'){const n=HIST.pending.length;if(!t.checked)resetHistory();toast(t.checked?'New chats will be saved to your account.':'Saving stopped.'+(n?` ${n} unsaved message${n===1?' was':'s were'} discarded.`:'')+' Chats already saved stay until you delete them.');render()}return persist()}
+ if(t.dataset.c){S.consent[t.dataset.c]=t.checked;if(t.dataset.c==='history'){const n=HIST.pending.length;if(!t.checked){resetHistory();if(freePreview)freeContext().clear()}toast(t.checked?'New chats will be saved to your account.':'Saving stopped.'+(n?` ${n} unsaved message${n===1?' was':'s were'} discarded.`:'')+' Chats already saved stay until you delete them.');render()}return persist()}
  if(t.dataset.p){const k=t.dataset.p,v=t.value.trim(),n=+v;
   const bad=(k==='height'&&v!==''&&!(n>=30&&n<=275))||(k==='weight'&&v!==''&&!(n>=1&&n<=500))||(k==='dob'&&v!==''&&(v>dobMax()||v<'1900-01-01'))||(k==='name'&&!v)||(k==='gender'&&v!==''&&!GENDERS.some(x=>x[0]===v));
   if(bad){t.value=S.profile[k];return toast(k==='name'?'Name can’t be empty.':'That value doesn’t look right, so it wasn’t saved.')}

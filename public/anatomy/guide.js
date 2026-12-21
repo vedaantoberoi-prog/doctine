@@ -1,11 +1,16 @@
 // Staging education panel. The request has no access to the patient chat context.
-export function openGuide(topic) {
+export function openGuide(topic,resume=null) {
   const panel=document.createElement('dialog')
   panel.id='atlas-guide'
   panel.setAttribute('aria-labelledby','atlas-title')
   panel.innerHTML=`<header><span>Doctine AI · Anatomy</span><button aria-label="Close anatomy guide" type="button">×</button></header>
   <h2 id="atlas-title"></h2>
-  <p class="ag-note">Cloudflare AI receives this organ, your question and up to four recent exchanges. Close to clear.</p>
+  <p class="ag-note">Cloudflare AI receives this organ, your question and up to four recent exchanges. </p>
+  <div class="ag-history">
+   <div><button type="button" class="ag-enable" hidden>Save chats</button><button type="button" class="ag-saved" hidden>Saved chats</button></div>
+   <small role="status"></small>
+   <details hidden><summary>Saved conversation</summary><article></article></details>
+  </div>
   <div class="ctx-controls"><span></span><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
   <details class="ctx-log" hidden><summary>Recent conversation</summary><div></div></details>
   <form class="ag-form"><label for="ag-input">Ask about this structure</label>
@@ -28,12 +33,13 @@ export function openGuide(topic) {
   }
   let active
   const context=window.DoctineContext.session(panel)
+  const archive=window.SavedChat.anatomy(panel,topic,context,resume)
   function update(){
     const turns=context.turns
     $('.ctx-controls span').textContent=context.attached?context.label:turns.length+' / 4 exchanges'
     $('.ctx-choose').textContent=context.attached?'Change':'Use report'
     $('.ctx-reset').textContent=context.attached?'Remove':'Forget'
-    $('.ctx-log').hidden=!turns.length
+    $('.ctx-log').hidden=!turns.length||(!context.attached&&!$('.ag-history details').hidden)
     $('.ctx-log div').replaceChildren()
     for(const [q,a] of turns){
       const row=document.createElement('p')
@@ -42,7 +48,7 @@ export function openGuide(topic) {
     }
   }
   function resetPanel(){
-    active?.abort();active=null;output.hidden=true;$('#ag-input').value='';update()
+    active?.abort();active=null;output.hidden=true;$('#ag-input').value='';archive.reset();update()
   }
   $('.ctx-reset').onclick=()=>{context.clear();resetPanel()}
   $('.ctx-choose').onclick=()=>context.choose(resetPanel)
@@ -81,6 +87,12 @@ export function openGuide(topic) {
       }
       text.textContent=data.answer
       meta.textContent=data.kind==='rule'?'Doctine safety guidance':(data.cached?'Saved AI explanation':'AI-generated explanation')+' · Unreviewed'
+      if(data.kind!=='rule'&&!snapshot.extra.report){
+        const controls=[...panel.querySelectorAll('.ag-form input,.ag-form button,.ag-options button,.ctx-controls button,.ag-enable')]
+        controls.forEach(el=>el.disabled=true)
+        try{await archive.save(prompt,data.answer)}finally{controls.forEach(el=>el.disabled=false)}
+        update()
+      }
     } catch(e){
       if(active!==controller)return
       text.textContent=e.message==='changed'?'Context changed. Select your report again.':e.message==='limit'?'The free AI limit was reached. Try again later.':'No answer was returned. Tap a question to retry.'

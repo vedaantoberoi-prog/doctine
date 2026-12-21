@@ -355,7 +355,7 @@ export async function open(d,api){
    case 'ask':{
     if(b.hidden||!b.dataset.topic)return
     const topic=b.dataset.topic
-    if(location.hostname==='anatomy11.doctine-staging.pages.dev'){openGuide(topic);break}
+    if(location.hostname==='anatomy12.doctine-staging.pages.dev'){openGuide(topic);break}
     d.close()
     api.draft('I selected “'+topic+'” in the reference anatomy explorer. What does it do, how does it relate to nearby structures, and what should I ask my clinician? Please explain in plain language without assuming anything about my health.')
     break
@@ -409,5 +409,15 @@ export async function open(d,api){
   if(linked.length===1&&!map.other.some(x=>String(x.r.id)===api.source))select(find(linked[0][0]));
  }
  resize();observer=new ResizeObserver(resize);observer.observe(stage);frame=requestAnimationFrame(draw)
+ if(api.resume){
+   const {topic,current}=api.resume
+   if(!current()){d.close();return}
+   const mesh=find(topic)
+   if(mesh)select(mesh)
+   else if(['Heart','Lungs'].includes(topic))setView(topic==='Heart'?1:2)
+   else if(['brain','Blood flow','Arteries','Veins'].includes(topic))setView(topic==='brain'?5:0,topic==='Blood flow'?'flow':topic.toLowerCase())
+   else{d.close();toast('This structure is unavailable.');return}
+   openGuide(topic,api.resume)
+ }
 
 }

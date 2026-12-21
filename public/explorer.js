@@ -199,6 +199,7 @@ function draft(text){
  go('chat');const c=document.getElementById('ci');
  if(c){c.value=text;c.dispatchEvent(new Event('input',{bubbles:true}));c.focus()}
 }
+window.resumeAtlasChat=resume=>act({dataset:{bm:'anatomy'},resume})
 function act(t){
  const action=t.dataset.bm,arg=t.dataset.arg;
  if(!action)return;
@@ -216,7 +217,7 @@ function act(t){
   d.querySelector('button').onclick=()=>d.close();
   d.addEventListener('close',()=>d.remove(),{once:true});
   document.body.append(d);d.showModal();
-  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{profile:profile().replace('<aside','<div').replace('</aside>','</div>'),navigate:key=>go(key),draft,studio:t.dataset.studio==='1',source:t.dataset.source,readings,series,dots,result,motion:atlasMotion,record:id=>{
+  import('./anatomy/viewer.js').then(module=>{if(d.open)return module.open(d,{resume:t.resume,profile:profile().replace('<aside','<div').replace('</aside>','</div>'),navigate:key=>go(key),draft,studio:t.dataset.studio==='1',source:t.dataset.source,readings,series,dots,result,motion:atlasMotion,record:id=>{
    atlasCategory='';S.q='';go('reports');const row=document.getElementById('rx-'+id);if(row){row.classList.add('rx-hl');row.scrollIntoView({block:'start'})}
   }})}).catch(()=>{d.close();toast('Unable to load the 3D viewer. Please retry.')});
   return;

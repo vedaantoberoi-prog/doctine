@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {answerAtlas} from '../tools/atlas-ai.mjs'
-const origin='https://anatomy11.doctine-staging.pages.dev'
+const origin='https://anatomy12.doctine-staging.pages.dev'
 let calls=0
 const env={DOCTINE_ATLAS_AI:{async run(_,args){
  calls++

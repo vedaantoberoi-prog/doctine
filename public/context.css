@@ -1,3 +1,15 @@
+#history-choice{margin:auto;width:min(92vw,450px);box-sizing:border-box;background:#181d19;color:#f7faf5;border:1px solid #41483e;border-radius:22px;padding:22px;max-height:88dvh;overflow:auto}
+#history-choice::backdrop{background:#070b09c7}
+#history-choice #history-heading{font-size:21px;line-height:1.25;color:inherit}
+#history-choice p{margin:12px 0;font-size:15px;line-height:1.45}
+#history-choice button{margin:4px 0;min-height:44px;width:100%;border-radius:12px;color:#eef3eb;background:#333932}
+#history-choice #save-yes{color:#192215;background:#d9f99d}
+#atlas-guide .ag-history{margin:10px 0}
+#atlas-guide .ag-history div{display:flex;gap:6px}
+#atlas-guide .ag-history summary{color:#d9f99d;padding:10px 0;cursor:pointer}
+#atlas-guide .ag-history article{max-height:26dvh;overflow:auto;border-left:2px solid #96ab78;padding-left:12px;overflow-wrap:anywhere;font-size:15px;line-height:1.45;white-space:pre-wrap}
+#atlas-guide .ag-history article p{color:#dae0d5;margin:5px 0 14px}
+#atlas-guide .ag-history [hidden]{display:none!important}
 #ctx-picker{margin:auto;color:#f7f9f4;background:#171b18;max-height:90dvh;overflow:auto;width:min(92vw,470px);box-sizing:border-box;border:1px solid #41483e;padding:18px;border-radius:20px;overscroll-behavior:contain}
 .ctx-source{font-size:14px;overflow-wrap:anywhere}
 .ctx-source summary{cursor:pointer;min-height:36px}

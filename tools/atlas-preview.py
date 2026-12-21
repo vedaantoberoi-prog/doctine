@@ -1,4 +1,4 @@
-"""Package only the anatomy11 preview. Run from repo root after cloudflare-build."""
+"""Package only the anatomy12 preview. Run from repo root after cloudflare-build."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import json,sys,subprocess

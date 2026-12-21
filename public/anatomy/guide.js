@@ -1,4 +1,4 @@
-// Staging education panel. The request has no access to the patient chat context.
+// Only user-approved context goes to the staging education panel.
 export function openGuide(topic,resume=null) {
   const panel=document.createElement('dialog')
   panel.id='atlas-guide'
@@ -11,7 +11,7 @@ export function openGuide(topic,resume=null) {
    <small role="status"></small>
    <details hidden><summary>Saved conversation</summary><article></article></details>
   </div>
-  <div class="ctx-controls"><span></span><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
+  <div class="ctx-controls"><span></span><button type="button" class="mem-open" hidden>Memory</button><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
   <details class="ctx-log" hidden><summary>Recent conversation</summary><div></div></details>
   <form class="ag-form"><label for="ag-input">Ask about this structure</label>
   <div><input id="ag-input" placeholder="Type your question…" maxlength="600" autocomplete="off" required><button type="submit">Ask</button></div></form>
@@ -33,6 +33,8 @@ export function openGuide(topic,resume=null) {
   }
   let active
   const context=window.DoctineContext.session(panel)
+  $('.mem-open').hidden=!SavedChat.owned()()
+  $('.mem-open').onclick=()=>CrossMemory.manage(context,topic)
   const archive=window.SavedChat.anatomy(panel,topic,context,resume)
   function update(){
     const turns=context.turns
@@ -57,7 +59,7 @@ export function openGuide(topic,resume=null) {
   async function ask(question,button){
     active?.abort()
     const controller=active=new AbortController()
-    const timer=setTimeout(()=>controller.abort(),30000)
+    let timer
     for(const b of panel.querySelectorAll('.ag-options button'))b.setAttribute('aria-pressed',String(b===button))
     output.hidden=false
     output.setAttribute('aria-busy','true')
@@ -66,14 +68,18 @@ export function openGuide(topic,resume=null) {
     button.disabled=true
     try {
       const prompt=typeof question==='string'?question:button.textContent
+      const remembered=await CrossMemory.review(prompt,topic)
+      if(active!==controller)return
+      if(!remembered){output.hidden=true;return}
+      timer=setTimeout(()=>controller.abort(),30000)
       const snapshot=context.snapshot(prompt)
       if(!snapshot){update();throw Error('changed')}
-      if(snapshot.extra.report)question=prompt
+      if(snapshot.extra.report||remembered.memory)question=prompt
       const custom=typeof question==='string'
       let data=custom?null:answers.get(question)
       if(!data){
         const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
-          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{})})})
+          signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{}),...remembered})})
         if(!r.ok)throw Error(r.status===429?'limit':'unavailable')
         data=await r.json()
         if(data.topic!==topic||(!custom&&data.question!==question)||!data.answer)throw Error('invalid')

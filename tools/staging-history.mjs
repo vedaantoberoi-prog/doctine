@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://anatomy13.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://anatomy14.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));
@@ -35,12 +35,12 @@ try {
 
   const errors=[]
   let pg
-  const requests=[]
+  const requests=[],sent=[]
   const signIn=async()=>{
     browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
     pg=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1,reducedMotion:'reduce'})
     pg.on('pageerror',e=>errors.push(e.name))
-    pg.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/api/')){try{const b=r.postDataJSON();if(b?.question)requests.push(b.history?.length||0)}catch{}}})
+    pg.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/api/')){try{const b=r.postDataJSON();if(b?.question){requests.push(b.history?.length||0);sent.push(b.memory?.items.map(m=>m.text).join('|')||'')}}catch{}}})
     pg.setDefaultTimeout(30000)
     await pg.goto(base+'/')
     await pg.waitForSelector('[data-auth=login],#lf')
@@ -77,6 +77,92 @@ try {
     await pg.tap('.ag-back')
     await pg.tap('#ax-dialog [data-op=exit]')
   }
+  if(process.env.TEST_CROSS_MEMORY==='1'){
+  const headers={apikey:cfg.supabaseAnonKey,authorization:'Bearer '+token,'Content-Type':'application/json'}
+  const created=await fetch(cfg.supabaseUrl+'/rest/v1/documents',{method:'POST',headers,body:JSON.stringify({user_id:j.user.id,client_id:Date.now(),title:'Fictional staging lab',category:'Lab report',document_date:'2026-01-01',source:'manual',fields:{Potassium:'4.2 mmol/L',Creatinine:'0.87 mg/dL',Other:'UNSHARED_MARKER'},page_count:0})})
+  check('fictional report created',created.ok)
+  const opt='#ctx-picker .report-opt input'
+  async function choose(selector,save){
+    await pg.tap(selector)
+    await pg.selectOption('#ctx-picker select','0')
+    await pg.locator('#ctx-picker fieldset label').filter({hasText:'Potassium'}).tap()
+    check('unchecked by default',!await pg.isChecked(opt))
+    if(save)await pg.tap(opt)
+    await pg.tap('.ctx-allow')
+  }
+  await signIn()
+  await pg.tap('#tabbar [data-nav=home]')
+  await pg.tap('.ax-launch')
+  await pg.fill('#ax-dialog input[type=search]','Left kidney')
+  await pg.getByRole('button',{name:'Left kidney',exact:true}).first().tap()
+  await pg.tap('[data-op=ask]')
+  await pg.tap('.ag-enable')
+  await pg.tap('#save-yes')
+  await pg.waitForSelector('#history-choice',{state:'hidden'})
+  const modal='.memory-dialog'
+  async function add(button,option,note){
+    await pg.tap(button)
+    await pg.selectOption(modal+' select',option)
+    if(note)await pg.fill(modal+' textarea',note)
+    check('no implied opt-in',await pg.isDisabled('.mem-save'))
+    await pg.tap(modal+' input')
+    await pg.tap('.mem-save')
+    await pg.waitForSelector(modal+' article')
+    await pg.tap(modal+' header button')
+  }
+  async function approve(match){
+    const row=pg.locator(modal+' article').filter({hasText:match})
+    await row.waitFor()
+    check('no automatic sharing',await pg.isDisabled('.mem-use'))
+    await row.locator('input').tap()
+    await pg.tap('.mem-use')
+  }
+  await choose('.ctx-choose',false)
+  await add('.mem-open','1')
+  await add('.mem-open','2')
+  await leave()
+  await browser.close()
+  await signIn()
+  await pg.tap('#tabbar [data-nav=chat]')
+  await pg.tap('#mem-open')
+  await pg.waitForSelector(modal+' article')
+  const details=await pg.innerText(modal)
+  check('organ and chosen report value survive restart',/Left kidney/.test(details)&&/4\.2/.test(details)&&!/UNSHARED_MARKER|Creatinine/.test(details))
+  await shot('details14')
+  await pg.tap(modal+' header button')
+  await pg.tap('#newchat')
+  await Promise.all([chat('Which kidney did I save in 3D?',/left kidney/i),approve('Left kidney')])
+  await pg.tap('#newchat')
+  await Promise.all([chat('Repeat my previously shared potassium value with units.',/4\.2/),approve('Potassium')])
+  await add('#mem-open','0','My kidney learning topic is the nephron.')
+  await pg.tap('#tabbar [data-nav=home]')
+  await pg.tap('.ax-launch')
+  await pg.fill('#ax-dialog input[type=search]','Left kidney')
+  await pg.getByRole('button',{name:'Left kidney',exact:true}).first().tap()
+  await pg.tap('[data-op=ask]')
+  await Promise.all([organ('What is my saved kidney learning topic?',/nephron/i),approve('nephron')])
+  await pg.tap('.mem-open')
+  await pg.waitForSelector(modal+' article')
+  for(const term of ['nephron','Potassium','Left kidney']){
+    const row=pg.locator(modal+' article').filter({hasText:term})
+    await row.locator('button').tap()
+    await row.locator('button').tap()
+    await row.waitFor({state:'hidden'})
+    await pg.waitForFunction(()=>document.querySelector('.memory-dialog h3'))
+  }
+  await pg.tap(modal+' header button')
+  await leave()
+  await browser.close()
+  await signIn()
+  await pg.tap('#tabbar [data-nav=chat]')
+  await pg.tap('#mem-open')
+  await pg.waitForSelector(modal+' h3')
+  check('deleted details stay deleted',await pg.locator(modal+' article').count()===0)
+  await pg.tap(modal+' header button')
+  await chat('What does a kidney do?',/kidney/i)
+  check('only approved details sent',sent.length===4&&sent[0]==='Left kidney'&&sent[1]==='Potassium = 4.2 mmol/L'&&sent[2].includes('nephron')&&!sent[3],sent.join(' / '))
+  check('no page errors',!errors.length)
+  }else{
   await signIn()
   await pg.tap('.ax-launch')
   await pg.fill('#ax-dialog input[type=search]','Left kidney')
@@ -121,6 +207,7 @@ try {
   await pg.waitForSelector('[data-conv]')
   check('follow-ups appended without new threads',await pg.locator('[data-conv]').count()===2)
   check('no page errors',errors.length===0)
+  }
 } catch (e) {
   check("the run finished without an unexpected error", false, e.name+" "+(e.stack?.match(/staging-history.mjs:\d+/)?.[0]||""));
 } finally {
@@ -133,5 +220,5 @@ try {
 }
 const failed = checks.filter((c) => c.status === "failed").length;
 console.log(JSON.stringify(measures, null, 2));
-if (OUT) writeFileSync(`${OUT}/staging-history.json`, JSON.stringify({ suite: "staging-history", kind: "LIVE real Chromium against the deployed staging site (real AI; temporary fictional account; synthetic questions)", target: base, commit, run, passed: checks.length - failed, failed, checks, measures, at: new Date().toISOString() }, null, 2));
+if (OUT) writeFileSync(`${OUT}/${process.env.TEST_CROSS_MEMORY==='1'?'cross-memory':'staging-history'}.json`, JSON.stringify({ suite: "staging-history", kind: "LIVE real Chromium against the deployed staging site (real AI; temporary fictional account; synthetic questions)", target: base, commit, run, passed: checks.length - failed, failed, checks, measures, at: new Date().toISOString() }, null, 2));
 process.exit(failed ? 1 : 0);

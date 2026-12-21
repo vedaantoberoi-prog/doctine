@@ -355,7 +355,7 @@ export async function open(d,api){
    case 'ask':{
     if(b.hidden||!b.dataset.topic)return
     const topic=b.dataset.topic
-    if(location.hostname==='anatomy13.doctine-staging.pages.dev'){openGuide(topic);break}
+    if(location.hostname==='anatomy14.doctine-staging.pages.dev'){openGuide(topic);break}
     d.close()
     api.draft('I selected “'+topic+'” in the reference anatomy explorer. What does it do, how does it relate to nearby structures, and what should I ask my clinician? Please explain in plain language without assuming anything about my health.')
     break

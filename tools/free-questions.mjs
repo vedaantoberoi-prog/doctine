@@ -1,8 +1,9 @@
 import {emergencyCheck,emergencyGuidance} from '../netlify/lib/safety.mjs'
 import {violations,safeFallback} from '../netlify/lib/guard.mjs'
 
-const buckets=new Map()
-function allowed(request) {
+import {semantic} from './semantic.mjs'
+const normal=new Map(),smart=new Map()
+function allowed(request,buckets=normal) {
   // Best effort per-isolate backstop. No durable identifiers or message logs.
   const now=Date.now(),key=request.headers.get('cf-connecting-ip')||'local'
   for(const [id,b] of buckets)if(b.until<=now)buckets.delete(id)
@@ -14,6 +15,13 @@ function allowed(request) {
 }
 const headers={'cache-control':'no-store, private'}
 const out=(body,status=200)=>Response.json(body,{status,headers})
+export async function meaning(request,env,model,body){
+  if(body?.consent!==true)return out({error:'consent_required'},400)
+  if(!allowed(request,smart))return out({error:'rate_limited'},429)
+  if(!env.DOCTINE_ATLAS_AI)return out({error:'unavailable'},503)
+  try{return out(await semantic(env.DOCTINE_ATLAS_AI,model,body))}
+  catch{return out({error:'invalid'},400)}
+}
 export async function freeQuestion(request,env,model,body,topic,notes) {
   const q=body?.question
   const history=body?.history===undefined?[]:body.history

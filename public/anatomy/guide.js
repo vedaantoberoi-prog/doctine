@@ -11,7 +11,7 @@ export function openGuide(topic,resume=null) {
    <small role="status"></small>
    <details hidden><summary>Saved conversation</summary><article></article></details>
   </div>
-  <div class="ctx-controls"><span></span><button type="button" class="mem-open" hidden>Memory</button><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
+  <div class="smart-slot"></div><div class="ctx-controls"><span></span><button type="button" class="mem-open" hidden>Memory</button><button type="button" class="ctx-choose">Use report</button><button type="button" class="ctx-reset">Forget</button></div>
   <details class="ctx-log" hidden><summary>Recent conversation</summary><div></div></details>
   <form class="ag-form"><label for="ag-input">Ask about this structure</label>
   <div><input id="ag-input" placeholder="Type your question…" maxlength="600" autocomplete="off" required><button type="submit">Ask</button></div></form>
@@ -34,9 +34,14 @@ export function openGuide(topic,resume=null) {
   let active
   const context=window.DoctineContext.session(panel)
   $('.mem-open').hidden=!SavedChat.owned()()
-  $('.mem-open').onclick=()=>CrossMemory.manage(context,topic)
+  $('.mem-open').onclick=()=>CrossMemory.manage(context,topic).then(update)
   const archive=window.SavedChat.anatomy(panel,topic,context,resume)
   function update(){
+    $('.smart-slot').innerHTML=Semantic.show(context)
+    if($('.smart-review')){
+      $('.smart-review').onclick=()=>CrossMemory.manage(context,topic,Semantic.get(context)).then(update)
+      $('.smart-hide').onclick=()=>{Semantic.forget(context);update()}
+    }
     const turns=context.turns
     $('.ctx-controls span').textContent=context.attached?context.label:turns.length+' exchanges'
     $('.ctx-choose').textContent=context.attached?'Change':'Use report'
@@ -68,7 +73,7 @@ export function openGuide(topic,resume=null) {
     button.disabled=true
     try {
       const prompt=typeof question==='string'?question:button.textContent
-      const remembered=await CrossMemory.review(prompt,topic)
+      const remembered=await CrossMemory.review(prompt,topic,context)
       if(active!==controller)return
       if(!remembered){output.hidden=true;return}
       timer=setTimeout(()=>controller.abort(),30000)
@@ -88,6 +93,7 @@ export function openGuide(topic,resume=null) {
       if(active!==controller)return
       if(data.kind!=='rule'){
         if(!snapshot.remember(prompt,data.answer)){update();throw Error('changed')}
+        remembered.offer?.()
         $('#ag-input').value=''
         update()
       }

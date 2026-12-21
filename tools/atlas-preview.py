@@ -1,4 +1,4 @@
-"""Package only the anatomy14 preview. Run from repo root after cloudflare-build."""
+"""Package only the anatomy15 preview. Run from repo root after cloudflare-build."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import json,sys,subprocess
@@ -6,7 +6,7 @@ p=Path('public')
 worker=Path('tools/phone-preview.mjs').read_text(encoding='utf8')
 assert worker.count('async fetch(request, env)') == 1
 worker=worker.replace('async fetch(request, env) {',"""async fetch(request, env, ctx) {
-    if (['/api/atlas','/api/free-chat'].includes(new URL(request.url).pathname)) return answerAtlas(request,env,ctx);""")
+    if (['/api/atlas','/api/free-chat','/api/meaning'].includes(new URL(request.url).pathname)) return answerAtlas(request,env,ctx);""")
 atlas=Path('tools/atlas-ai.mjs').read_text(encoding='utf8')
 names=json.loads((p/'anatomy/names.json').read_text(encoding='utf8'))
 worker=atlas.replace('/*ATLAS_NAMES*/',json.dumps(names)[1:-1]).replace('export {answerAtlas}','')+'\n'+worker

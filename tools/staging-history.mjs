@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://anatomy14.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://anatomy15.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));
@@ -118,6 +118,66 @@ try {
     await row.locator('input').tap()
     await pg.tap('.mem-use')
   }
+  if(process.env.TEST_SMART==='1'){
+    const smart=[]
+    const trace=()=>pg.on('response',async res=>{
+      if(res.url().endsWith('/api/meaning')){
+        const payload=res.request().postDataJSON()
+        const data=await res.json()
+        smart.push({payload,data})
+        console.log('semantic results',res.status(),JSON.stringify(data).slice(0,100))
+      }
+    })
+    trace()
+    const toggle=async button=>{
+      await pg.tap(button)
+      const switcher=pg.locator('.meaning button')
+      check('session permission starts off',await switcher.getAttribute('aria-pressed')==='false')
+      await switcher.tap()
+      await pg.tap(modal+' header button')
+    }
+    await toggle('.mem-open')
+    await choose('.ctx-choose',false)
+    await organ('What is the result I shared?',/4\.2/)
+    await pg.tap('.smart-review')
+    check('report suggestion is exact and optional',await pg.inputValue(modal+' textarea')==='Potassium = 4.2 mmol/L'&&await pg.isDisabled('.mem-save'))
+    await pg.tap(modal+' header button')
+    await pg.tap('.smart-hide')
+    check('discarded report was not stored',await count()===0)
+    await pg.tap('.ctx-reset')
+    await organ('I had a kidney transplant in 2019. What is a transplant?',/transplant/i)
+    await pg.waitForSelector('.smart-review')
+    await pg.tap('.smart-hide')
+    await leave()
+    await pg.tap('#tabbar [data-nav=chat]')
+    await chat('I have a penicillin allergy. What should I tell my doctor?',/allerg|penicillin/i)
+    await pg.tap('.smart-review')
+    const fact='I have a penicillin allergy.'
+    check('only the original statement is offered',await pg.inputValue(modal+' textarea')===fact&&await pg.isDisabled('.mem-save'))
+    await shot('suggestion15')
+    await pg.tap(modal+' input')
+    await pg.tap('.mem-save')
+    await pg.getByText('Detail remembered.',{exact:true}).waitFor()
+    await pg.tap(modal+' header button')
+    await browser.close()
+    await signIn()
+    trace()
+    await pg.tap('#tabbar [data-nav=chat]')
+    await toggle('#mem-open')
+    const paraphrase='Which antibiotic did I previously say triggers an allergic reaction?'
+    check('no exact word match',await pg.evaluate(q=>!CrossMemory.matches([{payload:{source:'General chat',text:'I have a penicillin allergy.'}}],q,'').length,paraphrase))
+    await Promise.all([chat(paraphrase,/penicillin/i),approve('penicillin')])
+    check('semantic match after restart',smart.at(-1)?.data.matches?.includes(0)&&sent.at(-1)===fact)
+    check('unselected report fields never sent',!/UNSHARED_MARKER|Creatinine/.test(JSON.stringify(smart)))
+    await pg.tap('#mem-open')
+    await pg.tap('.meaning button')
+    await pg.tap(modal+' header button')
+    await pg.tap('#newchat')
+    const n=smart.length
+    await chat('What does a kidney do?',/kidney/i)
+    check('withdrawal stops semantic requests',smart.length===n&&!sent.at(-1))
+    check('no browser errors',!errors.length)
+  }else{
   await choose('.ctx-choose',false)
   await add('.mem-open','1')
   await add('.mem-open','2')
@@ -162,6 +222,7 @@ try {
   await chat('What does a kidney do?',/kidney/i)
   check('only approved details sent',sent.length===4&&sent[0]==='Left kidney'&&sent[1]==='Potassium = 4.2 mmol/L'&&sent[2].includes('nephron')&&!sent[3],sent.join(' / '))
   check('no page errors',!errors.length)
+  }
   }else{
   await signIn()
   await pg.tap('.ax-launch')
@@ -220,5 +281,5 @@ try {
 }
 const failed = checks.filter((c) => c.status === "failed").length;
 console.log(JSON.stringify(measures, null, 2));
-if (OUT) writeFileSync(`${OUT}/${process.env.TEST_CROSS_MEMORY==='1'?'cross-memory':'staging-history'}.json`, JSON.stringify({ suite: "staging-history", kind: "LIVE real Chromium against the deployed staging site (real AI; temporary fictional account; synthetic questions)", target: base, commit, run, passed: checks.length - failed, failed, checks, measures, at: new Date().toISOString() }, null, 2));
+if (OUT) writeFileSync(`${OUT}/${process.env.TEST_SMART==='1'?'smart-memory':process.env.TEST_CROSS_MEMORY==='1'?'cross-memory':'staging-history'}.json`, JSON.stringify({ suite: "staging-history", kind: "LIVE real Chromium against the deployed staging site (real AI; temporary fictional account; synthetic questions)", target: base, commit, run, passed: checks.length - failed, failed, checks, measures, at: new Date().toISOString() }, null, 2));
 process.exit(failed ? 1 : 0);

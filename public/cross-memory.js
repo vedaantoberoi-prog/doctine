@@ -64,7 +64,7 @@ window.CrossMemory=(()=>{
    el.querySelector('p').textContent=row.payload.text
    return el
  }
- async function manage(context,topic=''){
+ async function manage(context,topic='',suggestion=null){
    const db=store()
    if(!db.current())return
    const {d,main,status}=dialog('Cross-chat memory')
@@ -90,17 +90,29 @@ window.CrossMemory=(()=>{
        options.forEach(([label],i)=>select.add(new Option(label,String(i))))
        const validate=()=>{save.disabled=!check.checked||!input.value.trim()||input.value.length>400}
        select.onchange=()=>{input.value=options[select.selectedIndex][1];input.readOnly=options[select.selectedIndex][2]==='Report';check.checked=false;validate()}
+       if(suggestion){
+         options.push(['Suggested detail',suggestion.text,suggestion.report?'Report':source])
+         select.add(new Option('Suggested detail',String(options.length-1)))
+         select.selectedIndex=options.length-1
+         select.onchange()
+         status.textContent='Check this suggested detail before saving. It is not a verified finding.'
+       }
        input.oninput=()=>{check.checked=false;validate()}
        check.onchange=validate
        if(!historyOn()){
          find('section').innerHTML='<p>Memory is paused. Enable chat history to add and use details.</p><button>Enable chat history</button>'
          find('button').onclick=async()=>{if(await SavedChat.askConsent())refresh()}
        }
+       if(historyOn()){
+         Semantic.settings(main)
+         if(!suggestion)main.prepend(find('.meaning'))
+       }
        save.onclick=async()=>{
          if(save.disabled||!db.current())return
          save.disabled=true
          try{
            await db.save(book,options[select.selectedIndex][2],input.value.trim())
+           if(suggestion){Semantic.forget(context);suggestion=null}
            await refresh('Detail remembered.')
          }catch{status.textContent='Could not confirm saving. Close and reopen to check.';d.scrollTop=0}
        }
@@ -120,17 +132,26 @@ window.CrossMemory=(()=>{
      }catch{status.textContent='Could not load memory. Reopen to retry.'}
    }
    await refresh()
+   return new Promise(resolve=>{if(!d.open)resolve();else d.addEventListener('close',resolve)})
  }
- async function review(q,topic=''){
+ async function review(q,topic='',context){
    if(!historyOn())return {}
    const db=store()
-   let rows
-   try{rows=matches((await db.load()).rows,q,topic)}
+   let rows,all,offer
+   try{all=(await db.load()).rows;rows=matches(all,q,topic)}
    catch{if(db.current())toast('Memory unavailable. Continuing without it.');return db.current()?{}:null}
    if(!db.current()||!historyOn())return null
-   if(!rows.length)return {}
+   if(context&&Semantic.enabled()){
+     try{
+       const found=await Semantic.find(all,q,topic,context,rows)
+       if(!found)return null
+       rows=found.rows;offer=found.offer
+     }catch{if(db.current())toast('Smart suggestions unavailable. Using basic matches.')}
+   }
+   if(!db.current()||!historyOn())return null
+   if(!rows.length)return {offer}
    const {d,main,status}=dialog('Use remembered details?')
-   status.textContent='Choose what to send to Cloudflare Workers AI for this question. Older details may have changed. Replies may repeat them in this chat and its saved history.'
+   status.textContent='Choose what the answer model may use for this question. Older details may have changed. Replies may repeat them in this chat and its saved history.'
    const selected=new Set()
    const use=document.createElement('button'),skip=document.createElement('button')
    for(const row of rows){
@@ -147,14 +168,14 @@ window.CrossMemory=(()=>{
    skip.textContent='Continue without memory';skip.className='mem-skip'
    main.append(use,skip)
    let answer=null
-   skip.onclick=()=>{answer={};d.close()}
+   skip.onclick=()=>{answer={offer};d.close()}
    use.onclick=async()=>{
      use.disabled=true
      const picked=[...selected]
      try{
        const fresh=(await db.load()).rows
        if(!d.open||!historyOn()||!picked.every(x=>fresh.some(y=>x.id===y.id&&JSON.stringify(x.payload)===JSON.stringify(y.payload))))throw Error()
-       answer={memory:{consent:true,items:picked.map(({payload:{source,text},created_at})=>({source,text,saved:created_at.slice(0,10)}))}}
+       answer={offer,memory:{consent:true,items:picked.map(({payload:{source,text},created_at})=>({source,text,saved:created_at.slice(0,10)}))}}
        d.close()
      }catch{status.textContent='Memory changed or unavailable. Continue without it or close and retry.';d.scrollTop=0}
    }

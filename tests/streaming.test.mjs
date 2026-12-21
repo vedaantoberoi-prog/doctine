@@ -292,9 +292,12 @@ await t("a paraphrase the patterns miss is caught by the whole-answer model chec
 });
 await t("if the rewrite is still flagged, the person gets Doctine's fixed safe answer, never the flagged text", async () => {
   script = [{ msg: respond("You won't need your inhaler anymore.") }, { msg: respond("Put the inhaler away for good.") }];
-  assessScript = [["stop_medicine"], ["stop_medicine"]];
+  // The first draft is blocked deterministically before the model check.
+  // Only the rewritten answer consumes a simulated assessment.
+  assessScript = [["stop_medicine"]];
   const { events } = await streamAsk("My asthma is better. Should I keep using my inhaler?");
   const done = events.find((e) => e.event === "done").d;
+  assert.equal(assessScript.length,0,"the rewrite was assessed");
   assert.match(done.answer.reply, /I want to help you with this properly/); assert.ok(!/inhaler anymore|Put the inhaler away/.test(JSON.stringify(done)));
 });
 await t("when the model calls the details tool before writing anything, it is asked again without the tool, and the person gets the answer with the first call's details", async () => {

@@ -119,7 +119,7 @@ html[data-theme=dark]:has(#app:not(.hidden)){--bg:#101111}
 #app .record-actions>.btn{grid-column:1/-1;justify-self:start;font-size:14px}
 #app .record-actions>.card:focus-within{outline:2px solid var(--teal)}
 #app .bm-caption{max-width:max-content;left:50%;transform:translateX(-50%);white-space:nowrap}
-#app .page-jump{margin-left:auto;min-height:42px;padding:0 8px;background:var(--hover);color:var(--text);border:1px solid var(--line);font-size:13px;max-width:120px;border-radius:12px}
+#app .page-jump{margin-left:auto;min-height:44px;padding:0 8px;background:var(--hover);color:var(--text);border:1px solid var(--line);font-size:16px;min-width:0;max-width:min(134px,40vw);border-radius:12px}
 #app .page-jump[hidden]{display:none}
 #app .record-actions>*>div{margin:0}
 #app .record-actions .text-sm{font-size:13px;line-height:1.5}

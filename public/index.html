@@ -1528,7 +1528,7 @@ async function initCloud(){
   const req=input instanceof Request?input:null
   const url=new URL(req?req.url:input,location.href)
   if((init?.method||req?.method||'GET').toUpperCase()==='GET'&&url.origin===storageOrigin&&
-     url.pathname.startsWith('/storage/v1/object/authenticated/health-documents/')){
+     /^\/storage\/v1\/(?:object\/(?:authenticated\/)?|render\/image\/authenticated\/)health-documents\//.test(url.pathname)){
    url.searchParams.set('v',crypto.randomUUID())
    return fetch(req?new Request(url.href,req):url.href,{...init,cache:'no-store',redirect:'error'})
   }

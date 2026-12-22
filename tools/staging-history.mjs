@@ -201,6 +201,16 @@ try {
         check('synthetic private upload',upload.ok,String(upload.status))
         if(upload.ok){
           const read=h=>fetch(storage+'authenticated/'+bucket+'/'+path+'?v='+randomUUID(),{headers:h,cache:'no-store'})
+          const versions=new Set()
+          const track=r=>{
+            const url=new URL(r.url())
+            if(r.request().method()!=='GET'||!url.pathname.endsWith('/'+path))return
+            const v=url.searchParams.get('v')
+            check('app requests a unique private URL',!!v&&!versions.has(v))
+            if(versions.size)check('storage confirms denial',denied(r),String(r.status()))
+            versions.add(v)
+          }
+          pg.on('response',track)
           const appRead=()=>pg.evaluate(async path=>{
             const {data,error}=await CLOUD.sb.storage.from('health-documents').download(path)
             return data?data.size:error? -1:0
@@ -222,6 +232,8 @@ try {
             check('owner listing empty after deletion',list.ok&&(await list.json()).length===0)
             check('fresh owner read denied after deletion',denied(await read(headers)))
             check('app cannot reopen deleted image',await appRead()===-1)
+            pg.off('response',track)
+            check('both download requests verified',versions.size===2)
           }
         }
         for(const table of ['conversations','messages','documents']){

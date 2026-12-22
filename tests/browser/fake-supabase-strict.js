@@ -135,7 +135,8 @@ window.__writes = []; window.__failTable = null; window.__delay = {};
     storage: { from: () => ({
       async upload(path, blob) { if (!session || path.split("/")[0] !== session.user.id) return { error: { message: "row-level security" } }; DBS.files[path] = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); save(); return { error: null }; },
       async download(path) { if (!session || path.split("/")[0] !== session.user.id || !DBS.files[path]) return { data: null, error: { message: "not found" } }; return { data: await (await fetch(DBS.files[path])).blob(), error: null }; },
-      async remove(paths) { paths.forEach((p) => delete DBS.files[p]); save(); return { error: null }; },
+      async remove(paths) { const data=paths.filter(p=>DBS.files[p]).map(name=>({name})); paths.forEach((p) => delete DBS.files[p]); save(); return { data,error: null }; },
+      async list(folder) {return {data:Object.keys(DBS.files).filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.slice(folder.length+1)})),error:null};},
     }) },
   }; } };
 })();

@@ -17,7 +17,8 @@ Date.now = () => EVAL_NOW;
 const html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
 const start = html.indexOf("const NUM="), end = html.indexOf("/* Libraries from public CDNs");
 if (start < 0 || end < start) { console.error("app_parser: parseText not found in public/index.html"); process.exit(2); }
-const parseText = new Function(html.slice(start, end) + "\nreturn parseText;")();
+const findings = readFileSync(new URL("../../public/findings.js", import.meta.url), "utf8");
+const parseText = new Function(findings + "\n" + html.slice(start, end) + "\nreturn parseText;")();
 
 // The app shows each row as {k: test, v: "13.5 g/dL (ref 13–17) · marked high on the report"}: turn it back into fields.
 export function fieldsOf(row) {

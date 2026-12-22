@@ -1,5 +1,5 @@
 import {freeQuestion,meaning} from './free-questions.mjs'
-const atlasHost = 'anatomy17.doctine-staging.pages.dev'
+const atlasHost = 'recovery18.doctine-staging.pages.dev'
 const atlasModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const atlasQuestions = [
   'What does this structure do? Explain one mechanism clearly.',

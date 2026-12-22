@@ -1269,9 +1269,9 @@ const IMG={db:null,
  open(){return this.db||(this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('doctine-scans',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
  async put(k,b){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('img','readwrite');t.objectStore('img').put(b,k);t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error)})},
  async get(k){const d=await this.open();return new Promise(res=>{const r=d.transaction('img').objectStore('img').get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)})},
- async del(k){try{const d=await this.open();d.transaction('img','readwrite').objectStore('img').delete(k)}catch{}},
+ async del(k){if(this.urls[k]){URL.revokeObjectURL(this.urls[k]);delete this.urls[k]}try{const d=await this.open();d.transaction('img','readwrite').objectStore('img').delete(k)}catch{}},
  urls:{}};
-async function hydrateImgs(){for(const el of document.querySelectorAll('img[data-scanimg]')){const k=el.dataset.scanimg;if(!IMG.urls[k]){const b=await IMG.get(k).catch(()=>null)||(typeof cloudImage==='function'?await cloudImage(k):null);if(!b)continue;IMG.urls[k]=URL.createObjectURL(b)}el.src=IMG.urls[k];el.removeAttribute('data-scanimg')}}
+async function hydrateImgs(){for(const el of document.querySelectorAll('img[data-scanimg]')){const k=el.dataset.scanimg;if(!IMG.urls[k]){const b=await IMG.get(k).catch(()=>null)||(typeof cloudImage==='function'?await cloudImage(k):null);if(!b||!el.isConnected||el.dataset.scanimg!==k)continue;IMG.urls[k]=URL.createObjectURL(b)}el.src=IMG.urls[k];el.removeAttribute('data-scanimg')}}
 
 /* picks photos: the phone camera (capture) or the photo library */
 function pickFiles(camera,accept){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept=accept||'image/jpeg,image/png,image/webp';if(camera)i.setAttribute('capture','environment');else i.multiple=true;
@@ -1645,8 +1645,19 @@ async function cloudSync(){
   for(const r of R){if(was.docs[r.id]===now.docs[r.id]&&CLOUD.ids.docs[r.id])continue;
    const{data,error}=await step(sb.from('documents').upsert({user_id:uid,client_id:r.id,title:String(r.title||'Medical document').slice(0,160),category:['Lab report','Prescription','Imaging','Other'].includes(r.cat)?r.cat:'Other',document_date:nn(r.date),provider:nn(r.lab),source:(r.imgs||r.scan)?(r.checked?'manual':'scan'):(r.src||'upload'),fields:r.fields||{},extraction:r.scan||null,page_count:r.imgs||0,file_hash:r.hash||null},{onConflict:'user_id,client_id'}).select('id').single());
    if(error)throw error;CLOUD.ids.docs[r.id]=data.id;await uploadPages(r,data.id,uid,step);was.docs[r.id]=now.docs[r.id]}
-  for(const id of Object.keys(was.docs))if(!(id in now.docs)){const paths=Object.entries(CLOUD.files).filter(([k])=>k.split(':')[1]===id).map(([,p])=>p);
-   if(paths.length){const{error:se}=await step(sb.storage.from(BUCKET).remove(paths));if(se)throw se}
+  for(const id of Object.keys(was.docs))if(!(id in now.docs)){const paths=[...new Set(Object.entries(CLOUD.files).filter(([k])=>/^(scan|orig):/.test(k)&&k.split(':')[1]===id).map(([,p])=>p))];
+   if(paths.length){
+    if(paths.some(p=>typeof p!=='string'||!p.startsWith(uid+'/')))throw Error('Unexpected storage owner')
+    const bucket=sb.storage.from(BUCKET)
+    const{error:se,data:removed}=await step(bucket.remove(paths));if(se)throw se
+    // Storage may report success with zero deleted objects. Verify omitted paths before discarding metadata.
+    const confirmed=new Set((removed||[]).map(row=>row.name))
+    for(const path of paths)if(!confirmed.has(path)){
+     const i=path.lastIndexOf('/'),name=path.slice(i+1)
+     const{data:remaining,error:le}=await step(bucket.list(path.slice(0,i),{search:name,limit:100}))
+     if(le||!Array.isArray(remaining)||remaining.length>=100||remaining.some(row=>row.name===name))throw Error('File deletion unconfirmed')
+    }
+   }
    const{error}=await step(sb.from('documents').delete().eq('client_id',id));if(error)throw error;Object.keys(CLOUD.files).forEach(k=>{if(k.split(':')[1]===id)delete CLOUD.files[k]});delete CLOUD.ids.docs[id];delete was.docs[id]}
   for(const m of M){if(was.meds[m.id]===now.meds[m.id]&&CLOUD.ids.meds[m.id])continue;
    const srcDoc=m.src&&m.src.doc!=null?CLOUD.ids.docs[m.src.doc]||null:null;
@@ -1688,7 +1699,7 @@ async function uploadPages(r,docUuid,uid,step){const rows=[];
   if(prow.length){const{error}=await step(CLOUD.sb.from('document_pages').upsert(prow,{onConflict:'document_id,page,source',ignoreDuplicates:true}));
    if(error){if(/document_pages|42P01|does not exist|schema cache/i.test(String(error.message||'')+String(error.code||'')))CLOUD.noPages=true;else throw error}else CLOUD.files['pages:'+r.id]='saved'}}}
 /* Page images not in this browser yet are downloaded from private storage (never through a public link). */
-async function cloudImage(key){const path=CLOUD.files[key],ep=CLOUD.epoch;if(!CLOUD.on||!path)return null;const{data,error}=await CLOUD.sb.storage.from(BUCKET).download(path);if(error||!data||CLOUD.epoch!==ep)return null;IMG.put(key,data).catch(()=>{});return data}
+async function cloudImage(key){const path=CLOUD.files[key],ep=CLOUD.epoch;if(!CLOUD.on||!path)return null;const{data,error}=await CLOUD.sb.storage.from(BUCKET).download(path);if(error||!data||CLOUD.epoch!==ep||CLOUD.files[key]!==path||!S.reports.some(r=>String(r.id)===key.split(':')[1]))return null;IMG.put(key,data).catch(()=>{});return data}
 const syncText=()=>CLOUD.err?'Not saved yet: '+CLOUD.err+'. Retrying.':CLOUD.lastOk?'Saved to your Doctine account '+new Date(CLOUD.lastOk).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.':'Connected to your Doctine account.';
 
 /* Bring records from this browser's demo accounts into the signed-in account — only when the person asks and proves it is theirs. */
@@ -1842,7 +1853,7 @@ async function readAnswerStream(r,q,turnId,ac){
  catch(e){if(!finished){if(m.p.reply&&!m.p._notice)incomplete(e.name==='AbortError'?'cancelled':'interrupted');else if(m.p._notice){delete m.live;end()}else drop(e.name==='AbortError'?'cancelled':'network')}return}
  finally{try{reader.cancel().catch(()=>{})}catch{}}
  if(!finished){if(m.p.reply&&!m.p._notice)incomplete('interrupted');else if(m.p._notice){delete m.live;end()}else drop('stream_incomplete')}}
-let freePreview=location.hostname==='anatomy17.doctine-staging.pages.dev'
+let freePreview=location.hostname==='recovery18.doctine-staging.pages.dev'
 const freeGeneral=()=>freePreview
 const freeContext=()=>DoctineContext.session(S.msgs)
 function separateThread(){
@@ -3243,7 +3254,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  if(t.dataset.rread)return readSaved(t.dataset.rread);
  if(t.id==='readall')return readAllSaved();
  if(t.dataset.redit){const r=S.reports.find(x=>x.id==t.dataset.redit);if(r){S.upload={name:r.title,status:'review',rows:Object.entries(r.fields).map(([k,v])=>({k,v})),title:r.title,date:r.date||'',lab:r.lab||'',cat:r.cat,text:'',warns:[r.scan&&!r.checked?'These details were read automatically from the photo. Compare each one with the original (tap a page to open it), correct anything wrong, then confirm. Confirming marks them as checked by you.':'You are editing a saved report. Changes apply when you confirm.'],img:null,editId:r.id,hash:r.hash,dup:''};S.q='';S.view='reports';render();const v=$('#view');if(v)v.scrollTop=0}return}
- if(t.dataset.rdel){if(t.closest('.mx-menu')&&!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete for good';return}if(t.closest('.mx-menu')||confirm('Delete this report?')){const r=S.reports.find(x=>x.id==t.dataset.rdel);if(r){for(let i=0;i<(r.imgs||0);i++){IMG.del(`scan:${r.id}:${i}`);IMG.del(`orig:${r.id}:${i}`)}if(r.orig==='pdf')IMG.del(`orig:${r.id}:0`);if(r.ptext)IMG.del(`pages:${r.id}`)}S.reports=S.reports.filter(r=>r.id!=t.dataset.rdel);render()}return}
+ if(t.dataset.rdel){if(t.closest('.mx-menu')&&!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete';return}if(t.closest('.mx-menu')||confirm(S.cloud?'Delete this report? Previously opened copies may remain accessible briefly while storage updates.':'Delete this report?')){const r=S.reports.find(x=>x.id==t.dataset.rdel);if(r){for(let i=0;i<(r.imgs||0);i++){IMG.del(`scan:${r.id}:${i}`);IMG.del(`orig:${r.id}:${i}`)}if(r.orig==='pdf')IMG.del(`orig:${r.id}:0`);if(r.ptext)IMG.del(`pages:${r.id}`)}S.reports=S.reports.filter(r=>r.id!=t.dataset.rdel);render()}return}
  if(t.dataset.del){const dm=S.meds.find(x=>x.id==t.dataset.del);if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to delete, with its dose history';return}{S.meds=S.meds.filter(m=>m.id!=t.dataset.del);if(S.medEdit==t.dataset.del){S.medEdit=null;S.medDraft=null}toast('Medicine deleted');render()}return}
  if(t.dataset.aiok){confirmProposal(t.dataset.aiok);return}
  if(t.dataset.ainot){const pr=AIPROP[t.dataset.ainot];if(pr&&!pr.done){pr.done='dismissed';render()}return}

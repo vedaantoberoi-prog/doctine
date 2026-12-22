@@ -1,6 +1,6 @@
 import {answerAtlas} from '../tools/atlas-ai.mjs'
 import assert from 'node:assert/strict'
-const origin='https://anatomy17.doctine-staging.pages.dev'
+const origin='https://recovery18.doctine-staging.pages.dev'
 const payload={topic:'Heart',question:0}
 const store=new Map()
 globalThis.caches={default:{match:async k=>store.get(k)?.clone(),put:async(k,r)=>store.set(k,r)}}

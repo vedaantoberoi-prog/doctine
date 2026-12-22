@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://anatomy17.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://recovery18.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));

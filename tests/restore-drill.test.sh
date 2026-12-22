@@ -19,6 +19,8 @@ $P -d live -f tests/supabase-stubs.sql >/dev/null
 for m in $(ls supabase/migrations/2*.sql | sort); do $P -d live -f "$m" >/dev/null; done
 $P -d live >/dev/null <<'SQL'
 insert into auth.users (id, email) values ('a1000000-0000-4000-8000-000000000001','asha@example.test'), ('a1000000-0000-4000-8000-000000000002','ravi@example.test');
+-- Exercise account dumps larger than the OS pipe buffer.
+insert into auth.users (id,email) select gen_random_uuid(), 'fixture-'||g||'@example.test' from generate_series(1,4096) g;
 insert into auth.identities (user_id, provider) select id, 'email' from auth.users;
 insert into storage.buckets (id, name, public) values ('drill-docs','drill-docs',false) on conflict do nothing;
 insert into storage.objects (bucket_id, name) values ('drill-docs','a1000000-0000-4000-8000-000000000001/x.pdf');

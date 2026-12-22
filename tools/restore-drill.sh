@@ -29,6 +29,14 @@ D() { PGOPTIONS='-c client_min_messages=warning' drill "$PGBIN/psql" -X -q -tA -
 VOLATILE=" private.rate_limits private.uptime_checks private.analytics_events private.error_hits private.error_groups private.ai_traces private.admin_audit_log private.security_log private.ai_provider_checks private.ai_chat_events "
 SKIP=" private.rate_limits "   # short-lived counters, purged continuously; never worth restoring or comparing
 
+# Never drop a database if the temporary target is missing or points to the source.
+: "${DRILL_HOST:?}" "${DRILL_USER:?}" "${LIVE_HOST:?}" "${LIVE_USER:?}"
+if [[ "$DRILL_HOST" == "$LIVE_HOST" && "${DRILL_PORT:-5432}" == "${LIVE_PORT:-5432}" && "${LIVE_DB:-postgres}" == drill ]]; then
+  say "Unsafe drill target"; exit 1
+fi
+phase=schema
+# A fixed label is safe to expose even when psql stderr must remain private.
+trap 'rc=$?; if ((rc)); then say "Restore failed during $phase"; fi' EXIT
 # 0. A fresh database with the app's schema, built from the migrations (never from the dump).
 drill "$PGBIN/psql" -X -q -d postgres -c "drop database if exists drill" -c "create database drill" >/dev/null
 D -f tests/supabase-stubs.sql >/dev/null
@@ -39,6 +47,7 @@ say "Schema built from $(ls supabase/migrations/2*.sql | wc -l | tr -d ' ') migr
 tables=$(D -c "select n.nspname||'.'||c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
                where c.relkind in ('r','p') and n.nspname in ('public','private') order by 1")
 
+phase=coverage
 # 1. The dump covers every table, and accounts and file records.
 "$PGBIN/pg_restore" --list "$DUMP" > "$RUNNER_TEMP_DIR/list"
 missing=0
@@ -51,6 +60,7 @@ for t in "auth users" "auth identities" "storage objects" "storage buckets"; do
   grep -qE "TABLE DATA $t " "$RUNNER_TEMP_DIR/list" && ok "the backup holds ${t/ /.}" || bad "${t/ /.} is not in the backup"
 done
 
+phase=restore
 # 2. Restore the app's data. Seeded rows from the migrations are cleared first, so the backup is the only source.
 D -c "set session_replication_role = replica" -c "do \$\$ declare r record; begin for r in select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where c.relkind='r' and n.nspname in ('public','private') loop execute format('truncate %I.%I cascade', r.nspname, r.relname); end loop; end \$\$" >/dev/null
@@ -62,6 +72,7 @@ else [ -n "${DRILL_DEBUG:-}" ] && cat "$RUNNER_TEMP_DIR/err" >&2; bad "pg_restor
 # Accounts and file records: count the rows inside the dump (they restore into a new project's own auth/storage schema).
 dumpcount() { "$PGBIN/pg_restore" -a -n "$1" -t "$2" -f - "$DUMP" | awk '/^COPY /{on=1;next} /^\\\.$/{on=0} on{n++} END{print n+0}'; }
 
+phase=counts
 # 3. Row counts against live.
 counts_bad=0; counts_n=0
 for t in $tables; do
@@ -81,6 +92,7 @@ for p in "auth users" "auth identities" "storage objects"; do
   [ "$d" -le "$m" ] && { [ "$l" = 0 ] || [ "$g" -gt 0 ]; } && ok "${p/ /.} rows in the backup agree with the live database" || bad "${p/ /.} rows in the backup differ from the live database"
 done
 
+phase=references
 # 4. Every reference between restored app tables resolves (references to auth.users are checked against the dump's ids).
 orph=$(D -c "do \$\$ declare r record; n bigint; total bigint := 0; cond text; begin
   for r in select c.oid, c.conrelid::regclass as src, c.confrelid::regclass as dst, c.conkey, c.confkey
@@ -94,8 +106,9 @@ orph=$(D -c "do \$\$ declare r record; n bigint; total bigint := 0; cond text; b
     total := total + n; end loop;
   raise warning 'ORPHANS=%', total; end \$\$" 2>&1 | sed -n 's/.*ORPHANS=\([0-9]*\).*/\1/p')
 [ "$orph" = 0 ] && ok "every reference between restored tables points at a restored row" || bad "some restored rows point at rows that are not in the backup"
-D -c "create temp table dump_users(id uuid)" >/dev/null
-uid_col=$("$PGBIN/pg_restore" -a -n auth -t users -f - "$DUMP" | awk '/^COPY auth.users /{print; exit}' | sed 's/.*(\(.*\)) FROM.*/\1/' | tr -d ' ' | tr ',' '\n' | grep -nx '"\?id"\?' | cut -d: -f1)
+phase=ownership
+# Drain the COPY stream. An early awk exit can give pg_restore SIGPIPE under pipefail.
+uid_col=$("$PGBIN/pg_restore" -a -n auth -t users -f - "$DUMP" | awk '/^COPY auth[.]users / && !found {print; found=1}' | sed 's/.*(\(.*\)) FROM.*/\1/' | tr -d ' ' | tr ',' '\n' | grep -nx '"\?id"\?' | cut -d: -f1)
 if [ -n "$uid_col" ]; then
   "$PGBIN/pg_restore" -a -n auth -t users -f - "$DUMP" | awk '/^COPY /{on=1;next} /^\\\.$/{on=0} on' | cut -f"$uid_col" \
     | { D -c "create table public._drill_users(id uuid primary key)" -c "copy public._drill_users from stdin"; } >/dev/null
@@ -107,6 +120,7 @@ if [ -n "$uid_col" ]; then
   D -c "drop table public._drill_users" >/dev/null
 else bad "could not read account ids from the backup"; fi
 
+phase=isolation
 # 5. Row-level security on the restored data: a person sees all of their own records and nothing of anyone else's.
 nors=$(D -c "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and n.nspname in ('public','private') and not c.relrowsecurity")
 [ "$nors" = 0 ] && ok "row-level security is on for every restored table" || bad "$nors restored table(s) lack row-level security"
@@ -131,4 +145,5 @@ else
 fi
 
 drill "$PGBIN/psql" -X -q -d postgres -c "drop database drill" >/dev/null
+phase=validation
 [ "$fail" = 0 ] && say "**Restore drill passed.**" || { say "**Restore drill FAILED.**"; exit 1; }

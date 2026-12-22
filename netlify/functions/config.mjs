@@ -42,6 +42,7 @@ export default async (_request, context) => {
   } : {};
   const aiAvailable = Boolean(process.env.ANTHROPIC_API_KEY) && st.flags.ai_assistant === true;
   return json({ supabaseUrl: url.replace(/\/$/, ""), supabaseAnonKey: anon, accounts: "supabase", environment: env, googleSignIn, aiAvailable,
+    ...(context?.workersAI && st.source === "database" && !st.maintenance.on && st.flags.ai_assistant === true ? {workersAI:true} : {}),
     ...stagingInfo, features: consultations ? { ...st.flags, consultations:true } : st.flags, maintenance: st.maintenance, announcements: st.announcements, whatsNew: st.whatsNew || [], settingsSource: st.source });
 };
 

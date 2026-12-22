@@ -83,7 +83,7 @@ export function openGuide(topic,resume=null) {
       const custom=typeof question==='string'
       let data=custom?null:answers.get(question)
       if(!data){
-        const auth=remembered.memory?await authHeaders():{}
+        const auth=await authHeaders()
         if(controller.signal.aborted||!panel.open||!context.valid())return
         const r=await fetch('/api/atlas',{method:'POST',credentials:'omit',referrerPolicy:'origin',
           signal:controller.signal,headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({topic,question,...(custom?snapshot.extra:{}),...remembered})})

@@ -1,5 +1,5 @@
 import {freeQuestion,meaning} from './free-questions.mjs'
-const atlasHost = 'anatomy16.doctine-staging.pages.dev'
+const atlasHost = 'anatomy17.doctine-staging.pages.dev'
 const atlasModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const atlasQuestions = [
   'What does this structure do? Explain one mechanism clearly.',
@@ -16,10 +16,10 @@ function referenceNotes(topic) {
 }
 // Only the signed-in caller's RLS-filtered, current grant is accepted.
 // The preview never forwards the user's token to the inference binding.
-async function memoryGrant(request,env){
+async function memoryGrant(request,env,config){
   const authorization=request.headers.get('authorization')
   if(!/^Bearer [^\s]+$/i.test(authorization||''))return 401
-  const project='https://hmlxqmhqfaxfgbizcjyg.supabase.co'
+  const project=config?.project||'https://hmlxqmhqfaxfgbizcjyg.supabase.co'
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000)
   let stage='configuration'
   try{
@@ -27,6 +27,7 @@ async function memoryGrant(request,env){
     // from the same pinned staging backend as the rest of this preview.
     let apikey=env.SUPABASE_URL===project?env.SUPABASE_ANON_KEY:null
     if(!apikey){
+      if(config)return 503
       const config=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'manual',signal:controller.signal})
       if(!config.ok)return 503
       const cfg=await config.json()
@@ -60,11 +61,12 @@ async function readPreviewBody(request){
   return JSON.parse(raw+decoder.decode())
 }
 const pendingAtlas = new Map()
-async function answerAtlas(request,env,ctx) {
+async function answerAtlas(request,env,ctx,config) {
+  const validNames=config?new Set([...atlasNames,...config.names]):atlasNames
   const url=new URL(request.url)
   const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}})
   const fail=(error,status)=>json({error},status)
-  if(url.hostname!==atlasHost || request.method!=='POST' || request.headers.get('origin')!==url.origin)
+  if(url.hostname!==(config?.host||atlasHost) || request.method!=='POST' || request.headers.get('origin')!==url.origin)
     return fail('preview_only',403)
   if(!request.headers.get('content-type')?.startsWith('application/json') ||
     Number(request.headers.get('content-length'))>60000)
@@ -72,14 +74,14 @@ async function answerAtlas(request,env,ctx) {
   let body
   try{body=await readPreviewBody(request)}catch{return fail('invalid',400)}
   if(url.pathname==='/api/meaning'||body?.memory!==undefined){
-    const status=await memoryGrant(request,env)
+    const status=await memoryGrant(request,env,config)
     if(status)return fail(status===503?'unavailable':'history_consent_required',status)
   }
   if(url.pathname==='/api/meaning')return meaning(request,env,atlasModel,body)
   if(url.pathname==='/api/free-chat')return freeQuestion(request,env,atlasModel,body)
-  if(atlasNames.has(body?.topic) && typeof body?.question==='string')
+  if(validNames.has(body?.topic) && typeof body?.question==='string')
     return freeQuestion(request,env,atlasModel,body,body.topic,referenceNotes(body.topic))
-  if(!body || Object.keys(body).length!==2 || !atlasNames.has(body.topic) ||
+  if(!body || Object.keys(body).length!==2 || !validNames.has(body.topic) ||
     !Number.isInteger(body.question) || !atlasQuestions[body.question])return fail('invalid',400)
   if(!env.DOCTINE_ATLAS_AI)return fail('unavailable',503)
   const {topic,question}=body

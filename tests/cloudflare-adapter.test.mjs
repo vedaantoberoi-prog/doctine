@@ -92,4 +92,26 @@ await t("the security log is skipped without the server key, with SECURITY_LOG=o
   const waits = []; const r = await onRequest({ request: new Request("https://app.doctine.com/api/config"), env, params: { path: ["config"] }, waitUntil: (p) => waits.push(p) });
   assert.equal(r.status, 200);
 });
+await t("Workers AI needs an enabled binding, matching project, same origin and verified user", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  const enabled = {...env, DOCTINE_WORKERS_AI_ENABLED:"true", SUPABASE_URL:"https://ggqctflfwpfkemgehizq.supabase.co",
+    DOCTINE_ATLAS_AI:{run:async (_,args) => {
+      calls++;
+      return {response:args.messages[0].content.startsWith("Review safety")?"ALLOW":"Educational example."};
+    }}};
+  const init = {method:"POST",headers:{origin:"https://app.doctine.com","content-type":"application/json"},body:JSON.stringify({question:"What are lungs?"})};
+  try {
+    globalThis.fetch = async url => Response.json(String(url).includes("/auth/v1/user") ? {id:"11111111-1111-4111-8111-111111111111"} :
+      String(url).includes("public_settings") ? {flags:{ai_assistant:true}} : {allowed:true,reset_at:new Date().toISOString()});
+    assert.equal((await call("free-chat",init,env)).status,404);
+    assert.equal((await call("free-chat",init,{...enabled,SUPABASE_URL:env.SUPABASE_URL})).status,404);
+    assert.equal((await call("free-chat",{...init,headers:{}},enabled)).status,403);
+    assert.equal((await call("free-chat",init,enabled)).status,401);
+    assert.equal(calls,0);
+    init.headers.authorization="Bearer "+ "a".repeat(96);
+    assert.equal((await call("free-chat",init,enabled)).status,200);
+    assert.equal(calls,2);
+  } finally { globalThis.fetch=original; }
+});
 console.log(`${passed} cloudflare-adapter tests passed`);

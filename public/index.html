@@ -1523,6 +1523,7 @@ async function initCloud(){
   if(!viaGoogle&&(RECOVERY.path||/otp_expired/.test(code)||/\b(email|link)\b/i.test(desc))){S.auth='expired';const exp=/otp_expired|expired/i.test(code+' '+desc);S.authTitle=exp?'':'That link didn’t work';S.authMsg=exp?'':'The link from your email couldn’t be used. Request a new one, or sign in if you’ve already confirmed your account.'}
   else S.oauthErr=/access_denied/.test(e)?'Google sign-in was cancelled.':'Google sign-in didn’t work. Try again, or use email and password.';try{sessionStorage.removeItem('doctine:google-consent')}catch{}for(const k of['error','error_code','error_description','reset'])q.delete(k);const rest=q.toString();history.replaceState(null,'',location.pathname+(rest?'?'+rest:''))}}
  CLOUD.sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:NATIVE&&window.DoctineNative?{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce',storage:DoctineNative.authStorage}:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ if(cfg.workersAI===true)freePreview=true
  CLOUD.on=true;CLOUD.google=cfg.googleSignIn===true;CLOUD.ai=cfg.aiAvailable!==false;CLOUD.features=cfg.features||{};CLOUD.maint=cfg.maintenance||{on:false};CLOUD.notices=Array.isArray(cfg.announcements)?cfg.announcements.slice(0,5):[];CLOUD.whatsNew=Array.isArray(cfg.whatsNew)?cfg.whatsNew.slice(0,5):[];
  if(cfg.settingsSource==='default')recheckConfig(0);
  CLOUD.sb.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY'){if(!CLOUD.recovering)enterRecovery(session);return}if(CLOUD.recovering)return;if(ev==='SIGNED_OUT'&&S.cloud){leaveCloud()}if(ev==='SIGNED_IN'&&session&&S.cloud&&CLOUD.uid&&session.user.id!==CLOUD.uid){leaveCloud();cloudEnter(session.user)}});
@@ -1829,7 +1830,7 @@ async function readAnswerStream(r,q,turnId,ac){
  catch(e){if(!finished){if(m.p.reply&&!m.p._notice)incomplete(e.name==='AbortError'?'cancelled':'interrupted');else if(m.p._notice){delete m.live;end()}else drop(e.name==='AbortError'?'cancelled':'network')}return}
  finally{try{reader.cancel().catch(()=>{})}catch{}}
  if(!finished){if(m.p.reply&&!m.p._notice)incomplete('interrupted');else if(m.p._notice){delete m.live;end()}else drop('stream_incomplete')}}
-const freePreview=location.hostname==='anatomy16.doctine-staging.pages.dev'
+let freePreview=location.hostname==='anatomy17.doctine-staging.pages.dev'
 const freeGeneral=()=>freePreview
 const freeContext=()=>DoctineContext.session(S.msgs)
 function separateThread(){
@@ -1883,7 +1884,7 @@ async function send(q,approvedFree=false){q=String(q).trim();if(!q&&S.chatDoc&&!
    if(!context){S.msgs.pop();S.typing=false;S.abort=null;render();return toast('The report changed. Select its fields again.')}
    const timer=setTimeout(()=>ac.abort(),30000)
    try{
-    const auth=remembered.memory?await authHeaders():{}
+    const auth=await authHeaders()
     if(thread!==S.msgs||S.abort!==ac)return
     const res=await fetch('/api/free-chat',{method:'POST',credentials:'omit',referrerPolicy:'origin',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({question:q,...context.extra,...remembered}),signal:ac.signal})
     const answer=await res.json()

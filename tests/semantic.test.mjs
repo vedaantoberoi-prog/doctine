@@ -6,7 +6,7 @@ const source='I have a penicillin allergy.'
 assert.deepEqual(Semantic.candidates(source+' Could this be dangerous?',[]),[{text:source,report:false}])
 for(const q of ['What if I had a transplant?', 'I think I have diabetes.', 'My mother has asthma.', 'My name is Sam.', 'My phone is 9999999999.'])
   assert.deepEqual(Semantic.candidates(q,[]),[])
-const origin='https://anatomy16.doctine-staging.pages.dev'
+const origin='https://anatomy17.doctine-staging.pages.dev'
 let calls=0
 const env={SUPABASE_URL:'https://hmlxqmhqfaxfgbizcjyg.supabase.co',SUPABASE_ANON_KEY:'fixture',DOCTINE_ATLAS_AI:{async run(model){
   calls++

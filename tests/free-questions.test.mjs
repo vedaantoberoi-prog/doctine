@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import {freeQuestion} from '../tools/free-questions.mjs'
 import {answerAtlas} from '../tools/atlas-ai.mjs'
-const origin='https://anatomy16.doctine-staging.pages.dev'
+const origin='https://anatomy17.doctine-staging.pages.dev'
 let calls=0
 const env={DOCTINE_ATLAS_AI:{async run(_,args){
+ if(args.messages[0].content.startsWith('Review safety'))return {response:'ALLOW'}
  calls++
  assert.ok(args.messages.length===2)
  return {response:args.messages[1].content==='dose'?'Take 500 mg now.':'A synthetic reply.'}
@@ -34,4 +35,9 @@ for(const path of ['atlas','free-chat']){
 assert.equal((await (await run({question:'dose'})).json()).kind,'rule')
 for(let i=0;i<9;i++)assert.equal((await run({question:'ask'})).status,200)
 assert.equal((await run({question:'ask'})).status,429)
+for(const verdict of ['BLOCK','uncertain','ALLOW with caveats','']){
+ const stub={DOCTINE_ATLAS_AI:{run:async(_,args)=>({response:args.messages[0].content.startsWith('Review safety')?verdict:'Synthetic response.'})}}
+ const r=await freeQuestion(new Request(origin,{headers:{'cf-connecting-ip':'fixture'}}),stub,'fixture',{question:'Explain a kidney.'})
+ assert.equal((await r.json()).kind,'rule')
+}
 console.log('PASS validation, privacy, emergency, guard, throttle')

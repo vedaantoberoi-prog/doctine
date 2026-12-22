@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {resolve,sep} from 'node:path'
 import {existsSync} from 'node:fs'
 import {freeQuestion} from '../../tools/free-questions.mjs'
-const base='https://anatomy16.doctine-staging.pages.dev'
+const base='https://anatomy17.doctine-staging.pages.dev'
 const live=process.env.LIVE_FREE==='1'
 const root=resolve('public')
 const b=await chromium.launch({args:['--enable-unsafe-swiftshader']})
@@ -20,7 +20,7 @@ try{
      const data=req.postDataJSON()
      assert.deepEqual(Object.keys(data).sort(),path==='/api/atlas'?['question','topic']:['question'])
      if(live)return route.continue()
-     const env={DOCTINE_ATLAS_AI:{run:async()=>({response:data.topic?'Fixture: kidney filtration.':'Fixture: sleep and the circadian clock.'})}}
+     const env={DOCTINE_ATLAS_AI:{run:async(_,args)=>({response:args.messages[0].content.startsWith('Review safety')?'ALLOW':data.topic?'Fixture: kidney filtration.':'Fixture: sleep and the circadian clock.'})}}
      const res=await freeQuestion(new Request(req.url()),env,'test',data,data.topic,'')
      return route.fulfill({status:res.status,json:await res.json()})
    }

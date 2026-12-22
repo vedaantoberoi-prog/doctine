@@ -8,6 +8,13 @@ const tests={
 }
 export function research(d,v,show,observe=()=>{}){
  const root=d.querySelector('.dc-research'),auto=d.querySelector('#dc-auto')
+ // Keep investigational inference out of the live patient viewer.
+ if(typeof location!=='undefined'&&!['localhost','127.0.0.1','[::1]','anatomy17.doctine-staging.pages.dev'].includes(location.hostname)){
+  root.textContent='Research AI is disabled here. Original images remain available for review.'
+  auto.disabled=true
+  auto.checked=false
+  return ()=>{}
+ }
  const {w,h,mod,depth,part,min,max,inverse,slices}=v
  const xray=['CR','DX'].includes(mod)&&depth===1&&Math.min(w,h)>=256
  const head=['HEAD','BRAIN','SKULL'].includes(part)

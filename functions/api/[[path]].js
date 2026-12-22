@@ -24,6 +24,20 @@ import { reportServerError } from "../../netlify/lib/monitor.mjs";
 import { corsFor } from "../../netlify/lib/cors.mjs";
 import { securityLine, recordSecurity, securityLogOn } from "../../netlify/lib/seclog.mjs";
 
+import { answerAtlas } from "../../tools/atlas-ai.mjs";
+import names from "../../public/anatomy/names.json" with { type: "json" };
+import { checkRate } from "../../netlify/lib/ratelimit.mjs";
+import { getSettings } from "../../netlify/lib/settings.mjs";
+
+export function workersTarget(request, env) {
+  if (env?.DOCTINE_WORKERS_AI_ENABLED !== "true" || typeof env.DOCTINE_ATLAS_AI?.run !== "function" || !env.SUPABASE_ANON_KEY) return null;
+  const target = env.DOCTINE_ENV === "production"
+    ? {host:"app.doctine.com", project:"https://ggqctflfwpfkemgehizq.supabase.co"}
+    : env.DOCTINE_ENV === "staging"
+    ? {host:"doctine-staging.pages.dev", project:"https://hmlxqmhqfaxfgbizcjyg.supabase.co"} : null;
+  if (!target || env.SUPABASE_URL !== target.project || new URL(request.url).origin !== "https://" + target.host) return null;
+  return {...target, names};
+}
 const ROUTES = { consult, config, account, chat, scan, admin, events, monitor, errors, gateway, assist, guardian, doctor, share, quality, interest };
 // Production answers /api only at its real addresses. Cloudflare keeps every past deployment reachable at
 // <id>.doctine-app-direct.pages.dev with the production settings, so without this an old copy of the server code
@@ -55,13 +69,27 @@ export async function onRequest(ctx) {
 async function route({ request, env, params, waitUntil, testCheckout, visitSettings }) {
   if (!hostAllowed(request, env)) return new Response(JSON.stringify({ error: "wrong_address", message: "Use https://app.doctine.com." }), { status: 421, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const name = [].concat(params && params.path || [])[0];
+  const target = workersTarget(request, env);
+  if (target && ["atlas","free-chat","meaning"].includes(name) && new URL(request.url).pathname === "/api/" + name) {
+    const deny = (error,status) => Response.json({error},{status,headers:{"cache-control":"no-store"}});
+    if (request.method !== "POST" || request.headers.get("origin") !== "https://" + target.host) return deny("forbidden",403);
+    try {
+      const rate = await checkRate(request,{ip:request.headers.get("cf-connecting-ip")},"chat",{ai:true,env});
+      if (!rate.allowed) return deny(rate.error,rate.status);
+      if (rate.mode !== "shared") return deny("limiter_unavailable",503);
+      if (rate.who !== "user") return deny("sign_in_required",401);
+      const st = await getSettings();
+      if (st.source !== "database" || st.maintenance.on || !st.flags.ai_assistant) return deny("ai_paused",503);
+      return await answerAtlas(request,env,{waitUntil},target);
+    } catch { return deny("unavailable",503); }
+  }
   const handler = Object.prototype.hasOwnProperty.call(ROUTES, name) ? ROUTES[name] : null;
   if (!handler || [].concat(params.path).length !== 1) return notFound();
   // The Doctine apps (see netlify/lib/cors.mjs): answer the browser's preflight, and label replies for them.
   const cors = corsFor(request.headers.get("origin"), name);
   if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: { ...(cors || {}), "cache-control": "no-store" } });
   let res;
-  try { res = await handler(request, { testCheckout, visitSettings, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
+  try { res = await handler(request, { workersAI: !!target, testCheckout, visitSettings, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
   catch (e) { // an unhandled server error: recorded for the error tracker (kind and place only), then a plain 500
     await reportServerError("/api/" + name, e);
     return new Response(JSON.stringify({ error: "server_error" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });

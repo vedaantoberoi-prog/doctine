@@ -136,11 +136,14 @@ try {
   const now = Math.floor(Date.now() / 1000);
   assert.equal((await hook(now, "wrong")).status, 400);
   assert.equal((await hook(now - 600, env.STRIPE_WEBHOOK_SECRET)).status, 400);
+  event.type = "checkout.session.async_payment_succeeded";
   for (let i = 0; i < 2; i++) assert.equal((await hook(now, env.STRIPE_WEBHOOK_SECRET)).status, 200);
   assert.equal((await list()).visits[0].payment, "paid");
   await act(patient, "call", { id }, 403);
   await db.query("update private.consultation_requests set scheduled_for=now()-interval '1 minute' where id=$1", [id]);
-  console.log("PASS checkout, payment verification, signed webhook retries, time gate");
+  event.type = "checkout.session.completed";
+  assert.equal((await hook(now, env.STRIPE_WEBHOOK_SECRET)).status, 200);
+  console.log("PASS checkout, payment verification, signed webhook retries, delayed settlement, time gate");
   const msg = { id, body: "Test message", nonce: randomUUID() };
   await act(other, "send", msg, 403);
   await act(patient, "send", msg);

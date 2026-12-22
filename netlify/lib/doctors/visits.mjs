@@ -133,7 +133,7 @@ export async function reconcile(session, rpc, env, fetchImpl, expected) {
 }
 export async function eventUpdate(event, rpc, env, fetchImpl) {
   const obj = event.data?.object;
-  if (event.type === "checkout.session.completed") return reconcile(obj.id, rpc, env, fetchImpl);
+  if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) return reconcile(obj.id, rpc, env, fetchImpl);
   if (event.type === "charge.refunded" && /^pi_\w+$/.test(obj.payment_intent)) {
     const sessions = await stripe("checkout/sessions?payment_intent=" + obj.payment_intent, env, fetchImpl);
     if (sessions.data[0]) return reconcile(sessions.data[0].id, rpc, env, fetchImpl);

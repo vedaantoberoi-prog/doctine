@@ -15,7 +15,9 @@ const check=(label,ok,code='')=>{
  if(!ok)process.exitCode=1
 }
 async function signup(){
- const body=JSON.stringify({email:'doctine-browser+'+randomUUID()+'@example.com',password:randomBytes(24).toString('hex')+'Aa1'})
+ const tag=randomUUID()
+ console.log('Disposable fixture tag',tag)
+ const body=JSON.stringify({email:'doctine-browser+'+tag+'@example.com',password:randomBytes(24).toString('hex')+'Aa1'})
  const r=await request(project+'/auth/v1/signup',{method:'POST',headers:{apikey:cfg.supabaseAnonKey,'Content-Type':'application/json'},body})
  const j=await r.json()
  assert.ok(r.ok&&j.access_token&&j.user?.id,'temporary account unavailable: '+r.status)
@@ -100,7 +102,12 @@ try{
  await verify(125)
 }finally{
  for(const account of accounts.reverse()){
-  const r=await app(account,'account','DELETE').catch(()=>null)
+  let r
+  for(let i=0;i<3;i++){
+   r=await app(account,'account','DELETE').catch(()=>null)
+   if(r?.ok)break
+   await new Promise(resolve=>setTimeout(resolve,2000))
+  }
   check('temporary account cleanup',!!r?.ok,r?.status)
  }
 }

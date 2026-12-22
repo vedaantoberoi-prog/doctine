@@ -197,21 +197,31 @@ try {
         const path=prefix+'/fixture.png'
         const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
         const peer={...headers,authorization:'Bearer '+other}
-        const upload=await fetch(storage+bucket+'/'+path,{method:'POST',headers:{...headers,'Content-Type':'image/png'},body:png})
+        const upload=await fetch(storage+bucket+'/'+path,{method:'POST',headers:{...headers,'Content-Type':'image/png','Cache-Control':'max-age=0'},body:png})
         check('synthetic private upload',upload.ok,String(upload.status))
         if(upload.ok){
-          const read=h=>fetch(storage+'authenticated/'+bucket+'/'+path,{headers:h,cache:'no-store'})
+          const read=h=>fetch(storage+'authenticated/'+bucket+'/'+path+'?v='+randomUUID(),{headers:h,cache:'no-store'})
+          const appRead=()=>pg.evaluate(async path=>{
+            const {data,error}=await CLOUD.sb.storage.from('health-documents').download(path)
+            return data?data.size:error? -1:0
+          },path)
           const denied=r=>[400,401,403,404].includes(r.status)
           try{
             const owner=await read(headers)
             check('owner retrieves exact bytes',owner.ok&&png.equals(Buffer.from(await owner.arrayBuffer())))
+            check('signed-in app downloads fixture',await appRead()===png.length)
             check('peer cannot download',denied(await read(peer)))
             check('no public download',denied(await fetch(storage+'public/'+bucket+'/'+path)))
             const list=await fetch(storage+'list/'+bucket,{method:'POST',headers:peer,body:JSON.stringify({prefix})})
             check('peer listing empty',list.ok&&(await list.json()).length===0)
           }finally{
             const del=await fetch(storage+bucket,{method:'DELETE',headers,body:JSON.stringify({prefixes:[path]})})
-            check('fixture deleted',del.ok&&denied(await read(headers)))
+            const rows=await del.json()
+            check('delete acknowledged',del.ok&&Array.isArray(rows)&&rows.length===1)
+            const list=await fetch(storage+'list/'+bucket,{method:'POST',headers,body:JSON.stringify({prefix})})
+            check('owner listing empty after deletion',list.ok&&(await list.json()).length===0)
+            check('fresh owner read denied after deletion',denied(await read(headers)))
+            check('app cannot reopen deleted image',await appRead()===-1)
           }
         }
         for(const table of ['conversations','messages','documents']){

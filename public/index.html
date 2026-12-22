@@ -1522,7 +1522,19 @@ async function initCloud(){
  {const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1)),e=q.get('error')||h.get('error');if(e){const code=q.get('error_code')||h.get('error_code')||'',desc=q.get('error_description')||h.get('error_description')||'';let viaGoogle=false;try{viaGoogle=sessionStorage.getItem('doctine:google-consent')==='1'}catch{}
   if(!viaGoogle&&(RECOVERY.path||/otp_expired/.test(code)||/\b(email|link)\b/i.test(desc))){S.auth='expired';const exp=/otp_expired|expired/i.test(code+' '+desc);S.authTitle=exp?'':'That link didn’t work';S.authMsg=exp?'':'The link from your email couldn’t be used. Request a new one, or sign in if you’ve already confirmed your account.'}
   else S.oauthErr=/access_denied/.test(e)?'Google sign-in was cancelled.':'Google sign-in didn’t work. Try again, or use email and password.';try{sessionStorage.removeItem('doctine:google-consent')}catch{}for(const k of['error','error_code','error_description','reset'])q.delete(k);const rest=q.toString();history.replaceState(null,'',location.pathname+(rest?'?'+rest:''))}}
- CLOUD.sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:NATIVE&&window.DoctineNative?{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce',storage:DoctineNative.authStorage}:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ // Private files can outlive deletion in an edge cache even with max-age=0.
+ const storageOrigin=new URL(cfg.supabaseUrl).origin
+ const freshRead=(input,init)=>{
+  const req=input instanceof Request?input:null
+  const url=new URL(req?req.url:input,location.href)
+  if((init?.method||req?.method||'GET').toUpperCase()==='GET'&&url.origin===storageOrigin&&
+     url.pathname.startsWith('/storage/v1/object/authenticated/health-documents/')){
+   url.searchParams.set('v',crypto.randomUUID())
+   return fetch(req?new Request(url.href,req):url.href,{...init,cache:'no-store',redirect:'error'})
+  }
+  return fetch(input,init)
+ }
+ CLOUD.sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{global:{fetch:freshRead},auth:NATIVE&&window.DoctineNative?{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce',storage:DoctineNative.authStorage}:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  if(cfg.workersAI===true)freePreview=true
  CLOUD.on=true;CLOUD.google=cfg.googleSignIn===true;CLOUD.ai=cfg.aiAvailable!==false;CLOUD.features=cfg.features||{};CLOUD.maint=cfg.maintenance||{on:false};CLOUD.notices=Array.isArray(cfg.announcements)?cfg.announcements.slice(0,5):[];CLOUD.whatsNew=Array.isArray(cfg.whatsNew)?cfg.whatsNew.slice(0,5):[];
  if(cfg.settingsSource==='default')recheckConfig(0);
@@ -1665,10 +1677,10 @@ async function cloudSync(){
  finally{if(CLOUD.epoch!==ep)return;CLOUD.busy=false;if(!CLOUD.err)cloudSync.warned=0;if(S.view==='settings'){const el=$('#syncst');if(el)el.textContent=syncText()}const bn=$('#banner');if(bn&&S.cloud){const h=bannerHTML();if(S._bh!==h){S._bh=h;bn.innerHTML=h}}if(CLOUD.again||(CLOUD.dirty&&!CLOUD.err)){CLOUD.again=false;cloudQueue()}}} // after a failure, wait for the retry timer (or a new change) instead of retrying at once
 async function uploadPages(r,docUuid,uid,step){const rows=[];
  if(!uploadsOn())return; // paused by the Doctine team: the record saves now; its files stay on this device and are stored once uploads resume
- if(r.orig==='pdf'&&!CLOUD.files[`orig:${r.id}:0`]){const b=await step(IMG.get(`orig:${r.id}:0`).catch(()=>null));if(b){const path=`${uid}/${r.id}/original.pdf`;const{error}=await step(CLOUD.sb.storage.from(BUCKET).upload(path,b,{contentType:'application/pdf',upsert:true}));if(error)throw error;rows.push({user_id:uid,document_id:docUuid,kind:'original',page:0,storage_path:path,content_type:'application/pdf',size_bytes:b.size});CLOUD.files[`orig:${r.id}:0`]=path}}
+ if(r.orig==='pdf'&&!CLOUD.files[`orig:${r.id}:0`]){const b=await step(IMG.get(`orig:${r.id}:0`).catch(()=>null));if(b){const path=`${uid}/${r.id}/original.pdf`;const{error}=await step(CLOUD.sb.storage.from(BUCKET).upload(path,b,{contentType:'application/pdf',cacheControl:'0',upsert:true}));if(error)throw error;rows.push({user_id:uid,document_id:docUuid,kind:'original',page:0,storage_path:path,content_type:'application/pdf',size_bytes:b.size});CLOUD.files[`orig:${r.id}:0`]=path}}
  for(let i=0;i<r.imgs;i++)for(const[kind,pre]of[['cleaned','scan'],['original','orig']]){const key=`${pre}:${r.id}:${i}`;if(CLOUD.files[key])continue;
   const b=await step(IMG.get(key).catch(()=>null));if(!b)continue;const path=`${uid}/${r.id}/${kind}-${i}.jpg`;
-  const{error}=await step(CLOUD.sb.storage.from(BUCKET).upload(path,b,{contentType:b.type||'image/jpeg',upsert:true}));if(error){track('document_upload_failed',{kind:'image',reason:/exceed|size|large/i.test(error.message||'')?'too_large':'storage'},'upf:'+r.id+':'+new Date().toISOString().slice(0,13));throw error}
+  const{error}=await step(CLOUD.sb.storage.from(BUCKET).upload(path,b,{contentType:b.type||'image/jpeg',cacheControl:'0',upsert:true}));if(error){track('document_upload_failed',{kind:'image',reason:/exceed|size|large/i.test(error.message||'')?'too_large':'storage'},'upf:'+r.id+':'+new Date().toISOString().slice(0,13));throw error}
   rows.push({user_id:uid,document_id:docUuid,kind,page:i,storage_path:path,content_type:b.type||'image/jpeg',size_bytes:b.size});CLOUD.files[key]=path}
  if(rows.length){const{error}=await step(CLOUD.sb.from('document_files').upsert(rows,{onConflict:'document_id,kind,page'}));if(error)throw error;track('document_upload_completed',{kind:r.orig==='pdf'?'pdf':'image',pages:rows.length,bytes:rows.reduce((a,x)=>a+(x.size_bytes||0),0)},'up:'+r.id+':'+rows.length)}
  if(r.ptext&&!CLOUD.noPages&&!CLOUD.files['pages:'+r.id]){const pb=await step(IMG.get('pages:'+r.id).catch(()=>null));let pp=[];if(pb){try{pp=JSON.parse(await pb.text())}catch{}}

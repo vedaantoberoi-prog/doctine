@@ -207,7 +207,7 @@ try {
             if(r.request().method()!=='GET'||!url.pathname.endsWith('/'+path))return
             const v=url.searchParams.get('v')
             check('app requests a unique private URL',!!v&&!versions.has(v))
-            if(versions.size)check('storage confirms denial',denied(r),String(r.status()))
+            if(versions.size)check('storage confirms denial',denied({status:r.status()}),String(r.status()))
             versions.add(v)
           }
           pg.on('response',track)

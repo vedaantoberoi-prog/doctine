@@ -1,7 +1,7 @@
 // Synthetic fixtures only. Run with STAGING_ACCESS=1. No service key or patient data.
 import { randomUUID, randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
-const site='https://recovery18.doctine-staging.pages.dev'
+const site='https://securefiles19.doctine-staging.pages.dev'
 const project='https://hmlxqmhqfaxfgbizcjyg.supabase.co'
 assert.equal(process.env.STAGING_ACCESS,'1')
 const request=(url,opts={})=>fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000),...opts})
@@ -45,11 +45,24 @@ try{
  const file=bucket+'/'+path
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
  const routes=[file,'/storage/v1/object/authenticated/health-documents/'+path,file+'?v='+randomUUID()]
+ const docId=randomUUID(),fileId=randomUUID()
+ const documents='/rest/v1/documents'
+ assert.ok(await rows(await db(owner,documents,'POST',{id:docId,user_id:owner.id,client_id:Date.now(),title:'Synthetic deletion fixture',source:'upload',page_count:1}),1))
+ const gateway=site+'/api/medical-file?id='+fileId
+ const open=u=>request(gateway,{headers:u?{authorization:u.authorization}:{}})
  const put=await db(owner,file,'POST',png)
  assert.ok(put.ok,'upload failed '+put.status)
  const remove=()=>db(owner,bucket,'DELETE',{prefixes:[path]})
  let deletedAt
  try{
+  assert.ok(await rows(await db(owner,'/rest/v1/document_files','POST',{id:fileId,user_id:owner.id,document_id:docId,kind:'original',page:0,storage_path:path,content_type:'image/png',size_bytes:png.length}),1))
+  for(let i=0;i<2;i++){
+   const opened=await open(owner)
+   check('app URL owner reads exact PNG',opened.ok&&png.equals(Buffer.from(await opened.arrayBuffer())),opened.status)
+   check('private no-store',opened.headers.get('cache-control')?.includes('no-store'))
+  }
+  check('peer denied same app URL',(await open(peer)).status===404)
+  check('anonymous denied same app URL',(await open(null)).status===401)
   for(const url of routes){
    const original=await db(owner,url)
    assert.ok(original.ok&&png.equals(Buffer.from(await original.arrayBuffer())),'fixture read')
@@ -62,10 +75,14 @@ try{
   deletedAt=Date.now()
   check('owner removed object',await rows(removed,1))
  }
+ const immediate=await open(owner)
+ check('same app URL denied immediately before unlink',immediate.status===404,immediate.status)
+ check('remove fixture metadata',await rows(await db(owner,documents+'?id=eq.'+docId,'DELETE'),1))
  async function verify(seconds){
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,deletedAt+seconds*1000-Date.now())))
   const results=await Promise.all(routes.map(url=>db(owner,url)))
-  check('previous URLs denied after '+seconds+'s',results.every(denied),results.map(r=>r.status).join(','))
+  check('app URL denied after '+seconds+'s',(await open(owner)).status===404)
+  check('legacy direct storage URLs denied after '+seconds+'s',results.every(denied),results.map(r=>r.status).join(','))
   check('peer denied after '+seconds+'s',denied(await db(peer,file)))
   check('anonymous denied after '+seconds+'s',denied(await db(null,file)))
   check('fresh read denied after '+seconds+'s',denied(await db(owner,file+'?v='+randomUUID())))

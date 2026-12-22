@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-const base='https://recovery18.doctine-staging.pages.dev'
+const base='https://securefiles19.doctine-staging.pages.dev'
 const b=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 try {
  const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'})

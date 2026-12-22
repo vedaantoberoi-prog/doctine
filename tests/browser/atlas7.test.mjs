@@ -64,7 +64,7 @@ try{
  await p.getByRole('button',{name:'Left kidney',exact:true}).first().tap()
  await shot('kidney')
  await p.tap('[data-op=ask]')
- if(new URL(base).hostname==='recovery18.doctine-staging.pages.dev'){
+ if(new URL(base).hostname==='securefiles19.doctine-staging.pages.dev'){
    assert.equal(await p.innerText('#atlas-title'),'Left kidney')
  }else{
  await p.waitForSelector('#ci')

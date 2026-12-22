@@ -1,9 +1,9 @@
-"""Package only the recovery18 preview. Run from repo root after cloudflare-build."""
+"""Package only the securefiles19 preview. Run from repo root after cloudflare-build."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import json,sys,subprocess
 # These routes are packaged separately from the standard Pages build.
-for suite in ('atlas-ai','free-questions','semantic','recall','guard-eval'):
+for suite in ('medical-file','atlas-ai','free-questions','semantic','recall','guard-eval'):
     subprocess.run(['node',f'tests/{suite}.test.mjs'],check=True)
 p=Path('public')
 worker=Path('tools/phone-preview.mjs').read_text(encoding='utf8')

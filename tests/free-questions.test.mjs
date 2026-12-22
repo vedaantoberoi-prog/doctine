@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {freeQuestion} from '../tools/free-questions.mjs'
 import {answerAtlas} from '../tools/atlas-ai.mjs'
-const origin='https://recovery18.doctine-staging.pages.dev'
+const origin='https://securefiles19.doctine-staging.pages.dev'
 let calls=0
 const env={DOCTINE_ATLAS_AI:{async run(_,args){
  if(args.messages[0].content.startsWith('Review safety'))return {response:'ALLOW'}

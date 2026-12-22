@@ -24,6 +24,7 @@ import { reportServerError } from "../../netlify/lib/monitor.mjs";
 import { corsFor } from "../../netlify/lib/cors.mjs";
 import { securityLine, recordSecurity, securityLogOn } from "../../netlify/lib/seclog.mjs";
 
+import { medicalFile } from "../../tools/medical-file.mjs";
 import { answerAtlas } from "../../tools/atlas-ai.mjs";
 import names from "../../public/anatomy/names.json" with { type: "json" };
 import { checkRate } from "../../netlify/lib/ratelimit.mjs";
@@ -69,6 +70,8 @@ export async function onRequest(ctx) {
 async function route({ request, env, params, waitUntil, testCheckout, visitSettings }) {
   if (!hostAllowed(request, env)) return new Response(JSON.stringify({ error: "wrong_address", message: "Use https://app.doctine.com." }), { status: 421, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const name = [].concat(params && params.path || [])[0];
+  const privateDownloads = env?.DOCTINE_PRIVATE_DOWNLOADS === "true";
+  if (privateDownloads && new URL(request.url).pathname === "/api/medical-file") return medicalFile(request,env);
   const target = workersTarget(request, env);
   if (target && ["atlas","free-chat","meaning"].includes(name) && new URL(request.url).pathname === "/api/" + name) {
     const deny = (error,status) => Response.json({error},{status,headers:{"cache-control":"no-store"}});
@@ -89,7 +92,7 @@ async function route({ request, env, params, waitUntil, testCheckout, visitSetti
   const cors = corsFor(request.headers.get("origin"), name);
   if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: { ...(cors || {}), "cache-control": "no-store" } });
   let res;
-  try { res = await handler(request, { workersAI: !!target, testCheckout, visitSettings, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
+  try { res = await handler(request, { privateDownloads, workersAI: !!target, testCheckout, visitSettings, ip: request.headers.get("cf-connecting-ip") || undefined, waitUntil: typeof waitUntil === "function" ? waitUntil : undefined }); }
   catch (e) { // an unhandled server error: recorded for the error tracker (kind and place only), then a plain 500
     await reportServerError("/api/" + name, e);
     return new Response(JSON.stringify({ error: "server_error" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });

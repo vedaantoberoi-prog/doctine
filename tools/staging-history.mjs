@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 const base = (process.env.SITE_URL || "").replace(/\/$/, "");
 const stop = (m) => { console.error("Anatomy check not started: " + m); process.exit(2); };
 if (process.env.LIVE_AI !== '1') stop('Live generation disabled. This check can incur provider charges.');
-if (base!=='https://recovery18.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
+if (base!=='https://securefiles19.doctine-staging.pages.dev') stop("set SITE_URL to the staging site.");
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
 if (process.env.PRODUCTION_URL && hostOf(process.env.PRODUCTION_URL) === hostOf(base)) stop("SITE_URL is the production site.");
 const cfg = await (await fetch(base + "/api/config", { signal: AbortSignal.timeout(30_000) })).json().catch(() => ({}));
@@ -79,8 +79,9 @@ try {
   }
   if(process.env.TEST_CROSS_MEMORY==='1'){
   const headers={apikey:cfg.supabaseAnonKey,authorization:'Bearer '+token,'Content-Type':'application/json'}
-  const created=await fetch(cfg.supabaseUrl+'/rest/v1/documents',{method:'POST',headers,body:JSON.stringify({user_id:j.user.id,client_id:Date.now(),title:'Fictional staging lab',category:'Lab report',document_date:'2026-01-01',source:'manual',fields:{Potassium:'4.2 mmol/L',Creatinine:'0.87 mg/dL',Other:'UNSHARED_MARKER'},page_count:0})})
+  const created=await fetch(cfg.supabaseUrl+'/rest/v1/documents',{method:'POST',headers:{...headers,Prefer:'return=representation'},body:JSON.stringify({user_id:j.user.id,client_id:Date.now(),title:'Fictional staging lab',category:'Lab report',document_date:'2026-01-01',source:'manual',fields:{Potassium:'4.2 mmol/L',Creatinine:'0.87 mg/dL',Other:'UNSHARED_MARKER'},page_count:0})})
   check('fictional report created',created.ok)
+  const reportId=(await created.json())[0].id
   const opt='#ctx-picker .report-opt input'
   async function choose(selector,save){
     await pg.tap(selector)
@@ -201,14 +202,18 @@ try {
         check('synthetic private upload',upload.ok,String(upload.status))
         if(upload.ok){
           const read=h=>fetch(storage+'authenticated/'+bucket+'/'+path+'?v='+randomUUID(),{headers:h,cache:'no-store'})
-          const versions=new Set()
+          const fixtureId=randomUUID()
+          const linked=await fetch(cfg.supabaseUrl+'/rest/v1/document_files',{method:'POST',headers,body:JSON.stringify({id:fixtureId,user_id:j.user.id,document_id:reportId,kind:'original',page:0,storage_path:path,content_type:'image/png',size_bytes:png.length})})
+          check('fixture linked',linked.ok)
+          const versions=[]
           const track=r=>{
             const url=new URL(r.url())
-            if(r.request().method()!=='GET'||!url.pathname.endsWith('/'+path))return
-            const v=url.searchParams.get('v')
-            check('app requests a unique private URL',!!v&&!versions.has(v))
-            if(versions.size)check('storage confirms denial',denied({status:r.status()}),String(r.status()))
-            versions.add(v)
+            if(r.request().method()!=='GET')return
+            if(url.pathname.endsWith('/'+path))check('no direct browser download',false)
+            if(url.pathname!=='/api/medical-file')return
+            check('app uses stable protected file URL',url.href===base+'/api/medical-file?id='+fixtureId)
+            if(versions.length)check('gateway confirms denial',r.status()===404,String(r.status()))
+            versions.push(url.href)
           }
           pg.on('response',track)
           const appRead=()=>pg.evaluate(async path=>{
@@ -228,12 +233,14 @@ try {
             const del=await fetch(storage+bucket,{method:'DELETE',headers,body:JSON.stringify({prefixes:[path]})})
             const rows=await del.json()
             check('delete acknowledged',del.ok&&Array.isArray(rows)&&rows.length===1)
+            const immediate=await fetch(base+'/api/medical-file?id='+fixtureId,{headers:{authorization:headers.authorization}})
+            check('same URL immediately denied before unlink',immediate.status===404,String(immediate.status))
             const list=await fetch(storage+'list/'+bucket,{method:'POST',headers,body:JSON.stringify({prefix})})
             check('owner listing empty after deletion',list.ok&&(await list.json()).length===0)
             check('fresh owner read denied after deletion',denied(await read(headers)))
             check('app cannot reopen deleted image',await appRead()===-1)
             pg.off('response',track)
-            check('both download requests verified',versions.size===2)
+            check('both download requests verified',versions.length===2&&versions[0]===versions[1])
           }
         }
         for(const table of ['conversations','messages','documents']){

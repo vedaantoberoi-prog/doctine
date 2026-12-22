@@ -9,7 +9,7 @@ const tests={
 export function research(d,v,show,observe=()=>{}){
  const root=d.querySelector('.dc-research'),auto=d.querySelector('#dc-auto')
  // Keep investigational inference out of the live patient viewer.
- if(typeof location!=='undefined'&&!['localhost','127.0.0.1','[::1]','recovery18.doctine-staging.pages.dev'].includes(location.hostname)){
+ if(typeof location!=='undefined'&&!['localhost','127.0.0.1','[::1]','securefiles19.doctine-staging.pages.dev'].includes(location.hostname)){
   root.textContent='Research AI is disabled here. Original images remain available for review.'
   auto.disabled=true
   auto.checked=false

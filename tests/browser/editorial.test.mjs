@@ -55,6 +55,23 @@ try {
      });
      writeFileSync(out+'/page-'+name+'.jpg',Buffer.from(shot.data,'base64'));
      await session.detach();
+     if(url==='/'){
+      for(const label of ['Family','Science','Personal']){
+       await page.getByRole('button',{name:label,exact:true}).click();
+       if(await page.locator('.scene-picker [aria-pressed=true]').textContent()!==label)errors.push(label);
+       if(label==='Science'){
+        await page.locator('[data-explore]').click();
+        const c=page.locator('dialog.molecule canvas');
+        await c.waitFor();
+        const before=await c.screenshot();
+        await page.getByRole('button',{name:'Rotate right'}).click();
+        await page.getByRole('button',{name:'Zoom in'}).click();
+        const after=await c.screenshot();
+        if(before.length<1400||after.equals(before))errors.push('DNA rotation');
+        await page.keyboard.press('Escape');
+       }
+      }
+     }
      const study=page.locator('.study-switch');
      if(await study.count()){
       await study.click();

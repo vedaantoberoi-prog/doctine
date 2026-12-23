@@ -51,3 +51,40 @@
 }
 
 @media(min-width:761px){#main .horizon:has(.live-threads) .story .crumbs {max-width:calc(100% - 4rem)}}
+
+/* An optional, local molecule viewer. */
+#main .horizon .study>.study-caption {position:absolute;top:5%;left:7%;max-width:86%;font:650 .75rem/1.4 Manrope,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#355650;z-index:1;pointer-events:none}
+#main .horizon .study:has(.strand-art)>.study-caption {color:#d6efe7}
+#main .dna-entry:not([hidden]) {display:inline-flex;align-items:center;padding:.8rem 1.35rem;border:1px solid currentColor;border-radius:3rem;min-height:46px;background:none;color:inherit;font:600 .96rem/1.35 Manrope,sans-serif;cursor:pointer;margin:0 .8rem 1.5rem 0}
+#main .dna-entry:hover {background:#527d762b}
+body:has(.molecule[open]) {overflow:hidden}
+dialog.molecule {background:radial-gradient(ellipse at 58% 42%,#194547 0%,#092528 55%,#06191d);color:#fffdf3;border:none;border-radius:1.5rem;width:min(94vw,58rem);max-width:94vw;max-height:95svh;padding:clamp(1.3rem,3vw,2.75rem);margin:auto;text-align:center;overscroll-behavior:contain}
+.molecule::backdrop {background:#041015c9}
+.molecule h2 {color:inherit;font:400 clamp(2rem,4vw,3.3rem)/1.04 Newsreader,Georgia,serif;letter-spacing:-.04em;margin:1.1rem auto .55rem}
+.molecule p {color:#d2e4df;max-width:45ch;margin:auto;font:500 .88rem/1.45 Manrope,sans-serif}
+.molecule .molecule-kicker {font-size:.67rem;letter-spacing:.15em;color:#ead5aa}
+.molecule canvas {display:block;background:none;width:100%;height:clamp(245px,51svh,580px);touch-action:none;cursor:grab}
+.molecule canvas:active {cursor:grabbing}
+.molecule button {border:1px solid #ffffff65;border-radius:2rem;min-width:44px;min-height:44px;color:white;background:#ffffff0c;font:500 1.2rem Manrope,sans-serif;cursor:pointer;padding:.2rem .54rem}
+.molecule .dismiss-model {position:absolute;right:.6rem;top:.6rem;font-size:1.5rem}
+.molecule button:is(:focus-visible,:hover) {background:#ffffff26}
+.molecule :focus-visible {outline:3px solid #f0dcaa;outline-offset:2px}
+.molecule-tools:not([hidden]) {display:flex;gap:clamp(.25rem,1vw,.7rem);flex-wrap:wrap;justify-content:center}
+.molecule-tools button:last-child {font-size:.9rem}
+.molecule .molecule-credit {margin-top:1rem;font-size:.78rem}
+.molecule a {color:#eed5ac;text-underline-offset:.2em}
+@media(max-width:600px){.molecule h2 {margin-top:1.9rem}.molecule .molecule-kicker{padding-right:1.5rem}.molecule canvas{height:43svh}}
+#main .horizon .study:has(.topic-map) {display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:1rem;padding:5rem 6% 7.8rem}
+#main .horizon .study:has(.topic-map)>.emblem {width:min(100%,36rem);height:100%;max-height:50svh}
+#main .horizon .study>.topic-map {display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem;width:100%;max-height:none}
+#main .horizon .topic-map a {display:inline-flex;align-items:center;gap:.6rem;border:1px solid #89aaa1;border-radius:2rem;min-height:44px;padding:.6rem 1rem;color:#103831;background:#f3f1eb;text-decoration:none;font:600 .9rem Manrope,sans-serif}
+#main .horizon .topic-map a:is(:hover,:focus-visible) {background:#163d37;color:white}
+#main .horizon .topic-map a:focus-visible {outline:3px solid #854317;outline-offset:3px}
+#main .horizon .study:has(.topic-map) .study-caption {left:5%;width:90%;text-align:center}
+#main .horizon .study>.topic-map span {color:inherit}
+@media(max-width:760px){
+ #main .horizon .study:has(.topic-map) {gap:.4rem;padding:4rem 1rem 6rem}
+ #main .horizon .study>.topic-map {gap:.35rem}
+ #main .horizon .topic-map a {font-size:.8rem;padding:.45rem .75rem}
+ #main :is(.trust,[class*="trust-"],.medical-safety).opening .visual-story:has(.topic-map){min-height:max(27rem,54svh)}
+}

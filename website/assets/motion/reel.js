@@ -64,7 +64,7 @@
  }
  function sync(){
   cancelAnimationFrame(raf);
-  const off=still.matches||stage.classList.contains('show-study')||(home&&root.classList.contains('lab-mode'));
+  const off=still.matches||stage.classList.contains('show-study')||(home&&(root.classList.contains('lab-mode')||home.dataset.view));
   control.hidden=canvas.hidden=!!off;
   control.setAttribute('aria-label',paused?'Play background motion':'Pause background motion');
   control.classList.toggle('stopped',paused);
@@ -73,6 +73,7 @@
  control.onclick=()=>{paused=!paused;sync()};
  new IntersectionObserver(([e])=>{visible=e.isIntersecting;sync()}).observe(host);
  new MutationObserver(sync).observe(home?root:stage,{attributes:true,attributeFilter:['class']});
+ if(home)new MutationObserver(sync).observe(home,{attributes:true,attributeFilter:['data-view']});
  if(window.ResizeObserver)new ResizeObserver(resize).observe(host);
  else addEventListener('resize',resize);
  still.addEventListener('change',sync);document.addEventListener('visibilitychange',sync);

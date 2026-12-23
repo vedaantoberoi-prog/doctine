@@ -564,3 +564,75 @@ html.lab-mode #main .cinema #Home {background-color:transparent}
  #main .cinema #Home .photo {height:83%}
  #main .cinema #Home .heroText {padding-bottom:1rem}
 }
+
+/* The reader chooses the perspective. No auto-advancing copy. */
+#main .cinema #Home .scene-picker:not([hidden]) {display:flex;align-items:center;gap:clamp(1rem,2vw,2rem);margin-bottom:clamp(1.1rem,3.3vh,2.6rem);width:fit-content;border-bottom:1px solid #ffffff4d}
+#main .cinema #Home .scene-picker button {position:relative;font:600 clamp(.84rem,1.02vw,1rem)/1.2 Manrope,sans-serif;letter-spacing:.02em;color:#fffcf6;min-height:44px;padding:0 .2rem;text-shadow:0 1px 9px #2d211d}
+#main .cinema #Home .scene-picker button:after {content:"";position:absolute;bottom:-1px;inset-inline:0;height:2px;background:#ffedc5;transform:scaleX(0);transition:transform .32s}
+#main .cinema #Home .scene-picker button:is([aria-pressed=true],:hover):after {transform:scaleX(1)}
+#main .cinema #Home .scene-picker:not([hidden])+.label {display:none}
+#main .cinema #Home[data-view] {background-color:#112829}
+#main .cinema #Home[data-view] .hero-photo {background-image:url(/assets/life/hands.webp);background-position:53% center}
+#main .cinema #Home[data-view=science] .hero-photo {background-image:url(/assets/life/helix.webp);background-position:58% center}
+#main .cinema #Home[data-view]:before {background:linear-gradient(90deg,#091b20e8,#0b2329aa 36%,#10232c11 75%),linear-gradient(0deg,#081719b0,transparent 37%)}
+#main .cinema #Home[data-view] em {color:#def0df}
+#main .cinema #Home .heroText [hidden] {display:none}
+#main .cinema #Home .actions .btn {cursor:pointer}
+#main .cinema #Home .actions .text {font-size:1rem}
+#main .cinema #Home .heroText {min-height:min(30rem,60svh)}
+@media(max-width:760px) {
+ #main .cinema #Home .heroText {min-height:0}
+ #main .cinema #Home .scene-picker:not([hidden]) {margin-bottom:1.25rem;gap:1.4rem}
+ #main .cinema #Home[data-view] .hero-photo {height:66%;background-position:50% 42%}
+ #main .cinema #Home[data-view]:before {background:linear-gradient(180deg,transparent 5%,#11282940 24%,#112829eb 53%,#112829 82%)}
+ #main .cinema #Home .scene-picker button {font-size:.84rem}
+ #main .cinema #Home .actions .text {font-size:.92rem}
+}
+/* Full-bleed opening with an opaque reading header after the first scroll. */
+body:has(#Home) .site-head {position:fixed;inset:0 0 auto;transition:background-color .28s}
+.site-head.over-scene:not(:has(details[open])) {background:linear-gradient(#091718c7,transparent);border-color:transparent;backdrop-filter:none}
+.site-head.over-scene:not(:has(details[open])) :is(.brand,.signin,.nav-group summary,.menu summary,.head-doc){color:white;text-shadow:0 1px 6px #05101388}
+.site-head.over-scene:not(:has(details[open])) :is(.head-doc,.menu summary,.nav-group summary:hover){border-color:#ffffff80;background:#0b202752}
+.site-head.over-scene:not(:has(details[open])) .btn:not(.ghost) {color:#142627;background:#fcf9ed;border-color:transparent}
+.site-head.over-scene:not(:has(details[open])) :focus-visible {outline:3px solid white;outline-offset:2px}
+#main .cinema #Home {min-height:100svh;padding-top:max(7rem,12svh)}
+#main .cinema #Home .heroText {min-height:0}
+#main .cinema #Home h1 {font-size:clamp(56px,7.8vw,138px)}
+#main .cinema #Home[data-view] #sample-tip {display:none}
+#main .cinema #Doctors .listening:before {background:linear-gradient(90deg,#071e21ec,#10282abd 37%,#0b1e2226 78%),linear-gradient(0deg,#091e21c9,transparent 66%)}
+#main .cinema #Doctors .listening .inscription {color:#fffdf5;max-width:min(80vw,75rem)}
+#main .cinema #Doctors .listening :is(h2,p,.label) {color:inherit}
+#main .cinema #Doctors .listening h2 {max-width:16ch;font-size:clamp(3rem,6.2vw,7rem);line-height:1.01}
+#main .cinema #Doctors .listening em {color:#ffe8bb;font-style:italic}
+#main .cinema #Doctors .listening p {font:400 clamp(1.4rem,2vw,2.15rem)/1.28 Newsreader,Georgia,serif;max-width:32ch}
+#main .specialties {margin:1.6rem 0;border-block:1px solid #ffffff45;padding:.35rem 0}
+#main .specialties summary {cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between}
+#main .specialties summary:after {content:"+";font-size:1.35rem}
+#main .specialties[open] summary:after {content:"−"}
+#main .specialties .spec-chips {margin:.5rem 0 1rem}
+#main .rflow {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2.8rem 2rem;margin-block:3.5rem 2rem}
+#main .rflow li {display:flex;flex-direction:column;align-items:flex-start;gap:.7rem;position:relative;padding:1.85rem .7rem 0 0;border-left:0;border-top:1px solid #95afa6}
+#main .rflow li:before {top:-.85rem;left:0;color:#345951;background:var(--ivory);padding:0 .6rem 0 0}
+#main .rflow b {font:450 clamp(1.55rem,2.3vw,2.2rem)/1.1 Newsreader,Georgia,serif;letter-spacing:-.025em}
+#main .rflow li>span:last-child {font-size:1rem;max-width:31ch;line-height:1.55}
+@media(max-width:760px){
+ #main .cinema #Home {padding-top:clamp(14rem,37svh,26rem)}
+ #main .cinema #Home h1 {font-size:clamp(43px,13vw,76px)}
+ #main .cinema #Home .scene-picker:not([hidden]){margin-bottom:.9rem}
+ #main .cinema #Home .scene-picker button {text-shadow:0 1px 7px #08191a}
+ #main .cinema #Home .photo {height:77%}
+ #main .cinema #Home:before {background:linear-gradient(transparent 18%,#1c16111c 28%,#17120ee6 56%,#211c17 91%)}
+ #main .cinema #Doctors .listening .inscription {padding:8svh 6vw;max-width:100%}
+ #main .cinema #Doctors .listening:before {background:linear-gradient(0deg,#081d21fa,#071d22c7 42%,transparent 90%)}
+ #main .cinema #Doctors .listening h2 {font-size:clamp(2.8rem,11vw,4.5rem)}
+ #main .rflow {grid-template-columns:1fr;gap:1.65rem}
+ #main .rflow li {padding:0 0 0 2.8rem;gap:.44rem;border:none}
+ #main .rflow li:before {top:0;background:none}
+}
+#main .cinema #Home .actions .text {text-decoration:none}
+#main .cinema #Home .actions .text:hover {color:#ffe3ad}
+@media(max-width:760px) {
+ #main .cinema #Home .heroText {min-height:22rem}
+ #main .cinema #Home[data-view] .heroText {min-height:22rem}
+ #main .cinema #Home .scene-picker:not([hidden]) {margin-bottom:.8rem}
+}

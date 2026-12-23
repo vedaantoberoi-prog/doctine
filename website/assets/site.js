@@ -130,15 +130,30 @@ document.querySelectorAll('.visual-story').forEach(stage => {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   function reveal(open) {
     stage.classList.toggle('show-study', open);
+    delete stage.dataset.visited;
     study.inert = !open;
     study.setAttribute('aria-hidden', String(!open));
     button.setAttribute('aria-expanded', String(open));
     label.textContent = open ? 'Back to overview' : initial;
   }
   button.hidden = false;
+  const prompt = document.createElement('span');
+  prompt.className = 'study-caption';
+  prompt.textContent = document.querySelector('main .eyebrow')?.textContent || 'Doctine';
+  study.prepend(prompt);
   reveal(false);
   button.addEventListener('click', () => reveal(button.getAttribute('aria-expanded') !== 'true'));
-  button.addEventListener('keydown', e => { if (e.key === 'Escape') reveal(false); });
+  stage.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && stage.classList.contains('show-study')){reveal(false);button.focus({preventScroll:true})}
+    if(e.key==='Tab'&&!e.shiftKey&&e.target===button&&stage.classList.contains('show-study')&&stage.querySelector('.topic-map')&&!stage.dataset.visited){
+      e.preventDefault();stage.dataset.visited='yes';stage.querySelector('.topic-map a').focus({preventScroll:true});
+    }
+  });
+  stage.querySelectorAll('.topic-map a').forEach(link=>link.addEventListener('click',()=>{
+    const heading=document.getElementById(link.hash.slice(1));
+    reveal(false);
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+  }));
   // Fine pointers move the light on the photoplate. Touch scrolling stays native.
   function reset() {
     frame.style.removeProperty('--light-x');

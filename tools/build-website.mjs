@@ -22,7 +22,7 @@ import { join, relative, sep } from "node:path";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), site = join(root, "website");
 const ORIGIN = "https://doctine.com";
-const ASSETS = ["/assets/site.css", "/assets/fonts/fonts.css", "/assets/hero3d/hero3d.js", "/assets/site.js", "/assets/demos.js", "/assets/interest.js", "/assets/cinema/home.css", "/assets/cinema/home.js", "/assets/field/film.css", "/assets/motion/reel.css", "/assets/motion/reel.js"];
+const ASSETS = ["/assets/site.css", "/assets/fonts/fonts.css", "/assets/hero3d/hero3d.js", "/assets/site.js", "/assets/demos.js", "/assets/interest.js", "/assets/cinema/home.css", "/assets/cinema/home.js", "/assets/field/film.css", "/assets/motion/reel.css", "/assets/motion/reel.js", "/assets/life/explore.js"];
 const hash = (p) => createHash("sha256").update(readFileSync(join(site, p))).digest("hex").slice(0, 10);
 const v = Object.fromEntries(ASSETS.map((a) => [a, hash(a)]));
 const status = JSON.parse(readFileSync(join(site, "status.json"), "utf8"));

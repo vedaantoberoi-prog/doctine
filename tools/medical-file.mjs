@@ -19,7 +19,9 @@ export async function medicalFile(req,env,preview=false,send=fetch){
  if(!uuid.test(id)||url.searchParams.size!==1)return stop(404)
  const base=preview?project:env.SUPABASE_URL
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base))return stop(503)
- const opts={redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)}
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),20000)
+ const opts={redirect:'manual',signal:controller.signal}
  try{
   let apikey=env.SUPABASE_URL===base?env.SUPABASE_ANON_KEY:null
   if(!apikey&&preview){
@@ -43,5 +45,5 @@ export async function medicalFile(req,env,preview=false,send=fetch){
   const type=obj.headers.get('content-type')?.split(';')[0]
   if(!['image/png','image/jpeg','image/webp','application/pdf'].includes(type))return stop(415)
   return new Response(obj.body,{headers:{...headers,'content-type':type,'content-disposition':'attachment'}})
- }catch{return stop(503)}
+ }catch{return stop(503)}finally{clearTimeout(timeout)}
 }

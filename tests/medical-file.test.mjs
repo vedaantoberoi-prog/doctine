@@ -9,7 +9,7 @@ const reads=[]
 const send=async (address,opts)=>{
  const u=new URL(address)
  assert.equal(opts.headers.authorization,'Bearer test')
- assert.equal(opts.redirect,'error')
+ assert.equal(opts.redirect,'manual')
  if(u.pathname==='/auth/v1/user')return Response.json({id:owner})
  if(u.pathname==='/rest/v1/document_files'){
   assert.equal(u.searchParams.get('user_id'),'eq.'+owner)

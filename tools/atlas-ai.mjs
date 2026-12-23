@@ -28,9 +28,9 @@ async function memoryGrant(request,env,config){
     let apikey=env.SUPABASE_URL===project?env.SUPABASE_ANON_KEY:null
     if(!apikey){
       if(config)return 503
-      const config=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'manual',signal:controller.signal})
-      if(!config.ok)return 503
-      const cfg=await config.json()
+      const publicConfig=await fetch('https://doctine-staging.pages.dev/api/config',{redirect:'manual',signal:controller.signal})
+      if(!publicConfig.ok)return 503
+      const cfg=await publicConfig.json()
       if(cfg.environment!=='staging'||cfg.supabaseUrl!==project||!cfg.supabaseAnonKey)return 503
       apikey=cfg.supabaseAnonKey
     }

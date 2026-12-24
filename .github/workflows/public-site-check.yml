@@ -20,8 +20,7 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
           opts=()
           if [[ "${{ matrix.profile }}" == desktop ]]; then opts+=(--preset=desktop); fi
-          node node_modules/lighthouse/cli/index.js https://5ce7f9b7.doctine-website.pages.dev/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
-          node -e "const a=require('./live.report.json').audits;for(let id of ['mainthread-work-breakdown','long-tasks','bootup-time'])console.log('QA',id,JSON.stringify(a[id]?.details?.items?.slice(0,5)).slice(0,550))"
+          node node_modules/lighthouse/cli/index.js https://doctine.com/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
           node -e "const r=require('./live.report.json');for(const [k,c] of Object.entries(r.categories))console.log('QA', k,c.score);for(const [k,a] of Object.entries(r.audits))if(a.score<1&&a.score!==null||['first-contentful-paint','largest-contentful-paint','speed-index','cumulative-layout-shift','total-blocking-time'].includes(k))console.log('QA',k,a.score,a.displayValue||'',a.details?.items?.[0]?.node?.selector||'')"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -58,7 +57,7 @@ jobs:
           const p=await ctx.newPage()
           p.setDefaultTimeout(8000)
           try{
-          let r=await p.goto('https://5ce7f9b7.doctine-website.pages.dev/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          let r=await p.goto('https://doctine.com/'+path,{waitUntil:'domcontentloaded',timeout:30000})
           if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
           let el=p.locator('video').first()
           let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
@@ -83,18 +82,35 @@ jobs:
           if(await nav.locator('details[open]').count())throw Error('reset')
           if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow')
           if(!started||!loop)fail++
+          const clicked=await groups.nth(0).locator('a').nth(3).getAttribute('href')
+          if(clicked!=='/platform/timeline/')throw Error('timeline path '+clicked)
+          if([0,6].includes(i)){
+           await groups.first().locator('summary').tap()
+           await groups.first().locator('a').nth(3).tap()
+           await p.waitForURL('**/platform/timeline/')
+           await p.locator('details.menu>summary').tap()
+           if(await p.locator('.phone-group[open]').count()!==0)throw Error('navigation reset')
+          }
           console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
           }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
           }
-          for(const idx of [0,6,26])await test(urls[idx],idx)
-          const page=await ctx.newPage()
-          await page.addInitScript(()=>{HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));Object.defineProperty(HTMLMediaElement.prototype,'autoplay',{set(){this.removeAttribute('autoplay')}})})
-          await page.goto('https://5ce7f9b7.doctine-website.pages.dev/')
-          await page.waitForSelector('.sunrise img.loop-copy',{timeout:10000})
-          console.log('PROBE blocked',await page.locator('.sunrise img.loop-copy').evaluate(x=>[x.naturalWidth,x.src]))
-          await page.emulateMedia({reducedMotion:'reduce'})
-          await page.waitForSelector('img.loop-copy',{state:'detached',timeout:4000})
-          console.log('PROBE reduced motion ok')
+          for(let i=0;i<urls.length;i+=3)await Promise.all(urls.slice(i,i+3).map((url,j)=>test(url,i+j)))
+          {
+           const p=await ctx.newPage()
+           await p.goto('https://doctine.com/',{waitUntil:'domcontentloaded'})
+           for(const key of ['b','a']){
+            let v=p.locator('[data-movie-id="'+key+'"] video')
+            await v.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}))
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime>.1&&!v.paused&&v.muted&&v.loop},key,{timeout:12000})
+            await v.evaluate(x=>x.currentTime=x.duration-.4)
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime<1&&!v.paused},key)
+            console.log('PROBE additional film',key,'ok')
+           }
+           await p.emulateMedia({reducedMotion:'reduce'})
+           await p.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.paused))
+           console.log('PROBE reduce motion ok')
+           await p.close()
+          }
           await browser.close()
           if(fail)process.exitCode=1
           })()

@@ -5,26 +5,65 @@ on:
 permissions:
   contents: read
 jobs:
-  lighthouse:
+  mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, chromium]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    strategy:
-      matrix:
-        profile: [mobile, desktop]
     steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Inspect live homepage
+      - name: Verify public pages on iPhone-sized touch screens
+        env:
+          ENGINE: ${{ matrix.engine }}
         run: |
-          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
-          opts=()
-          if [[ "${{ matrix.profile }}" == desktop ]]; then opts+=(--preset=desktop); fi
-          node node_modules/lighthouse/cli/index.js https://doctine.com/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
-          node -e "const r=require('./live.report.json');for(const [k,c] of Object.entries(r.categories))console.log('QA', k,c.score);for(const [k,a] of Object.entries(r.audits))if(a.score<1&&a.score!==null||['first-contentful-paint','largest-contentful-paint','speed-index','cumulative-layout-shift','total-blocking-time'].includes(k))console.log('QA',k,a.score,a.displayValue||'',a.details?.items?.[0]?.node?.selector||'')"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lighthouse-${{ matrix.profile }}
-          path: live.report.*
-          retention-days: 14
+          npm install --no-fund --no-audit --ignore-scripts playwright@1.56.1
+          if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
+          node <<'JS'
+          const {webkit,chromium,devices}=require('playwright')
+          const urls=["","about/","about/vision/","ai/","care/consultations/","care/find-a-doctor/","connected-care/","contact/","doctors/","doctors/join/","doctors/verification/","family-health/","genomics/","genomics/genetics-and-health/","genomics/pharmacogenomics/","insights/","insights/where-did-that-number-come-from/","institutions/","medical-safety/","personal-health-record/","platform/","platform/connected-health/","platform/doctor-intelligence/","platform/knowledge/","platform/medicines/","platform/records/","platform/timeline/","preventive-health/","privacy/","research/","research/cardiometabolic/","research/collaborate/","research/health-models/","research/longitudinal/","research/methodology/","research/multimodal/","terms/","trust/","trust/ai-transparency/","trust/clinical-governance/","trust/data-and-consent/","trust/security/","doctine-missing-page-check/"]
+          ;(async()=>{
+          const engine=process.env.ENGINE
+          let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
+          const ctx=await browser.newContext({...devices['iPhone 13'],reducedMotion:'no-preference'})
+          let fail=0
+          async function test(path,i){
+          const p=await ctx.newPage()
+          p.setDefaultTimeout(8000)
+          try{
+          let r=await p.goto('https://doctine.com/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
+          let el=p.locator('video').first()
+          let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
+          async function playing(){
+           try{await p.waitForFunction(()=>{let v=document.querySelector('video');return v&&!v.paused&&v.currentTime>.15&&v.muted&&v.loop&&v.playsInline&&+getComputedStyle(v).opacity>.5},null,{timeout:8500});return true}catch{return false}
+          }
+          let started=await playing(),loop=false
+          if(started){
+           if(![0,6,26].includes(i))await el.evaluate(v=>{if(v.duration>.5)v.currentTime=v.duration-.35})
+           loop=await el.evaluate(v=>new Promise(resolve=>{let t=v.currentTime,n=setInterval(()=>{if(v.currentTime+.05<t&&!v.paused){clearInterval(n);resolve(true)}t=v.currentTime},45);setTimeout(()=>{clearInterval(n);resolve(false)},Math.min(26000,2000+1000*v.duration))}))
+          }
+          let info=await snap()
+          const b=p.locator(i?'details.menu>summary':'#hamb'),nav=p.locator(i?'details.menu .panel':'#menu'),groups=nav.locator(':scope > details')
+          await b.tap()
+          if(!(await nav.isVisible())||await groups.count()!==4||await nav.locator('details[open]').count())throw Error('initial menu')
+          for(let j=0;j<4;j++){
+           const g=groups.nth(j);await g.locator('summary').tap()
+           await p.waitForFunction(()=>document.querySelectorAll('details.menu .panel details[open],#menu details[open]').length===1)
+           if(!await g.locator('a').first().isVisible()||await g.locator('a').count()!==[7,4,7,6][j])throw Error('group '+j)
+          }
+          await b.tap();await b.tap()
+          if(await nav.locator('details[open]').count())throw Error('reset')
+          if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow')
+          if(!started||!loop)fail++
+          console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
+          }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
+          }
+          for(let i=0;i<urls.length;i+=3)await Promise.all(urls.slice(i,i+3).map((url,j)=>test(url,i+j)))
+          await browser.close()
+          if(fail)process.exitCode=1
+          })()
+          JS

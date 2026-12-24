@@ -1,0 +1,30 @@
+name: Public website checks
+on:
+  push:
+    branches: [qa/doctine-live-mobile-5ac6606a]
+permissions:
+  contents: read
+jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        profile: [mobile, desktop]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Inspect live homepage
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
+          opts=()
+          if [[ "${{ matrix.profile }}" == desktop ]]; then opts+=(--preset=desktop); fi
+          node node_modules/lighthouse/cli/index.js https://doctine.com/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
+          node -e "const r=require('./live.report.json');for(const [k,c] of Object.entries(r.categories))console.log('QA', k,c.score);for(const [k,a] of Object.entries(r.audits))if(a.score<1&&a.score!==null||['first-contentful-paint','largest-contentful-paint','speed-index','cumulative-layout-shift','total-blocking-time'].includes(k))console.log('QA',k,a.score,a.displayValue||'',a.details?.items?.[0]?.node?.selector||'')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-${{ matrix.profile }}
+          path: live.report.*
+          retention-days: 14

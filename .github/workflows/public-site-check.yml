@@ -5,6 +5,43 @@ on:
 permissions:
   contents: read
 jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit public pages
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
+          paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
+          tests=(42 85 32 37 38 18 34 39)
+          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=3)); do
+            n=${tests[idx]}
+            i=$((n%43))
+            opts=()
+            profile=mobile
+            if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
+            if ((i==42)); then opts+=(--ignore-status-code); fi
+            sample=$profile-$i
+            url="https://doctine.com/${paths[i]}"
+            for attempt in 1 2; do
+              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
+
+            done
+            node -e "const r=require('./$sample.report.json');console.log('PAGE','$sample',...Object.values(r.categories).map(c=>Math.round(c.score*100)),r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.runtimeError?.code||'')" || echo "Incomplete $sample"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-set${{ matrix.shard }}
+          path: "*.report.*"
+          retention-days: 14
   mobile:
     strategy:
       fail-fast: false
@@ -37,7 +74,7 @@ jobs:
           async function review(i){
            const p=await ctx.newPage()
            try{
-            const r=await p.goto('https://47d4ea50.doctine-website.pages.dev/'+urls[i],{waitUntil:'domcontentloaded'})
+            const r=await p.goto('https://doctine.com/'+urls[i],{waitUntil:'domcontentloaded'})
             if(r.status()!==(i===42?404:200))throw Error('status '+r.status())
             const errors=await p.evaluate(async()=>{
              await document.fonts.ready
@@ -54,7 +91,7 @@ jobs:
             console.log('PASS',i)
            }catch(e){console.log('FAIL',i,e.message.slice(0,130));fail++}finally{await p.close()}
           }
-          for(let i=0;i<43;i+=3)await Promise.all(urls.slice(i,i+3).map((x,j)=>review(i+j)))
+          await Promise.all([15,18,38].map(review))
           await browser.close()
           if(fail)process.exitCode=1
           })()

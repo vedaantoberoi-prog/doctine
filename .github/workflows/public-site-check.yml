@@ -5,41 +5,92 @@ on:
 permissions:
   contents: read
 jobs:
-  lighthouse:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+  mobile:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0,1,2]
+        engine: [webkit, chromium]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Audit public pages
+      - name: Verify public pages on iPhone-sized touch screens
+        env:
+          ENGINE: ${{ matrix.engine }}
         run: |
-          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
-          paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
-          tests=(1 2 3 4 5 11 42 42 11 5 4 3 2 1)
-          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=3)); do
-            n=${tests[idx]}
-            i=$((n%43))
-            opts=()
-            profile=mobile
-            if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
-            if ((i==42)); then opts+=(--ignore-status-code); fi
-            sample=$profile-$i-$idx
-            url="https://doctine.com/${paths[i]}"
-            if ((idx%2==0)); then url="https://ecbc59c3.doctine-website.pages.dev/${paths[i]}"; sample=preview-$sample; fi
-            for attempt in 1 2; do
-              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
-
-            done
-            node -e "const r=require('./$sample.report.json');console.log('PAGE','$sample',...Object.values(r.categories).map(c=>Math.round(c.score*100)),r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.runtimeError?.code||'')" || echo "Incomplete $sample"
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lighthouse-set${{ matrix.shard }}
-          path: "*.report.*"
-          retention-days: 14
+          npm install --no-fund --no-audit --ignore-scripts playwright@1.56.1
+          if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
+          node <<'JS'
+          const {webkit,chromium,devices}=require('playwright')
+          const urls=["","about/","about/vision/","ai/","care/consultations/","care/find-a-doctor/","connected-care/","contact/","doctors/","doctors/join/","doctors/verification/","family-health/","genomics/","genomics/genetics-and-health/","genomics/pharmacogenomics/","insights/","insights/where-did-that-number-come-from/","institutions/","medical-safety/","personal-health-record/","platform/","platform/connected-health/","platform/doctor-intelligence/","platform/knowledge/","platform/medicines/","platform/records/","platform/timeline/","preventive-health/","privacy/","research/","research/cardiometabolic/","research/collaborate/","research/health-models/","research/longitudinal/","research/methodology/","research/multimodal/","terms/","trust/","trust/ai-transparency/","trust/clinical-governance/","trust/data-and-consent/","trust/security/","doctine-missing-page-check/"]
+          ;(async()=>{
+          const engine=process.env.ENGINE
+          let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
+          const ctx=await browser.newContext({...devices['iPhone 13'],reducedMotion:'no-preference'})
+          let fail=0
+          async function test(path,i){
+          const p=await ctx.newPage()
+          p.setDefaultTimeout(8000)
+          try{
+          let r=await p.goto('https://9e1d3fd9.doctine-website.pages.dev/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
+          let el=p.locator('video').first()
+          let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
+          async function playing(){
+           try{await p.waitForFunction(()=>{let v=document.querySelector('video');return v&&!v.paused&&v.currentTime>.15&&v.muted&&v.loop&&v.playsInline&&+getComputedStyle(v).opacity>.5},null,{timeout:8500});return true}catch{return false}
+          }
+          let started=await playing(),loop=false
+          if(started){
+           if(![0,6,26].includes(i))await el.evaluate(v=>{if(v.duration>.5)v.currentTime=v.duration-.35})
+           loop=await el.evaluate(v=>new Promise(resolve=>{let t=v.currentTime,n=setInterval(()=>{if(v.currentTime+.05<t&&!v.paused){clearInterval(n);resolve(true)}t=v.currentTime},45);setTimeout(()=>{clearInterval(n);resolve(false)},Math.min(26000,2000+1000*v.duration))}))
+          }
+          let info=await snap()
+          const match=await el.evaluate(v=>v.poster===v.closest('[data-movie-id]').querySelector('picture img').currentSrc)
+          if(!match)throw Error('poster mismatch')
+          const b=p.locator(i?'details.menu>summary':'#hamb'),nav=p.locator(i?'details.menu .panel':'#menu'),groups=nav.locator(':scope > details')
+          await b.tap()
+          if(!(await nav.isVisible())||await groups.count()!==4||await nav.locator('details[open]').count())throw Error('initial menu')
+          for(let j=0;j<4;j++){
+           const g=groups.nth(j);await g.locator('summary').tap()
+           await p.waitForFunction(()=>document.querySelectorAll('details.menu .panel details[open],#menu details[open]').length===1)
+           if(!await g.locator('a').first().isVisible()||await g.locator('a').count()!==[7,4,7,6][j])throw Error('group '+j)
+          }
+          await b.tap();await b.tap()
+          if(await nav.locator('details[open]').count())throw Error('reset')
+          if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow')
+          if(!started||!loop)fail++
+          const clicked=await groups.nth(0).locator('a').nth(3).getAttribute('href')
+          if(clicked!=='/platform/timeline/')throw Error('timeline path '+clicked)
+          if([0,6].includes(i)){
+           await groups.first().locator('summary').tap()
+           await groups.first().locator('a').nth(3).tap()
+           await p.waitForURL('**/platform/timeline/')
+           await p.locator('details.menu>summary').tap()
+           if(await p.locator('.phone-group[open]').count()!==0)throw Error('navigation reset')
+          }
+          console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
+          }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
+          }
+          for(const row of [[0,6,26],[1,11,42]])await Promise.all(row.map(i=>test(urls[i],i)))
+          {
+           const p=await ctx.newPage()
+           await p.goto('https://9e1d3fd9.doctine-website.pages.dev/',{waitUntil:'domcontentloaded'})
+           for(const key of ['b','a']){
+            let v=p.locator('[data-movie-id="'+key+'"] video')
+            await v.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}))
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime>.1&&!v.paused&&v.muted&&v.loop},key,{timeout:12000})
+            await v.evaluate(x=>x.currentTime=x.duration-.4)
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime<1&&!v.paused},key)
+            console.log('PROBE additional film',key,'ok')
+           }
+           await p.emulateMedia({reducedMotion:'reduce'})
+           await p.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.paused))
+           console.log('PROBE reduce motion ok')
+           await p.close()
+          }
+          await browser.close()
+          if(fail)process.exitCode=1
+          })()
+          JS

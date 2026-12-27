@@ -5,6 +5,43 @@ on:
 permissions:
   contents: read
 jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit public pages
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
+          paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
+          tests=(43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42)
+          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=8)); do
+            n=${tests[idx]}
+            i=$((n%43))
+            opts=()
+            profile=mobile
+            if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
+            if ((i==42)); then opts+=(--ignore-status-code); fi
+            sample=$profile-$i
+            url="https://doctine.com/${paths[i]}"
+            for attempt in 1 2; do
+              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
+
+            done
+            node -e "const r=require('./$sample.report.json');console.log('PAGE','$sample',...Object.values(r.categories).map(c=>Math.round(c.score*100)),r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.runtimeError?.code||'')" || echo "Incomplete $sample"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-set${{ matrix.shard }}
+          path: "*.report.*"
+          retention-days: 14
   mobile:
     strategy:
       fail-fast: false
@@ -34,7 +71,7 @@ jobs:
           const p=await ctx.newPage()
           p.setDefaultTimeout(8000)
           try{
-          let r=await p.goto('https://9e1d3fd9.doctine-website.pages.dev/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          let r=await p.goto('https://doctine.com/'+path,{waitUntil:'domcontentloaded',timeout:30000})
           if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
           let el=p.locator('video').first()
           let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
@@ -47,8 +84,7 @@ jobs:
            loop=await el.evaluate(v=>new Promise(resolve=>{let t=v.currentTime,n=setInterval(()=>{if(v.currentTime+.05<t&&!v.paused){clearInterval(n);resolve(true)}t=v.currentTime},45);setTimeout(()=>{clearInterval(n);resolve(false)},Math.min(26000,2000+1000*v.duration))}))
           }
           let info=await snap()
-          const match=await el.evaluate(v=>v.poster===v.closest('[data-movie-id]').querySelector('picture img').currentSrc)
-          if(!match)throw Error('poster mismatch')
+          if(!await el.evaluate(v=>v.poster===v.closest('[data-movie-id]').querySelector('picture img').currentSrc))throw Error('poster mismatch')
           const b=p.locator(i?'details.menu>summary':'#hamb'),nav=p.locator(i?'details.menu .panel':'#menu'),groups=nav.locator(':scope > details')
           await b.tap()
           if(!(await nav.isVisible())||await groups.count()!==4||await nav.locator('details[open]').count())throw Error('initial menu')
@@ -73,10 +109,16 @@ jobs:
           console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
           }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
           }
-          for(const row of [[0,6,26],[1,11,42]])await Promise.all(row.map(i=>test(urls[i],i)))
+          for(let i=0;i<urls.length;i+=3)await Promise.all(urls.slice(i,i+3).map((url,j)=>test(url,i+j)))
           {
            const p=await ctx.newPage()
-           await p.goto('https://9e1d3fd9.doctine-website.pages.dev/',{waitUntil:'domcontentloaded'})
+           await p.goto('https://doctine.com/',{waitUntil:'domcontentloaded'})
+           for(let i=1;i<=4;i++){
+            await p.locator('#next').tap({timeout:8000})
+            await p.waitForFunction(i=>document.querySelectorAll('.take')[i%4].classList.contains('active'),i)
+            await p.locator('.take.active img').evaluate(x=>x.decode())
+           }
+           console.log('PROBE report slides ok')
            for(const key of ['b','a']){
             let v=p.locator('[data-movie-id="'+key+'"] video')
             await v.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}))

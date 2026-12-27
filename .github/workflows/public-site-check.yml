@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0]
+        shard: [0,1]
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -20,8 +20,8 @@ jobs:
         run: |
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
           paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
-          tests=(42 85)
-          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=1)); do
+          tests=(1 5 11 16 22 29 37 42 44 59 65 85)
+          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=2)); do
             n=${tests[idx]}
             i=$((n%43))
             opts=()
@@ -29,7 +29,7 @@ jobs:
             if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
             if ((i==42)); then opts+=(--ignore-status-code); fi
             sample=$profile-$i
-            url="https://doctine.com/${paths[i]}"
+            url="https://ecbc59c3.doctine-website.pages.dev/${paths[i]}"
             for attempt in 1 2; do
               node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
 
@@ -42,3 +42,55 @@ jobs:
           name: lighthouse-set${{ matrix.shard }}
           path: "*.report.*"
           retention-days: 14
+  mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium]
+        width: [390,1440]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify public pages on iPhone-sized touch screens
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          npm install --no-fund --no-audit --ignore-scripts playwright@1.56.1
+          if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
+          node <<'JS'
+          const {webkit,chromium,devices}=require('playwright')
+          const urls=["","about/","about/vision/","ai/","care/consultations/","care/find-a-doctor/","connected-care/","contact/","doctors/","doctors/join/","doctors/verification/","family-health/","genomics/","genomics/genetics-and-health/","genomics/pharmacogenomics/","insights/","insights/where-did-that-number-come-from/","institutions/","medical-safety/","personal-health-record/","platform/","platform/connected-health/","platform/doctor-intelligence/","platform/knowledge/","platform/medicines/","platform/records/","platform/timeline/","preventive-health/","privacy/","research/","research/cardiometabolic/","research/collaborate/","research/health-models/","research/longitudinal/","research/methodology/","research/multimodal/","terms/","trust/","trust/ai-transparency/","trust/clinical-governance/","trust/data-and-consent/","trust/security/","doctine-missing-page-check/"]
+          ;(async()=>{
+          const engine=process.env.ENGINE
+          let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
+          const width=${{ matrix.width }}
+          const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'})
+          let fail=0
+          async function capture(url){
+            const p=await ctx.newPage()
+            try{
+             await p.goto(url,{waitUntil:'load'})
+             await p.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(x=>x.getBoundingClientRect().top<innerHeight).map(x=>x.decode().catch(()=>{})))})
+             const frame=await p.screenshot({animations:'disabled'})
+             const layout=await p.evaluate(()=>[...document.querySelectorAll('main h1,main h2,main p,main section,footer')].map(x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return [r.x,r.y,r.width,r.height,s.color,s.font,s.backgroundColor]}))
+             if(width===390){
+              await p.locator('details.menu>summary').tap()
+              await p.locator('details.menu .panel details summary').first().tap()
+              await p.waitForTimeout(260)
+             }
+             return [frame,JSON.stringify(layout),width===390?await p.screenshot({animations:'disabled'}):frame]
+            }finally{await p.close()}
+          }
+          for(let i=1;i<43;i++){
+           const [a,b]=await Promise.all(['https://doctine.com/','https://ecbc59c3.doctine-website.pages.dev/'].map(base=>capture(base+urls[i])))
+           const checks=[a[0].equals(b[0]),a[1]===b[1],a[2].equals(b[2])]
+           console.log('COMPARE',i,...checks)
+           if(!checks.every(Boolean))fail++
+          }
+          await browser.close()
+          if(fail)process.exitCode=1
+          })()
+          JS

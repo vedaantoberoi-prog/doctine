@@ -5,6 +5,29 @@ on:
 permissions:
   contents: read
 jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        profile: [mobile, mobile2, mobile3, desktop]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Inspect live homepage
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
+          opts=()
+          if [[ "${{ matrix.profile }}" == desktop ]]; then opts+=(--preset=desktop); fi
+          node node_modules/lighthouse/cli/index.js https://doctine.com/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
+          node -e "const r=require('./live.report.json');for(const [k,c] of Object.entries(r.categories))console.log('QA', k,c.score);for(const [k,a] of Object.entries(r.audits))if(a.score<1&&a.score!==null||['first-contentful-paint','largest-contentful-paint','speed-index','cumulative-layout-shift','total-blocking-time'].includes(k))console.log('QA',k,a.score,a.displayValue||'',a.details?.items?.[0]?.node?.selector||'')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-${{ matrix.profile }}
+          path: live.report.*
+          retention-days: 14
   mobile:
     strategy:
       fail-fast: false
@@ -24,29 +47,77 @@ jobs:
           if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
           node <<'JS'
           const {webkit,chromium,devices}=require('playwright')
-
+          const urls=["","about/","about/vision/","ai/","care/consultations/","care/find-a-doctor/","connected-care/","contact/","doctors/","doctors/join/","doctors/verification/","family-health/","genomics/","genomics/genetics-and-health/","genomics/pharmacogenomics/","insights/","insights/where-did-that-number-come-from/","institutions/","medical-safety/","personal-health-record/","platform/","platform/connected-health/","platform/doctor-intelligence/","platform/knowledge/","platform/medicines/","platform/records/","platform/timeline/","preventive-health/","privacy/","research/","research/cardiometabolic/","research/collaborate/","research/health-models/","research/longitudinal/","research/methodology/","research/multimodal/","terms/","trust/","trust/ai-transparency/","trust/clinical-governance/","trust/data-and-consent/","trust/security/","doctine-missing-page-check/"]
           ;(async()=>{
           const engine=process.env.ENGINE
           let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
-          for(const [width,height] of [[375,812],[390,844],[430,932],[1440,900]]){
-           const shots=[]
-           for(const site of ['https://doctine.com/','https://9700f5f9.doctine-website.pages.dev/']){
-            const p=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'})
-            await p.goto(site)
-            await p.evaluate(async()=>{await document.fonts.ready; await Promise.all([...document.querySelectorAll('#Home img')].map(x=>x.decode()))})
-            await p.waitForTimeout(500)
-            shots.push(await p.screenshot({animations:'disabled'}))
-            if(site.includes('pages.dev')){
-             for(let i=1;i<=4;i++){
-              await p.locator('#next').click({timeout:6000})
-              await p.waitForFunction(i=>document.querySelectorAll('.take')[i%4].classList.contains('active'),i)
-              await p.locator('.take.active img,img.take.active').first().evaluate(x=>x.decode(),{},{timeout:5000})
-             }
-            }
-            await p.close()
+          const ctx=await browser.newContext({...devices['iPhone 13'],reducedMotion:'no-preference'})
+          let fail=0
+          async function test(path,i){
+          const p=await ctx.newPage()
+          p.setDefaultTimeout(8000)
+          try{
+          let r=await p.goto('https://doctine.com/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
+          let el=p.locator('video').first()
+          let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
+          async function playing(){
+           try{await p.waitForFunction(()=>{let v=document.querySelector('video');return v&&!v.paused&&v.currentTime>.15&&v.muted&&v.loop&&v.playsInline&&+getComputedStyle(v).opacity>.5},null,{timeout:8500});return true}catch{return false}
+          }
+          let started=await playing(),loop=false
+          if(started){
+           if(![0,6,26].includes(i))await el.evaluate(v=>{if(v.duration>.5)v.currentTime=v.duration-.35})
+           loop=await el.evaluate(v=>new Promise(resolve=>{let t=v.currentTime,n=setInterval(()=>{if(v.currentTime+.05<t&&!v.paused){clearInterval(n);resolve(true)}t=v.currentTime},45);setTimeout(()=>{clearInterval(n);resolve(false)},Math.min(26000,2000+1000*v.duration))}))
+          }
+          let info=await snap()
+          const b=p.locator(i?'details.menu>summary':'#hamb'),nav=p.locator(i?'details.menu .panel':'#menu'),groups=nav.locator(':scope > details')
+          await b.tap()
+          if(!(await nav.isVisible())||await groups.count()!==4||await nav.locator('details[open]').count())throw Error('initial menu')
+          for(let j=0;j<4;j++){
+           const g=groups.nth(j);await g.locator('summary').tap()
+           await p.waitForFunction(()=>document.querySelectorAll('details.menu .panel details[open],#menu details[open]').length===1)
+           if(!await g.locator('a').first().isVisible()||await g.locator('a').count()!==[7,4,7,6][j])throw Error('group '+j)
+          }
+          await b.tap();await b.tap()
+          if(await nav.locator('details[open]').count())throw Error('reset')
+          if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow')
+          if(!started||!loop)fail++
+          const clicked=await groups.nth(0).locator('a').nth(3).getAttribute('href')
+          if(clicked!=='/platform/timeline/')throw Error('timeline path '+clicked)
+          if([0,6].includes(i)){
+           await groups.first().locator('summary').tap()
+           await groups.first().locator('a').nth(3).tap()
+           await p.waitForURL('**/platform/timeline/')
+           await p.locator('details.menu>summary').tap()
+           if(await p.locator('.phone-group[open]').count()!==0)throw Error('navigation reset')
+          }
+          console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
+          }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
+          }
+          for(let i=0;i<urls.length;i+=3)await Promise.all(urls.slice(i,i+3).map((url,j)=>test(url,i+j)))
+          {
+           const p=await ctx.newPage()
+           await p.goto('https://doctine.com/',{waitUntil:'domcontentloaded'})
+           for(let i=1;i<=4;i++){
+            await p.locator('#next').tap({timeout:8000})
+            await p.waitForFunction(i=>document.querySelectorAll('.take')[i%4].classList.contains('active'),i)
+            await p.locator('.take.active img').evaluate(x=>x.decode())
            }
-           console.log('LAYOUT',width,shots[0].equals(shots[1]),shots.map(x=>x.length))
+           console.log('PROBE report slides ok')
+           for(const key of ['b','a']){
+            let v=p.locator('[data-movie-id="'+key+'"] video')
+            await v.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}))
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime>.1&&!v.paused&&v.muted&&v.loop},key,{timeout:12000})
+            await v.evaluate(x=>x.currentTime=x.duration-.4)
+            await p.waitForFunction(key=>{const v=document.querySelector('[data-movie-id="'+key+'"] video');return v.currentTime<1&&!v.paused},key)
+            console.log('PROBE additional film',key,'ok')
+           }
+           await p.emulateMedia({reducedMotion:'reduce'})
+           await p.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.paused))
+           console.log('PROBE reduce motion ok')
+           await p.close()
           }
           await browser.close()
+          if(fail)process.exitCode=1
           })()
           JS

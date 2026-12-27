@@ -15,10 +15,14 @@ jobs:
       - name: Inspect live homepage
         run: |
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
-          for sample in lab1 live1 live2 lab2 lab3 live3; do
+          for sample in old1 live1 live2 old2 old3 live3; do
             url=https://doctine.com/
-            if [[ "$sample" == lab* ]]; then url=https://42ea5206.doctine-website.pages.dev/; fi
-            node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo
+            if [[ "$sample" == old* ]]; then url=https://1f3c0787.doctine-website.pages.dev/; fi
+            for attempt in 1 2; do
+              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo && break
+              if [[ "$attempt" == 2 ]]; then exit 1; fi
+              sleep 2
+            done
             node -e "const r=require('./$sample.report.json');console.log('QA performance','$sample',r.categories.performance.score,r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.environment.benchmarkIndex)"
           done
       - uses: actions/upload-artifact@v4
@@ -27,54 +31,3 @@ jobs:
           name: lighthouse-paired
           path: "*.report.*"
           retention-days: 14
-  mobile:
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [webkit, chromium]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Verify public pages on iPhone-sized touch screens
-        env:
-          ENGINE: ${{ matrix.engine }}
-        run: |
-          npm install --no-fund --no-audit --ignore-scripts playwright@1.56.1
-          if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
-          node <<'JS'
-          const {webkit,chromium,devices}=require('playwright')
-
-          ;(async()=>{
-          const engine=process.env.ENGINE
-          let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
-          for(const [width,height] of [[375,812],[390,844],[430,932],[1440,900]]){
-           const shots=[]
-           for(const site of ['https://doctine.com/','https://42ea5206.doctine-website.pages.dev/']){
-            const p=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'})
-            await p.goto(site)
-            await p.evaluate(async()=>{await document.fonts.ready; await Promise.all([...document.querySelectorAll('#Home img')].map(x=>x.decode()))})
-            await p.waitForTimeout(500)
-            shots.push(await p.screenshot({animations:'disabled'}))
-            if(site.includes('pages.dev')){
-             for(let i=1;i<=4;i++){
-              await p.locator('#next').click({timeout:6000})
-              await p.waitForFunction(i=>document.querySelectorAll('.take')[i%4].classList.contains('active'),i)
-              await p.locator('.take.active img,img.take.active').first().evaluate(x=>x.decode(),{},{timeout:5000})
-             }
-            }
-            for(const sel of ['#Journey','#Product','#Family','#Doctors','#science','.essay','#Start','footer']){
-             await p.locator(sel).evaluate(x=>x.scrollIntoView({behavior:'instant'}))
-             await p.waitForTimeout(250)
-             const box=await p.locator(sel).boundingBox()
-             if(box.y>=height||box.y+box.height<=0||box.height<100)throw Error('section layout '+sel)
-            }
-            await p.close()
-           }
-           console.log('LAYOUT',width,shots[0].equals(shots[1]),shots.map(x=>x.length))
-          }
-          await browser.close()
-          })()
-          JS

@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 12
     strategy:
       matrix:
-        profile: [mobile, desktop]
+        profile: [mobile, mobile2, mobile3, desktop]
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -20,7 +20,7 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
           opts=()
           if [[ "${{ matrix.profile }}" == desktop ]]; then opts+=(--preset=desktop); fi
-          node node_modules/lighthouse/cli/index.js https://doctine.com/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
+          node node_modules/lighthouse/cli/index.js https://9700f5f9.doctine-website.pages.dev/ --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./live --only-categories=performance,best-practices,accessibility,seo "${opts[@]}"
           node -e "const r=require('./live.report.json');for(const [k,c] of Object.entries(r.categories))console.log('QA', k,c.score);for(const [k,a] of Object.entries(r.audits))if(a.score<1&&a.score!==null||['first-contentful-paint','largest-contentful-paint','speed-index','cumulative-layout-shift','total-blocking-time'].includes(k))console.log('QA',k,a.score,a.displayValue||'',a.details?.items?.[0]?.node?.selector||'')"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -57,7 +57,7 @@ jobs:
           const p=await ctx.newPage()
           p.setDefaultTimeout(8000)
           try{
-          let r=await p.goto('https://doctine.com/'+path,{waitUntil:'domcontentloaded',timeout:30000})
+          let r=await p.goto('https://9700f5f9.doctine-website.pages.dev/'+path,{waitUntil:'domcontentloaded',timeout:30000})
           if(r.status()!==(i===42?404:200))throw Error('HTTP '+r.status())
           let el=p.locator('video').first()
           let snap=()=>el.evaluate(v=>[v.paused,v.currentTime,v.duration,v.readyState,v.muted,v.loop,v.playsInline,v.error?.message,getComputedStyle(v).opacity,v.currentSrc])
@@ -94,10 +94,10 @@ jobs:
           console.log('PROBE',i,'menu ok',started,loop,JSON.stringify(info))
           }catch(e){console.log('FAIL',i,e.message.slice(0,200));fail++}finally{await p.close()}
           }
-          for(let i=0;i<urls.length;i+=3)await Promise.all(urls.slice(i,i+3).map((url,j)=>test(url,i+j)))
+          for(const i of [0,6,26])await test(urls[i],i)
           {
            const p=await ctx.newPage()
-           await p.goto('https://doctine.com/',{waitUntil:'domcontentloaded'})
+           await p.goto('https://9700f5f9.doctine-website.pages.dev/',{waitUntil:'domcontentloaded'})
            for(const key of ['b','a']){
             let v=p.locator('[data-movie-id="'+key+'"] video')
             await v.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}))

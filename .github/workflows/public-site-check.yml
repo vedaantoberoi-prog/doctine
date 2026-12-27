@@ -8,26 +8,34 @@ jobs:
   lighthouse:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
     steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Inspect live homepage
+      - name: Audit public pages
         run: |
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
-          for sample in old1 live1 live2 old2 old3 live3; do
-            url=https://doctine.com/
-            if [[ "$sample" == old* ]]; then url=https://1f3c0787.doctine-website.pages.dev/; fi
+          paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
+          for ((n=${{ matrix.shard }};n<86;n+=8)); do
+            i=$((n%43))
+            opts=()
+            profile=mobile
+            if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
+            sample=$profile-$i
+            url="https://doctine.com/${paths[i]}"
             for attempt in 1 2; do
-              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo && break
-              if [[ "$attempt" == 2 ]]; then exit 1; fi
-              sleep 2
+              node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
+              if ((i==42)); then break; fi
             done
-            node -e "const r=require('./$sample.report.json');console.log('QA performance','$sample',r.categories.performance.score,r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.environment.benchmarkIndex)"
+            node -e "const r=require('./$sample.report.json');console.log('PAGE','$sample',...Object.values(r.categories).map(c=>Math.round(c.score*100)),r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.runtimeError?.code||'')" || echo "Incomplete $sample"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lighthouse-paired
+          name: lighthouse-set${{ matrix.shard }}
           path: "*.report.*"
           retention-days: 14

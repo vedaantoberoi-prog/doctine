@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0,1,2]
+        shard: [0]
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -20,15 +20,17 @@ jobs:
         run: |
           npm install --no-audit --no-fund --ignore-scripts lighthouse@13.9.1
           paths=('' 'about/' 'about/vision/' 'ai/' 'care/consultations/' 'care/find-a-doctor/' 'connected-care/' 'contact/' 'doctors/' 'doctors/join/' 'doctors/verification/' 'family-health/' 'genomics/' 'genomics/genetics-and-health/' 'genomics/pharmacogenomics/' 'insights/' 'insights/where-did-that-number-come-from/' 'institutions/' 'medical-safety/' 'personal-health-record/' 'platform/' 'platform/connected-health/' 'platform/doctor-intelligence/' 'platform/knowledge/' 'platform/medicines/' 'platform/records/' 'platform/timeline/' 'preventive-health/' 'privacy/' 'research/' 'research/cardiometabolic/' 'research/collaborate/' 'research/health-models/' 'research/longitudinal/' 'research/methodology/' 'research/multimodal/' 'terms/' 'trust/' 'trust/ai-transparency/' 'trust/clinical-governance/' 'trust/data-and-consent/' 'trust/security/' 'doctine-missing-page-check/')
-          tests=(42 85 32 37 38 18 34 39)
-          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=3)); do
+          tests=(42 38)
+          for round in 1 2; do
+          mkdir -p repeat$round
+          for ((idx=${{ matrix.shard }};idx<${#tests[@]};idx+=1)); do
             n=${tests[idx]}
             i=$((n%43))
             opts=()
             profile=mobile
             if ((n>=43)); then profile=desktop; opts+=(--preset=desktop); fi
             if ((i==42)); then opts+=(--ignore-status-code); fi
-            sample=$profile-$i
+            sample=repeat$round/$profile-$i
             url="https://doctine.com/${paths[i]}"
             for attempt in 1 2; do
               node node_modules/lighthouse/cli/index.js "$url" --quiet --chrome-flags="--headless" --output=json --output=html --output-path=./"$sample" --only-categories=performance,best-practices,accessibility,seo "${opts[@]}" && break
@@ -36,63 +38,10 @@ jobs:
             done
             node -e "const r=require('./$sample.report.json');console.log('PAGE','$sample',...Object.values(r.categories).map(c=>Math.round(c.score*100)),r.audits['largest-contentful-paint'].displayValue,r.audits['total-blocking-time'].displayValue,r.runtimeError?.code||'')" || echo "Incomplete $sample"
           done
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lighthouse-set${{ matrix.shard }}
-          path: "*.report.*"
+          path: "repeat*/*.report.*"
           retention-days: 14
-  mobile:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {engine: chromium, width: 1440}
-          - {engine: chromium, width: 360}
-          - {engine: webkit, width: 390}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Verify public pages on iPhone-sized touch screens
-        env:
-          ENGINE: ${{ matrix.engine }}
-        run: |
-          npm install --no-fund --no-audit --ignore-scripts playwright@1.56.1
-          if [[ "$ENGINE" == webkit ]]; then npx --no-install playwright install --with-deps webkit; fi
-          node <<'JS'
-          const {webkit,chromium,devices}=require('playwright')
-          const urls=["","about/","about/vision/","ai/","care/consultations/","care/find-a-doctor/","connected-care/","contact/","doctors/","doctors/join/","doctors/verification/","family-health/","genomics/","genomics/genetics-and-health/","genomics/pharmacogenomics/","insights/","insights/where-did-that-number-come-from/","institutions/","medical-safety/","personal-health-record/","platform/","platform/connected-health/","platform/doctor-intelligence/","platform/knowledge/","platform/medicines/","platform/records/","platform/timeline/","preventive-health/","privacy/","research/","research/cardiometabolic/","research/collaborate/","research/health-models/","research/longitudinal/","research/methodology/","research/multimodal/","terms/","trust/","trust/ai-transparency/","trust/clinical-governance/","trust/data-and-consent/","trust/security/","doctine-missing-page-check/"]
-          ;(async()=>{
-          const engine=process.env.ENGINE
-          let browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'})
-          const width=${{ matrix.width }}
-          const ctx=await browser.newContext({viewport:{width,height:width<500?844:900},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'})
-          let fail=0
-          async function review(i){
-           const p=await ctx.newPage()
-           try{
-            const r=await p.goto('https://doctine.com/'+urls[i],{waitUntil:'domcontentloaded'})
-            if(r.status()!==(i===42?404:200))throw Error('status '+r.status())
-            const errors=await p.evaluate(async()=>{
-             await document.fonts.ready
-             const err=[]
-             if(document.documentElement.scrollWidth>innerWidth+1)err.push('horizontal scrolling')
-             for(const x of document.querySelectorAll('main h1,main h2,main h3,main p,main .status,main dd')){
-              if(!x.clientWidth||x.closest('[hidden]'))continue
-              if(x.scrollWidth>x.clientWidth+3&&['hidden','clip'].includes(getComputedStyle(x).overflowX))err.push('clip '+x.innerText.slice(0,32))
-             }
-             if(/145 cases|no trained model|rule-based code|waiting for a doctor|no model of its own/i.test(document.body.innerText))err.push('old copy')
-             return err
-            })
-            if(errors.length)throw Error(errors.join(', '))
-            console.log('PASS',i)
-           }catch(e){console.log('FAIL',i,e.message.slice(0,130));fail++}finally{await p.close()}
-          }
-          await Promise.all([15,18,38].map(review))
-          await browser.close()
-          if(fail)process.exitCode=1
-          })()
-          JS

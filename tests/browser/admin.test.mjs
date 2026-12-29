@@ -128,7 +128,7 @@ function data(action, body) {
       recent: [{ at: "2026-11-23T08:00:00Z", state: "COMPLETED", outcome: "completed", route_category: "C", model: "claude-sonnet-5-5", ms: 1840, tokens_in: 1800, tokens_out: 160 }] },
     health: { checks: [{ target: "app", name: "App", ok: true, status: 200, ms: 80, checked_at: iso(now) }, { target: "database", name: "DB", ok: true, status: 200, ms: 90, checked_at: iso(now) }, { target: "auth", name: "Auth", ok: false, status: null, ms: 5000, error: "timeout", checked_at: iso(now) }, { target: "storage", name: "Storage", ok: true, status: 200, ms: 4200, checked_at: iso(now) }],
       ai_state: "not_configured", config: { environment: "staging", supabase: true, ai_key: false, email_provider: false, alert_email_to: false, admin_mfa_required: false, rate_limit_secret: true, google_sign_in: false, release: "abc" } },
-    uptime: { days: 7, bucket_hours: 6, since: iso(now - 864e5), last_round: iso(now - 300e3), rounds_24h: 20, recent: [{ at: iso(now), target: "app", ok: true, status: 200, ms: 100 }],
+    uptime: { days: 7, bucket_hours: 6, since: iso(now - 864e5), last_round: iso(now - 300e3), rounds_24h: 193, recent: [{ at: iso(now), target: "app", ok: true, status: 200, ms: 100 }],
       targets: ["app", "database", "auth", "storage", "ai"].map((t, i) => ({ target: t, checks: t === "ai" ? 0 : 8, ok: i === 2 ? 6 : t === "ai" ? 0 : 8, failures: i === 2 ? 2 : 0, ok_24h: 8, checks_24h: t === "ai" ? 0 : 8, ms_p50: 120, ms_p95: 400, last: null, last_ok: iso(now), last_failure: i === 2 ? { at: iso(now), status: null, error: "timeout" } : null,
         buckets: t === "ai" ? [] : [{ at: iso(now - 6 * 36e5), checks: 4, ok: 4, ms: 110 }, { at: iso(now), checks: 4, ok: i === 2 ? 2 : 4, ms: 130 }] })) },
     errors: { last_24h: 3, last_7d: 5, last_30d: 9, open: 1, since: iso(now - 2 * 864e5), hourly: [], daily: Array.from({ length: 30 }, (_, i) => ({ day: day(i), n: i === 28 ? 3 : 0 })), by_category: { code: 9 },
@@ -378,6 +378,7 @@ check("12 · scheduling a maintenance window sends the IST times, the message an
 
 // errors
 await go(pg, "#/errors", "tr.click");
+check("open errors default to all dates, matching the open group count", await pg.inputValue("#eper") === "all");
 await pg.click("tr.click"); await pg.waitForSelector(".drawer pre.stack");
 check("error drawer: route, environment, release, correlation ID and a cleaned stack", ["#reports", "production", "abc1234", "req-1"].every((x) => pg && true) && (await text(pg, ".drawer")).includes("req-1") && (await text(pg, ".drawer")).includes("#reports"));
 await pg.click('.drawer [data-s="resolved"]'); await settle(pg);
@@ -394,6 +395,8 @@ check("14 · alerts can be acknowledged, muted for 24 h or resolved", log.calls.
 await go(pg, "#/health", "[data-service=auth]");
 check("16 · health: a service that did not answer is Down, a slow one Degraded, an unconfigured AI says so", /down/i.test(await text(pg, "[data-service=auth] .st")) && /degraded/i.test(await text(pg, "[data-service=storage] .st")) && /not configured/i.test(await text(pg, "[data-service=ai] .st")), [await text(pg, "[data-service=auth] .st"), await text(pg, "[data-service=storage] .st"), await text(pg, "[data-service=ai] .st")].join("|"));
 check("health: uptime history, response time, failed checks and recent checks", (await text(pg, "#uh")).includes("Uptime history") && (await text(pg, "#uh")).includes("Response time") && (await text(pg, "#uh")).includes("Recent health checks"));
+const recorded = await text(pg, "[data-service=monitoring]");
+check("health combines recorded rounds without implying a single scheduler quota", recorded.includes("193") && !recorded.includes("of 96") && recorded.includes("Recent checks"));
 const hc = log.calls.filter((c) => c.action === "health").length; await pg.click("#rc"); await settle(pg);
 check("the Re-check button runs the checks again", log.calls.filter((c) => c.action === "health").length === hc + 1);
 // Hold an early request open. The second group used to wait for it before even starting.

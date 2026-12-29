@@ -1456,7 +1456,7 @@ VIEWS.health = async (v, seq) => {
   const ai = AI_STATE[h.ai_state] || AI_STATE.not_configured, aiC = h.checks.find((x) => x.target === "ai"), aiT = T.ai || {};
   svc.push(`<section class="card" data-service="ai"><div class="card-h"><div style="flex:1"><h3>${esc(SERVICE.ai)}</h3><p>${esc(ai[2])}</p></div><span class="st ${ai[1]}">${esc(ai[0])}</span></div><div class="card-b">${dl([["Response time", aiC ? n(aiC.ms) + " ms" : "—"], ["Failures (7 days)", aiT.checks ? n(aiT.failures) : "—"], ["Latest error", aiC && !aiC.ok ? `<span class="mono">${esc(aiC.error || aiC.status || "failed")}</span>` : "—"]])}<p class="hint">The check lists models only. It never sends health data or an AI request, and the key is never shown.</p></div></section>`);
   const last = u.last_round, behind = last && Date.now() - Date.parse(last) > 45 * 60000;
-  svc.push(`<section class="card" data-service="monitoring"><div class="card-h"><div style="flex:1"><h3>${esc(SERVICE.monitoring)}</h3><p>The 15-minute health round (/api/monitor)</p></div>${!last ? `<span class="st none">Unknown</span>` : behind ? `<span class="st warn">Behind schedule</span>` : `<span class="st good">Running</span>`}</div><div class="card-b">${dl([["Last round", last ? ago(last) : "Never"], ["Rounds in 24 hours", `${n(u.rounds_24h)} <span class="muted">of 96 expected</span>`], ["Error tracking", "On"], ["Alert email", h.config.email_provider ? `<span class="st good">Configured</span>` : `<span class="st none">Not configured</span>`]])}</div></section>`);
+  svc.push(`<section class="card" data-service="monitoring"><div class="card-h"><div style="flex:1"><h3>${esc(SERVICE.monitoring)}</h3><p>Recorded health checks from all sources</p></div>${!last ? `<span class="st none">Unknown</span>` : behind ? `<span class="st warn">Behind schedule</span>` : `<span class="st good">Recent checks</span>`}</div><div class="card-b">${dl([["Last round", last ? ago(last) : "Never"], ["Rounds in 24 hours", u.rounds_24h == null ? "Unknown" : n(u.rounds_24h)], ["Error tracking", "On"], ["Alert email", h.config.email_provider ? `<span class="st good">Configured</span>` : `<span class="st none">Not configured</span>`]])}</div></section>`);
   $("#hc").innerHTML = `<div class="grid cols-3">${svc.join("")}</div>`;
   const strip = (t) => (t.buckets.length ? `<div class="strip" role="img" aria-label="${esc(SERVICE[t.target])} check results">${t.buckets.map((b) => { const r = b.checks ? b.ok / b.checks : null; return `<i title="${esc(dt(b.at))}: ${b.ok} of ${b.checks} passed${b.ms ? ", " + n(b.ms) + " ms" : ""}" style="background:${r == null ? "#e4e7ec" : r === 1 ? "#16927a" : r >= 0.5 ? "#dc8a12" : "#b42318"}"></i>`; }).join("")}</div>` : `<span class="muted">No checks yet</span>`);
   const msRows = (() => { const all = new Map(); for (const t of u.targets) for (const b of t.buckets) { if (!all.has(b.at)) all.set(b.at, { day: b.at }); all.get(b.at)[t.target] = b.ms; } return [...all.values()].sort((a, b) => a.day.localeCompare(b.day)); })();
@@ -1468,15 +1468,15 @@ VIEWS.health = async (v, seq) => {
       ${card("Failed service checks", "Failed checks across all services per block", errRows.length > 1 ? chart(errRows, [{ key: "failed", label: "Failed checks", color: RED, type: "bar" }], { xFmt: hourLabel, tipTitle: (r) => dt(r.day), ytitle: "Checks", zeroText: "No check failed in the last 7 days.", xlabel: "Time" }) : stateBox("insufficient", "Needs at least two rounds of checks."))}
     </div>
     ${card("Recent health checks", "The latest rounds, newest first", u.recent.length ? `<div class="tbl-wrap" style="max-height:320px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>When</th><th>Service</th><th>Result</th><th class="num">Response</th></tr></thead><tbody>${u.recent.map((c) => `<tr><td>${dt(c.at)}</td><td>${esc(SERVICE[c.target] || c.target)}</td><td>${c.ok ? `<span class="st good">Passed</span>` : `<span class="st bad">Failed ${esc(c.status || "")} ${esc(c.error || "")}</span>`}</td><td class="num">${n(c.ms)} ms</td></tr>`).join("")}</tbody></table></div>` : stateBox("insufficient", "No checks recorded yet."), { style: "margin-top:12px" })}
-    <p class="hint" style="margin-top:10px">Not measured here: database load, Supabase quota use and Cloudflare traffic (see those dashboards). The 15-minute schedule depends on GitHub Actions, which can delay or skip runs; the monitoring card shows whether rounds are arriving.</p>`;
+    <p class="hint" style="margin-top:10px">Not measured here: database load, Supabase quota use and Cloudflare traffic (see those dashboards). Cloudflare and GitHub Actions can each run checks every 15 minutes. Opening Platform health can also record a round. The total combines these sources and cannot confirm that either scheduler ran.</p>`;
 };
 
 /* Errors */
-const EF = { status: "open", cat: "", period: "7d" };
+const EF = { status: "open", cat: "", period: "all" };
 VIEWS.errors = async (v, seq) => {
   const e = await api("errors", { status: EF.status });
   if (stale(seq)) return;
-  const cutoff = { "24h": 1, "7d": 7, "30d": 30, all: 3650 }[EF.period] * DAY;
+  const cutoff = { "24h": 1, "7d": 7, "30d": 30, all: Infinity }[EF.period] * DAY;
   const groups = e.groups.filter((g) => (!EF.cat || g.category === EF.cat) && Date.now() - Date.parse(g.last_seen) <= cutoff);
   v.innerHTML = `<div class="grid kpis">${kpi({ label: "Errors, last 24 hours", value: e.last_24h, meta: e.since ? `<span class="muted">tracking since ${dt(e.since, false)}</span>` : `<span class="muted">Tracking is on; none reported yet</span>` })}${kpi({ label: "Errors, last 7 days", value: e.last_7d })}${kpi({ label: "Errors, last 30 days", value: e.last_30d })}${kpi({ label: "Open error groups", value: e.open, meta: `<span class="muted">repeats of one error form one group</span>` })}</div>
   <div class="grid cols-2" style="margin-top:12px">
@@ -1489,9 +1489,14 @@ VIEWS.errors = async (v, seq) => {
       <label class="sr" for="eper">Time period</label><select id="eper">${[["24h", "Seen in 24 hours"], ["7d", "Seen in 7 days"], ["30d", "Seen in 30 days"], ["all", "Any time"]].map(([k, t]) => `<option value="${k}" ${EF.period === k ? "selected" : ""}>${t}</option>`).join("")}</select>
       <span class="spacer"></span><span class="muted" style="font-size:12px">Stored without numbers, quoted text or email addresses.</span></div>
     ${groups.length ? `<div class="tbl-wrap"><table><thead><tr><th>Error</th><th>Category</th><th class="num">24 h</th><th class="num">Total</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>${groups.map((g) => `<tr class="click" data-fp="${esc(g.fingerprint)}" tabindex="0"><td><b>${esc(g.kind)}</b> <span class="trunc" style="display:inline-block;vertical-align:bottom">${esc(g.message)}</span><div class="muted">${esc(g.source === "server" ? "Server" : "App")} · <span class="mono">${esc(g.location || "—")}</span></div></td><td><span class="tag">${esc(g.category || "other")}</span></td><td class="num">${n(g.last_24h)}</td><td class="num">${n(g.count)}</td><td>${dt(g.first_seen)}</td><td>${ago(g.last_seen)}</td><td><span class="st ${g.status === "open" ? "bad" : g.status === "resolved" ? "good" : "none"}">${esc(g.status)}</span></td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="card-b">${none("No errors match these filters.", "No matching errors")}</div>`}
+      : `<div class="card-b">${none("No errors match these filters.", "No matching errors")}${EF.cat || EF.period !== "all" || EF.status !== "open" ? '<button class="btn sm" id="open-errors">Show all open errors</button>' : ""}</div>`}
   </div>`;
   $$("[data-es]", v).forEach((b) => b.onclick = () => { EF.status = b.dataset.es; reloadView("errors", v); });
+  const resetErrors = $("#open-errors", v);
+  if (resetErrors) resetErrors.onclick = () => {
+    Object.assign(EF, { status: "open", cat: "", period: "all" });
+    reloadView("errors", v);
+  };
   $("#ecat").onchange = (x) => { EF.cat = x.target.value; reloadView("errors", v); };
   $("#eper").onchange = (x) => { EF.period = x.target.value; reloadView("errors", v); };
   $$("tr.click", v).forEach((tr) => { tr.onclick = () => openError(tr.dataset.fp); tr.onkeydown = activateRow; });

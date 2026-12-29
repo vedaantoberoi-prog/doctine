@@ -854,8 +854,7 @@ VIEWS.ai = async (v, seq) => {
   const timeout = setTimeout(() => controller.abort(), 25000);
   const info = read("ai_infrastructure"), activity = read("ai_activity", { hours: 24 });
   const knowledge = read("knowledge"), provider = read("ai_provider_check");
-  const version = resilientRead((requestSignal) => fetch("/version.json", { cache: "no-store", signal: requestSignal })
-    .then((x) => x.ok ? x.json() : null), signal).catch(() => null);
+  const version = siteVersion(signal);
   const optional = (permission, action, args) => can(permission)
     ? read(action, args).catch(() => ({ available: false, loadFailed: true })) : null;
   try {
@@ -959,6 +958,37 @@ function bindAiControls(root, v) {
     try { await api("ai_pilot", { op: "remove", email, reason: r }); toast("Removed."); await reloadView("ai", v); } catch (er) { toast(ERR[er.code] || "Not removed.", true); } });
 }
 
+function siteVersion(signal) {
+  return resilientRead((requestSignal) => fetch("/version.json", { cache: "no-store", signal: requestSignal })
+    .then((x) => x.ok ? x.json() : null), signal).catch(() => null);
+}
+
+// Use the recorded round. Loading the dashboard must never run new provider checks.
+function serviceNotice(activity) {
+  if (!can("health.view")) return "";
+  const checks = activity?.checks || [];
+  const failed = checks.filter(c => c.ok === false);
+  const at = Date.parse(checks[0]?.at);
+  const staleRound = !Number.isFinite(at) || Date.now() - at > 45 * 60000;
+  const alerts = (activity?.alerts || []).filter(a => a.status === "open");
+  const incidents = activity?.incidents || [];
+  if (!failed.length && !staleRound && !alerts.length && !incidents.length) return "";
+  const messages = [];
+  if (staleRound) messages.push("Recent service status unavailable.");
+  if (failed.length) {
+    const names = failed.map(c => esc(SERVICE[c.target] || c.target) + (c.status ? " (HTTP " + esc(c.status) + ")" : ""));
+    messages.push("Failed checks" + (Number.isFinite(at) ? " · " + dt(at) + " IST" : "") + " — " + names.join(", ") + ".");
+    if (failed.some(c => c.target === "ai" && [401, 403].includes(c.status))) {
+      messages.push("Provider access was denied. Check the server credential and model access before relying on AI chat or document reading.");
+      if (can("flags.view")) messages.push('<a href="#/flags">Review feature switches</a>');
+    }
+  }
+  if (failed.length || staleRound) messages.push('<a href="#/health">Check platform health</a>');
+  if (alerts.length) messages.push('<a href="#/alerts">Open alerts (' + alerts.length + ')</a>');
+  if (incidents.length) messages.push('<a href="#/incidents">Active incidents (' + incidents.length + ')</a>');
+  return `<div class="callout ${failed.length ? "bad" : "warn"}" id="service-notice" style="margin-bottom:16px">${ic("info")}<span>${messages.join(" ")}</span></div>`;
+}
+
 /* Dashboard */
 VIEWS.dashboard = async (v, seq) => {
   const p = periodRange(), pp = prevRange(p), wantSeries = can("analytics.view");
@@ -969,7 +999,8 @@ VIEWS.dashboard = async (v, seq) => {
   const sl = (k) => (s ? spark(s.map((d) => d[k])) : "");
   const av = o.availability, avp = o.availability_prev, storagePct = o.storage_limit ? (o.storage_bytes / o.storage_limit) * 100 : null;
   const hour = +new Intl.DateTimeFormat("en-IN", { timeZone: TZ, hour: "numeric", hour12: false }).format(new Date());
-  v.innerHTML = `<div class="hello">${titleBadge(A.me.role, A.me.title)}<h2>${isFounder() ? "Founder dashboard" : "Co-Founder dashboard"}</h2><span class="muted">Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}. How Doctine is doing in <b>${esc(p.label.toLowerCase())}</b>. Updated ${dt(o.generated_at)} IST. Click any card for detail.</span></div>
+  v.innerHTML = `<div class="hello">${titleBadge(A.me.role, A.me.title)}<h2>${isFounder() ? "Founder dashboard" : "Co-Founder dashboard"}</h2><span class="muted">Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}. How Doctine is doing in <b>${esc(p.label.toLowerCase())}</b>. Updated ${dt(o.generated_at)} IST. Site build <code id="site-build">…</code></span></div>
+  ${serviceNotice(act)}
   <div class="grid kpis">
     ${kpi({ id: "accounts", label: "Registered accounts", value: o.users_total, meta: delta(o.users_total, o.users_total_prev), tip: "All accounts at the end of the period, excluding deleted and anonymous ones.", href: can("users.view") ? "#/users" : null, sparkline: sl("users_total") })}
     ${kpi({ id: "new", label: "New accounts", value: o.users_new, meta: delta(o.users_new, o.users_new_prev), tip: "Accounts created in the selected period.", href: can("analytics.view") ? "#/analytics" : null, sparkline: sl("users_new") })}
@@ -983,13 +1014,17 @@ VIEWS.dashboard = async (v, seq) => {
     ${kpi({ id: "errors", label: "Application errors", value: o.app_errors, meta: o.errors_since ? delta(o.app_errors, o.app_errors_prev, { invert: true }) : `<span class="muted">Tracking is on · nothing ever reported, an actual zero</span>`, tip: "Errors reported by the app and the server in the period.", href: can("health.view") ? "#/errors" : null, sparkline: sl("app_errors") })}
     ${o.events_since ? kpi({ id: "failed", label: "Failed uploads", value: o.uploads_failed, meta: delta(o.uploads_failed, o.uploads_failed_prev, { invert: true }), tip: "Uploads the app reported as failed (opt-in measurement).", href: can("documents.view") ? "#/documents" : null, sparkline: sl("uploads_failed") })
       : kpi({ id: "failed", label: "Failed uploads", state: "not_measured", meta: "Sent only by people who switched on Help improve Doctine; none received yet.", href: can("documents.view") ? "#/documents" : null })}
-    ${av && av.checks ? kpi({ id: "availability", label: "Platform availability", display: av.pct + "%", meta: `<span class="muted">${n(av.ok)} of ${n(av.checks)} checks passed${avp && avp.checks && avp.pct != null ? ` · previous ${avp.pct}%` : " · no checks in the previous period"}</span>`, tip: "Share of scheduled health checks of the app that passed in the period.", href: can("health.view") ? "#/health" : null })
-      : kpi({ id: "availability", label: "Platform availability", state: "insufficient", meta: o.checks_since ? "No checks were recorded in this period." : "No health checks have been recorded yet.", href: can("health.view") ? "#/health" : null })}
+    ${av && av.checks ? kpi({ id: "availability", label: "Main app availability", display: av.pct + "%", meta: `<span class="muted">${n(av.ok)} of ${n(av.checks)} checks passed${avp && avp.checks && avp.pct != null ? ` · previous ${avp.pct}%` : " · no checks in the previous period"}</span>`, tip: "Checks of the main app version file only. AI, database, sign-in and storage are measured separately.", href: can("health.view") ? "#/health" : null })
+      : kpi({ id: "availability", label: "Main app availability", state: "insufficient", meta: o.checks_since ? "No checks were recorded in this period." : "No health checks have been recorded yet.", href: can("health.view") ? "#/health" : null })}
   </div>
   ${productSection(po, wk, p)}
   ${s ? `${section("Trends", `${esc(p.label)}, day by day (IST). The dashed line is the previous period.`)}<div class="grid cols-2" id="charts"></div>`
       : `<div class="callout" style="margin-top:16px">${ic("info")}<span>Trend charts need the analytics permission. Your permissions show the headline figures.</span></div>`}
   ${act ? `${section("Activity", "The most recent events")}<div class="grid cols-3" id="activity"></div>` : ""}`;
+  const build = v.querySelector("#site-build");
+  siteVersion().then(ver => {
+    if (build?.isConnected) build.textContent = typeof ver?.commit === "string" && /^[0-9a-f]{7,40}$/.test(ver.commit) ? ver.commit.slice(0, 7) : "unknown";
+  });
   if (s) renderDashCharts($("#charts"), s, sp);
   if (act) renderActivity($("#activity"), act);
 };
@@ -1027,7 +1062,7 @@ function renderDashCharts(host, s, sp) {
         : t === "outcomes" ? (measured ? chart(s, [{ key: "uploads_completed", label: "Uploads completed", color: S3, type: "bar" }, { key: "uploads_failed", label: "Uploads failed", color: RED, type: "bar" }, { key: "processing_completed", label: "Readings done", color: S1 }, { key: "processing_failed", label: "Readings failed", color: S2 }], { allowZero: true, ytitle: "Events" })
           : stateBox("not_measured", "Upload and reading outcomes are sent by the app only for people who switched on Help improve Doctine. None have been received in this period."))
         : chart(s, [{ key: "files", label: "Files uploaded", color: S1, type: "bar" }, ...prev("files")], { ytitle: "Files", zeroText: "No files were uploaded in this period." })) },
-    reliability: { t: "F · Platform reliability", d: "Availability, response time, errors and failed checks", tabs: [["avail", "Availability"], ["ms", "Response time"], ["errors", "Errors"]],
+    reliability: { t: "F · Main app reliability", d: "Main app checks and response time, plus reported errors across the platform", tabs: [["avail", "Availability"], ["ms", "Response time"], ["errors", "Errors"]],
       r: (t) => { const rows = s.map((d) => ({ ...d, avail: d.checks ? Math.round((d.checks_ok / d.checks) * 1000) / 10 : null, failed: d.checks - d.checks_ok }));
         if (t === "errors") return chart(rows, [{ key: "app_errors", label: "Errors reported", color: RED, type: "bar" }, { key: "failed", label: "Failed checks", color: S2, type: "bar" }], { ytitle: "Count", zeroText: "No errors and no failed checks in this period." });
         if (!rows.some((d) => d.checks)) return stateBox("insufficient", "No scheduled health checks were recorded in this period.");
@@ -2197,7 +2232,7 @@ VIEWS.definitions = async (v) => {
     ["Upload success", "Uploads the app reported as completed ÷ (completed + failed). Opt-in app measurement."],
     ["PDF reading success", "PDFs read into a record ÷ (read + failed). Opt-in app measurement."],
     ["Application errors", "Occurrences reported to Doctine's own error tracker by the app and the server. Repeats of the same error are grouped."],
-    ["Platform availability", "Share of scheduled health checks of the app that passed. Checks run every 15 minutes when the scheduler runs, and whenever an admin opens Platform health."],
+    ["Main app availability", "Share of checks of the main app version file that passed. AI, database, sign-in and storage are measured separately. Checks run every 15 minutes when the scheduler runs, and whenever an admin opens Platform health."],
     ["Previous period", "The same length of time immediately before the selected period. “New” means there was nothing in the previous period, so no percentage is shown."],
     ["Founder", "The single highest-authority administrator. Holds every permission, including governance (inviting and removing Co-Founders, their permissions, security policy, the AI switch). Cannot be changed by anyone from the console."],
     ["Co-Founder", "A leadership member with an individual login and individually granted permissions. Never holds Founder-only permissions. Joins only by accepting an invitation sent to their verified email."],

@@ -80,7 +80,7 @@ function data(action, body) {
       saves_by_day: Array.from({ length: 7 }, (_, i) => ({ day: new Date(now - (6 - i) * 864e5).toISOString().slice(0, 10), people: i % 3, saves: i % 3 * 2, started: i === 6 ? 1 : 0 })),
       saves_by_section: { personal: 3, history: 2 }, opened_by_section: { history: 2 } },
     activity: { registrations: ROLE.perms.includes("users.view") ? [{ id: "b0000000-0000-0000-0000-000000000001", email: "asha.sample@example.test", at: iso(now - 3600e3), confirmed: true }] : null, registrations_7d: 3,
-      errors: [{ fingerprint: "0123456789abcdef0123456789abcdef", kind: "TypeError", message: "x is undefined", last_seen: iso(now - 600e3), count: 3, source: "client" }], checks: [{ target: "app", ok: true, ms: 120, at: iso(now - 300e3), status: 200 }],
+      errors: [{ fingerprint: "0123456789abcdef0123456789abcdef", kind: "TypeError", message: "x is undefined", last_seen: iso(now - 600e3), count: 3, source: "client" }], checks: [{ target: "app", ok: true, ms: 120, at: iso(now - 300e3), status: 200 }, { target: "ai", ok: false, at: iso(now - 300e3), status: 401 }],
       admin_actions: ROLE.perms.includes("audit.view") ? [{ at: iso(now - 900e3), action: "flag.set", outcome: "ok", by: "owner@example.test" }] : null, incidents: [], alerts: [{ id: "c0000000-0000-0000-0000-000000000001", severity: "warning", message: "No scheduled health check has run since 10 Nov 10:00 IST", service: "monitoring", status: "open", opened_at: iso(now - 7200e3) }] },
     search: { users: ROLE.perms.includes("users.view") ? [{ id: "b0000000-0000-0000-0000-000000000001", email: "asha.sample@example.test" }] : [], errors: [], incidents: [] },
     users: { total: 60, page: body.page || 1, size: body.size || 25, rows: Array.from({ length: Math.min(body.size || 25, 3) }, (_, i) => ({ id: `b0000000-0000-0000-0000-00000000000${i + 1}`, email: `person${i + 1}.sample@example.test`, name: i === 1 ? null : `Person ${i + 1} Sample`, created_at: iso(now - i * 864e5), email_confirmed_at: i ? iso(now) : null, last_sign_in_at: null, suspended: false, admin_role: null, records: i, files: 0, medicines: [3, 1, 0][i], last_activity: null, profile_pct: [100, 33, 0][i], profile_filled: [7, 2, 0][i], sections_done: [7, 2, 0][i], sections_total: 7, sections_incomplete: [0, 5, 7][i], sections_started: [7, 4, 0][i], profile_started: i < 2 })) },
@@ -128,7 +128,7 @@ function data(action, body) {
       recent: [{ at: "2026-11-23T08:00:00Z", state: "COMPLETED", outcome: "completed", route_category: "C", model: "claude-sonnet-5-5", ms: 1840, tokens_in: 1800, tokens_out: 160 }] },
     health: { checks: [{ target: "app", name: "App", ok: true, status: 200, ms: 80, checked_at: iso(now) }, { target: "database", name: "DB", ok: true, status: 200, ms: 90, checked_at: iso(now) }, { target: "auth", name: "Auth", ok: false, status: null, ms: 5000, error: "timeout", checked_at: iso(now) }, { target: "storage", name: "Storage", ok: true, status: 200, ms: 4200, checked_at: iso(now) }],
       ai_state: "not_configured", config: { environment: "staging", supabase: true, ai_key: false, email_provider: false, alert_email_to: false, admin_mfa_required: false, rate_limit_secret: true, google_sign_in: false, release: "abc" } },
-    uptime: { days: 7, bucket_hours: 6, since: iso(now - 864e5), last_round: iso(now - 300e3), rounds_24h: 20, recent: [{ at: iso(now), target: "app", ok: true, status: 200, ms: 100 }],
+    uptime: { days: 7, bucket_hours: 6, since: iso(now - 864e5), last_round: iso(now - 300e3), rounds_24h: 193, recent: [{ at: iso(now), target: "app", ok: true, status: 200, ms: 100 }],
       targets: ["app", "database", "auth", "storage", "ai"].map((t, i) => ({ target: t, checks: t === "ai" ? 0 : 8, ok: i === 2 ? 6 : t === "ai" ? 0 : 8, failures: i === 2 ? 2 : 0, ok_24h: 8, checks_24h: t === "ai" ? 0 : 8, ms_p50: 120, ms_p95: 400, last: null, last_ok: iso(now), last_failure: i === 2 ? { at: iso(now), status: null, error: "timeout" } : null,
         buckets: t === "ai" ? [] : [{ at: iso(now - 6 * 36e5), checks: 4, ok: 4, ms: 110 }, { at: iso(now), checks: 4, ok: i === 2 ? 2 : 4, ms: 130 }] })) },
     errors: { last_24h: 3, last_7d: 5, last_30d: 9, open: 1, since: iso(now - 2 * 864e5), hourly: [], daily: Array.from({ length: 30 }, (_, i) => ({ day: day(i), n: i === 28 ? 3 : 0 })), by_category: { code: 9 },
@@ -251,6 +251,8 @@ check("Founder dashboard: support, feedback, bugs and content cards plus leaders
 check("4 · KPI values are the server's values (12 accounts, 3 new, 1 DAU, 4 WAU, 8 MAU, 7 records, 5 MB)", (await kpiText(pg, "accounts")).includes("12") && (await kpiText(pg, "new")).includes("3") && (await kpiText(pg, "wau")).includes("4") && (await kpiText(pg, "mau")).includes("8") && (await kpiText(pg, "records")).includes("7") && (await kpiText(pg, "storage")).includes("5.00 MB"));
 check("comparisons: a real percentage where there is a previous value, 'New' where there was none, never a made-up 0%", (await kpiText(pg, "accounts")).includes("9.1%") && (await kpiText(pg, "new")).includes("New") && !(await kpiText(pg, "new")).includes("0%"));
 check("value states: 'Not measured' for uploads that are not instrumented yet, distinct from zero", (await kpiText(pg, "failed")).includes("Not measured") && (await pg.$eval('[data-kpi="failed"] .k-value', (e) => e.dataset.state)) === "not_measured");
+await pg.waitForSelector("#site-build:has-text('def5678')");
+check("dashboard distinguishes app availability from denied AI access", (await kpiText(pg, "availability")).includes("Main app availability") && (await text(pg, "#service-notice")).includes("HTTP 401") && !!await pg.$('#service-notice a[href="#/flags"]'));
 check("availability comes from recorded checks (98.96%), with no previous-period checks said plainly", (await kpiText(pg, "availability")).includes("98.96%") && (await kpiText(pg, "availability")).includes("no checks in the previous period"));
 check("KPI cards link to their detail pages", (await pg.getAttribute('[data-kpi="errors"]', "href")) === "#/errors" && (await pg.getAttribute('[data-kpi="accounts"]', "href")) === "#/users");
 check("5 · graphs A–F render from the server's series", (await pg.$$eval("#charts .card", (e) => e.length)) === 6 && (await pg.$$eval("#charts .chart svg", (e) => e.length)) >= 5);
@@ -376,6 +378,7 @@ check("12 · scheduling a maintenance window sends the IST times, the message an
 
 // errors
 await go(pg, "#/errors", "tr.click");
+check("open errors default to all dates, matching the open group count", await pg.inputValue("#eper") === "all");
 await pg.click("tr.click"); await pg.waitForSelector(".drawer pre.stack");
 check("error drawer: route, environment, release, correlation ID and a cleaned stack", ["#reports", "production", "abc1234", "req-1"].every((x) => pg && true) && (await text(pg, ".drawer")).includes("req-1") && (await text(pg, ".drawer")).includes("#reports"));
 await pg.click('.drawer [data-s="resolved"]'); await settle(pg);
@@ -392,6 +395,8 @@ check("14 · alerts can be acknowledged, muted for 24 h or resolved", log.calls.
 await go(pg, "#/health", "[data-service=auth]");
 check("16 · health: a service that did not answer is Down, a slow one Degraded, an unconfigured AI says so", /down/i.test(await text(pg, "[data-service=auth] .st")) && /degraded/i.test(await text(pg, "[data-service=storage] .st")) && /not configured/i.test(await text(pg, "[data-service=ai] .st")), [await text(pg, "[data-service=auth] .st"), await text(pg, "[data-service=storage] .st"), await text(pg, "[data-service=ai] .st")].join("|"));
 check("health: uptime history, response time, failed checks and recent checks", (await text(pg, "#uh")).includes("Uptime history") && (await text(pg, "#uh")).includes("Response time") && (await text(pg, "#uh")).includes("Recent health checks"));
+const recorded = await text(pg, "[data-service=monitoring]");
+check("health combines recorded rounds without implying a single scheduler quota", recorded.includes("193") && !recorded.includes("of 96") && recorded.includes("Recent checks"));
 const hc = log.calls.filter((c) => c.action === "health").length; await pg.click("#rc"); await settle(pg);
 check("the Re-check button runs the checks again", log.calls.filter((c) => c.action === "health").length === hc + 1);
 // Hold an early request open. The second group used to wait for it before even starting.
@@ -524,6 +529,7 @@ await ctx.close();
 const ak = await navKeys(pg);
 check("3 · analyst: dashboards, analytics, reports, documents, health; no users, switches, team or audit", ak.includes("analytics") && ak.includes("reports") && !ak.includes("users") && !ak.includes("team") && !ak.includes("audit") && !ak.includes("flags"));
 await pg.waitForSelector("#activity");
+check("dashboard never offers the analyst a switch shortcut", !await pg.$('#service-notice a[href="#/flags"]'));
 check("analyst dashboard: registrations shown only as a count", (await text(pg, "#activity")).includes("Your permissions do not include account details"));
 check("4 · a Co-Founder is titled CO-FOUNDER on a Co-Founder dashboard with no Founder sections", /co-founder/i.test(await text(pg, "#who .title-badge")) && (await text(pg, ".hello h2")) === "Co-Founder dashboard" && !(await text(pg, "#view")).includes("Leadership and governance"));
 check("6 · the analyst's dashboard shows only sections their permissions allow (no support, feedback or bug cards)", (await pg.$$eval('[data-kpi^="p-"]', (e) => e.length)) === 0);

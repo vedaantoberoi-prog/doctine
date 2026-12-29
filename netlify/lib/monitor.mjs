@@ -8,7 +8,7 @@ import { anthropicUrl, anthropicHeaders } from "./ai.mjs";
 const base = () => (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 async function timed(url, init, ms = 5000) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms); const t0 = Date.now();
-  try { const r = await fetch(url, { ...init, signal: ac.signal }); return { ok: r.status < 500, status: r.status, ms: Date.now() - t0 }; }
+  try { const r = await fetch(url, { ...init, signal: ac.signal }); return { ok: r.ok, status: r.status, ms: Date.now() - t0 }; }
   catch (e) { return { ok: false, status: null, ms: Date.now() - t0, error: e && e.name === "AbortError" ? "timeout" : "unreachable" }; }
   finally { clearTimeout(t); }
 }

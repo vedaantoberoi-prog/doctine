@@ -193,6 +193,24 @@ await test("PDF report: a real PDF file, permission checked before any figures a
 await test("the server key is never in any reply", async () => { assert.ok(replies.length > 10); for (const t of replies) assert.ok(!t.includes(SECRET)); });
 
 console.log("scheduled monitoring and error reports");
+await test("monitor rejects HTTP errors, including denied provider access and rate limiting", async () => {
+  const { runChecks } = await import("../netlify/lib/monitor.mjs");
+  const original = globalThis.fetch, key = process.env.ANTHROPIC_API_KEY;
+  try {
+    process.env.ANTHROPIC_API_KEY = "fictional";
+    for (const status of [200, 401, 403, 404, 429, 503]) {
+      globalThis.fetch = async () => new Response("{}", { status });
+      const checks = await runChecks("https://app.doctine.test");
+      assert.equal(checks.length, 5);
+      assert.ok(checks.every(c => c.status === status && c.ok === (status === 200)));
+      if ([401, 403].includes(status)) assert.equal(checks.find(c => c.target === "ai").error, "auth_failed");
+    }
+  } finally {
+    globalThis.fetch = original;
+    if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = key;
+  }
+});
 await test("/api/monitor checks and records on its own, and replies with counts only", async () => {
   calls = []; const r = await monitor(new Request("https://app.doctine.test/api/monitor", { method: "POST", body: JSON.stringify({ rows: [{ target: "app", ok: false }] }) }), { ip: "10.3.0.1" });
   const j = await r.json(); replies.push(JSON.stringify(j));
